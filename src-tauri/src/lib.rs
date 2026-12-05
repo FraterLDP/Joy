@@ -8,6 +8,7 @@ mod model;
 mod paths;
 mod plot;
 mod project;
+mod suggestions;
 mod world;
 
 use tauri::Manager;
@@ -70,6 +71,8 @@ pub fn run() {
             commands::keychain_set,
             commands::keychain_get,
             commands::start_mcp,
+            commands::load_suggestions,
+            commands::write_suggestions,
         ])
         .run(tauri::generate_context!())
         .expect("Joy failed to start");

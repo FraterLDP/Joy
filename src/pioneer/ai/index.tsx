@@ -275,7 +275,7 @@ function PioneerSettings() {
       <h2>Connector</h2>
       <p>
         Starts a reader on this computer only. Other apps need the token. Write access is off until
-        you turn it on, and a write becomes a suggestion you accept or reject.
+        you turn it on, and a write becomes a suggestion. Accept or reject it under Suggestions.
       </p>
       <label className="toggle">
         <span>Allow suggestions</span>

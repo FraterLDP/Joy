@@ -46,6 +46,13 @@ test("first-run wizard can start blank or skip the AI choice", async ({ page }) 
   expect(await page.evaluate(() => localStorage.getItem("joy-ai-choice"))).toBe("skip");
 });
 
+test("settings lists connector suggestions before any are accepted", async ({ page }) => {
+  await openDesk(page);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Suggestions" })).toBeVisible();
+  await expect(page.getByText("No suggestions waiting.")).toBeVisible();
+});
+
 test("creates a project, autosaves a scene, and keeps the words", async ({ page }) => {
   await openDesk(page);
   const pageBox = page.getByLabel("Manuscript");

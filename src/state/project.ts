@@ -36,7 +36,7 @@ interface ProjectState {
     id: string,
     body: string,
     words: number,
-    yjsBase64: string,
+    yjsBase64: string | null,
     notes: MarginNote[],
   ) => Promise<void>;
   createNode: (parentId: string | null, kind: string, title: string) => Promise<void>;

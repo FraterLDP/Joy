@@ -8,6 +8,7 @@ use crate::continuity;
 use crate::model::*;
 use crate::plot;
 use crate::project;
+use crate::suggestions;
 use crate::world;
 
 fn recent_file(app: &AppHandle) -> Result<std::path::PathBuf, String> {
@@ -294,6 +295,16 @@ pub fn write_asset(
 pub struct SnapshotFile {
     pub meta: SnapshotMeta,
     pub body: String,
+}
+
+#[tauri::command]
+pub fn load_suggestions(path: String) -> Result<suggestions::SuggestionFile, String> {
+    suggestions::load_suggestions(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_suggestions(path: String, file: suggestions::SuggestionFile) -> Result<(), String> {
+    suggestions::write_suggestions(Path::new(&path), &file).map_err(|error| error.to_string())
 }
 
 #[tauri::command]

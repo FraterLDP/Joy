@@ -1,4 +1,5 @@
 import { AiSettings } from "@joy/ai";
+import { SuggestionReview } from "@/components/SuggestionReview";
 import type { Features } from "@/data/types";
 import { useProject } from "@/state/project";
 import { useUi, type ThemeChoice } from "@/state/ui";
@@ -112,6 +113,7 @@ export function SettingsView() {
         </section>
       ))}
       <AiSettings />
+      <SuggestionReview />
       <section>
         <h2>This project</h2>
         <label className="field">

@@ -11,6 +11,7 @@ import type {
 } from "@/data/types";
 import type { BeatTemplate, PlotBoard } from "@/data/plot";
 import type { ContinuityState } from "@/data/continuityState";
+import type { SuggestionFile } from "@/data/suggestions";
 import type {
   CanonEntry,
   CustomTemplate,
@@ -86,6 +87,8 @@ export interface ProjectApi {
   writePlotTemplates(path: string, templates: BeatTemplate[]): Promise<void>;
   loadContinuity(path: string): Promise<ContinuityState>;
   writeContinuity(path: string, state: ContinuityState): Promise<void>;
+  loadSuggestions(path: string): Promise<SuggestionFile>;
+  writeSuggestions(path: string, file: SuggestionFile): Promise<void>;
   writeAsset(path: string, fileName: string, bytesBase64: string): Promise<string>;
 }
 
