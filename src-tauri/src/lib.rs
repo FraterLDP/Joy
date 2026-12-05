@@ -4,6 +4,7 @@ mod error;
 mod frontmatter;
 mod model;
 mod paths;
+mod plot;
 mod project;
 mod world;
 
@@ -57,6 +58,10 @@ pub fn run() {
             commands::write_graph,
             commands::delete_graph,
             commands::list_prose,
+            commands::load_board,
+            commands::write_board,
+            commands::load_plot_templates,
+            commands::write_plot_templates,
         ])
         .run(tauri::generate_context!())
         .expect("Joy failed to start");

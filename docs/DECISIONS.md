@@ -66,6 +66,13 @@ Choices the product brief left open. The shortest option that keeps data on the 
 - A new project’s world starts with a year of twelve 30-day months named Dawn, Thaw, Seed, Bloom, High Sun, Gold, Ember, Fade, Frost, Deep, Still, and Turn. The names and lengths can be edited.
 - A drafted map lays places out from their links and saves an editable SVG plus pins. It does not call a tile server.
 
+## Plot board
+
+- Rows are plot lines. Columns are the chapters of the selected book, plus an Unplaced column for beats that do not have a chapter yet.
+- Applying a beat sheet adds cards to the first plot line and fills chapters from the left. Extra beats stay unplaced.
+- The four built-in sheets use original wording. A writer can save another sheet in `plot/templates.json`. The board itself is `plot/board.json`.
+- Card status is "Not started", "On the page", or "Settled". Color is a short fixed palette. Filters match the point-of-view field and the tags.
+
 ## Not chosen
 
 - A single binary that downloads the AI module later. That would be a network feature in the default build.

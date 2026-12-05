@@ -1,4 +1,8 @@
+import { emptyBoard, type BeatTemplate, type PlotBoard } from "@/data/plot";
 import { memoryWorldMethods } from "./memoryWorld";
+
+const plotBoards = new Map<string, PlotBoard>();
+const plotTemplates = new Map<string, BeatTemplate[]>();
 import { zipStored } from "@/data/zipStore";
 import { applyMove } from "@/data/tree";
 import {
@@ -334,6 +338,18 @@ export const memoryApi: ProjectApi = {
   deleteTimeline: (path, id) => memoryWorldMethods.deleteTimeline(path, id),
   writeGraph: (path, graph) => memoryWorldMethods.writeGraph(path, graph),
   deleteGraph: (path, id) => memoryWorldMethods.deleteGraph(path, id),
+  async loadBoard(path: string) {
+    return structuredClone(plotBoards.get(path) ?? emptyBoard());
+  },
+  async writeBoard(path: string, board: PlotBoard) {
+    plotBoards.set(path, structuredClone(board));
+  },
+  async loadPlotTemplates(path: string) {
+    return structuredClone(plotTemplates.get(path) ?? []);
+  },
+  async writePlotTemplates(path: string, templates: BeatTemplate[]) {
+    plotTemplates.set(path, structuredClone(templates));
+  },
   async listProse(path) {
     const project = requireProject(path);
     const scenes = project.nodes
