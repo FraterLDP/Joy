@@ -62,3 +62,26 @@ export function AiSettings() {
     </section>
   );
 }
+
+export function ChatDesk() {
+  return null;
+}
+
+interface WritingProps {
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  selection: { sceneId: string; text: string } | null;
+}
+
+export function WritingChat(_props: WritingProps) {
+  void _props;
+  return null;
+}
+export function WritingChatButton(_props: Omit<WritingProps, "selection">) {
+  void _props;
+  return null;
+}
+export function AskSelection(_props: { onAsk: () => void }) {
+  void _props;
+  return null;
+}

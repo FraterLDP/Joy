@@ -48,6 +48,7 @@ export function SceneEditor({
   marginTop,
   marginBottom,
   showMargin = true,
+  selectionAction,
 }: {
   scene: SceneContent;
   notesEnabled: boolean;
@@ -58,6 +59,7 @@ export function SceneEditor({
   /** Shown in the right margin after the notes (Ask the margin, gentle offers). */
   marginBottom?: ReactNode;
   showMargin?: boolean;
+  selectionAction?: (text: string) => ReactNode;
   mentions?: MentionEntry[];
   onOpenMention?: (id: string) => void;
   onSave: (
@@ -234,6 +236,15 @@ export function SceneEditor({
             <FormatButton editor={editor} name="italic" label="Italic" short="I" />
             <FormatButton editor={editor} name="heading" label="Heading" short="H" />
             <FormatButton editor={editor} name="blockquote" label="Quote" short="“ ”" />
+            {selectionAction && editor
+              ? selectionAction(
+                  editor.state.doc.textBetween(
+                    editor.state.selection.from,
+                    editor.state.selection.to,
+                    "\n",
+                  ),
+                )
+              : null}
             {notesEnabled ? (
               <button
                 className="note-button"

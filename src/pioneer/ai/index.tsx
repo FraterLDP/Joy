@@ -10,7 +10,10 @@ import {
 } from "@/data/aiPolicy";
 import { isTauri } from "@/persistence/api";
 import { useProject } from "@/state/project";
-import { completeChat, listLocalModels } from "./providers";
+import { checkModel, completeChat, listLocalModels } from "./providers";
+import { modelFetch } from "./modelFetch";
+
+export { ChatDesk, WritingChat, WritingChatButton, AskSelection } from "./Chat";
 
 export interface AiProvider {
   id: "none" | "local" | "apikey" | "mcp";
@@ -66,9 +69,15 @@ export function prepareAsk(input: Omit<AskInput, "edition">) {
 
 export async function sendPacket(
   packet: AiPacket,
-  options: { host: AiHost; model: string; apiKey: string | null },
+  options: { host: AiHost; model: string; apiKey: string | null; signal?: AbortSignal },
 ): Promise<string> {
-  return completeChat(packet, options, fetch);
+  const ai = useProject.getState().opened?.manifest.ai;
+  if (!ai || ai.sanctuary || ai.privacy === "off")
+    throw new Error("AI is unavailable for this project.");
+  if (ai.host !== options.host || ai.model !== options.model)
+    throw new Error("AI settings changed. Review the message again.");
+  checkModel(ai);
+  return completeChat(packet, options, modelFetch);
 }
 
 export async function holdKey(host: string, secret: string) {
@@ -91,7 +100,7 @@ export async function rememberKey(host: string): Promise<string | null> {
 }
 
 export async function detectModels(host: "ollama" | "lmstudio"): Promise<string[]> {
-  return listLocalModels(host, fetch);
+  return listLocalModels(host, modelFetch);
 }
 
 export function AiSettings() {
@@ -134,7 +143,7 @@ function PioneerSettings() {
   const connector = connectorSteps(token || "the-token-shown-when-you-start");
 
   return (
-    <section>
+    <section id="ai-settings" tabIndex={-1}>
       <h2>AI</h2>
       <p className="quiet">
         Off sends nothing. Vault talks only to Ollama or LM Studio on this computer. Connected uses
@@ -217,6 +226,22 @@ function PioneerSettings() {
         >
           {ai.preview ? "On" : "Off"}
         </button>
+      </label>
+      <label className="toggle">
+        <input
+          type="checkbox"
+          checked={ai.allowChatInFocus ?? false}
+          onChange={(event) => save({ ...ai, allowChatInFocus: event.target.checked })}
+        />
+        Allow chat in focus
+      </label>
+      <label className="toggle">
+        <input
+          type="checkbox"
+          checked={ai.dontSaveChatHistory ?? false}
+          onChange={(event) => save({ ...ai, dontSaveChatHistory: event.target.checked })}
+        />
+        Don’t save chat history
       </label>
       <label className="field">
         <span>Model host</span>

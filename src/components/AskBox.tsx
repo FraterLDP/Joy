@@ -1,21 +1,21 @@
 import { useState } from "react";
 import { currentKey, prepareAsk, sendPacket, type AiPacket } from "@joy/ai";
-import type { PacketSource } from "@/data/aiPolicy";
-import type { ProjectAi } from "@/data/types";
+import { sceneAllowed, selectById, type PacketSource } from "@/data/aiPolicy";
+import { defaultProjectAi } from "@/data/types";
+import { useProject } from "@/state/project";
+import { useWorld } from "@/state/world";
 
 export function AskBox({
   label,
   purpose,
   question,
   source,
-  ai,
   onAnswer,
 }: {
   label: string;
   purpose: string;
   question: string;
   source: Pick<PacketSource, "entries" | "scenes">;
-  ai: ProjectAi;
   onAnswer?: (text: string, citations: AiPacket["citations"]) => void;
 }) {
   const [preview, setPreview] = useState<AiPacket | null>(null);
@@ -23,11 +23,17 @@ export function AskBox({
   const [note, setNote] = useState("");
 
   async function run(confirmed: boolean) {
+    const opened = useProject.getState().opened;
+    const ai = opened?.manifest.ai ?? defaultProjectAi();
+    const nodes = new Map(opened?.nodes.map((node) => [node.id, node]));
     const prepared = prepareAsk({
       purpose,
       question,
-      entries: source.entries,
-      scenes: source.scenes,
+      entries:
+        useWorld.getState().path === opened?.path
+          ? selectById(source.entries, ai.context.entryIds)
+          : [],
+      scenes: source.scenes.filter((scene) => sceneAllowed(nodes, scene.id, ai.context)),
       sanctuary: ai.sanctuary,
       privacy: ai.privacy,
       preview: ai.preview,
@@ -38,18 +44,26 @@ export function AskBox({
       setPreview(null);
       return;
     }
-    if (prepared.gate.action === "preview") {
+    if (
+      prepared.gate.action === "preview" ||
+      (confirmed && JSON.stringify(preview) !== JSON.stringify(prepared.packet))
+    ) {
       setPreview(prepared.packet);
       return;
     }
-    const text = await sendPacket(prepared.packet, {
-      host: ai.host,
-      model: ai.model,
-      apiKey: currentKey(ai.host),
-    });
     setPreview(null);
-    setAnswer(text);
-    onAnswer?.(text, prepared.packet.citations);
+    setNote("");
+    try {
+      const text = await sendPacket(prepared.packet, {
+        host: ai.host,
+        model: ai.model,
+        apiKey: currentKey(ai.host),
+      });
+      setAnswer(text);
+      onAnswer?.(text, prepared.packet.citations);
+    } catch (error) {
+      setNote(error instanceof Error ? error.message : "The model did not reply.");
+    }
   }
 
   return (

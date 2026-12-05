@@ -65,3 +65,39 @@ describe("model providers", () => {
     expect(fetcher).toBeTypeOf("function");
   });
 });
+
+it.each(["ollama", "lmstudio", "anthropic", "openai"] as const)(
+  "forwards ordered history and the stop signal through %s",
+  async (host) => {
+    const mock = fakeFetch({});
+    const { signal } = new AbortController();
+    const history = [
+      { role: "user", content: "Earlier question" },
+      { role: "assistant", content: "Earlier answer" },
+    ] as const;
+    await completeChat(
+      { ...packet, history: [...history] },
+      { host, model: "test", apiKey: "test", signal },
+      mock.fetcher,
+    );
+    const init = mock.calls[0]?.init;
+    expect(init?.signal).toBe(signal);
+    expect(init?.redirect).toBe("error");
+    expect(JSON.parse(String(init?.body)).messages.slice(-3)).toEqual([
+      ...history,
+      { role: "user", content: "Ask the bible\nWhat does Ada keep?" },
+    ]);
+  },
+);
+
+it.each([
+  [401, {}, /API key/],
+  [402, {}, /out of credit/],
+  [429, { error: { code: "insufficient_quota" } }, /out of credit/],
+  [429, {}, /limiting requests/],
+] as const)("explains provider error %s", async (status, body, message) => {
+  const fetcher: typeof fetch = async () => new Response(JSON.stringify(body), { status });
+  await expect(
+    completeChat(packet, { host: "openai", model: "test", apiKey: "test" }, fetcher),
+  ).rejects.toThrow(message);
+});

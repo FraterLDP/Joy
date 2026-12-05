@@ -1,0 +1,775 @@
+import { useEffect, useRef, useState } from "react";
+import { buildPacket, gateAi, type AiPacket } from "@/data/aiPolicy";
+import { defaultProjectAi, type OpenedProject } from "@/data/types";
+import { useProject } from "@/state/project";
+import { useUi } from "@/state/ui";
+import { useWorld } from "@/state/world";
+import { currentKey, rememberKey, sendPacket } from "./index";
+import { contextPlan, manuscriptContext, scopes, type Scope } from "./chatContext";
+import {
+  deleteChat,
+  focusedQuestion,
+  historyFor,
+  listChats,
+  privateChats,
+  saveChat,
+  type Conversation,
+  type Turn,
+} from "./chatStorage";
+import { checkModel } from "./providers";
+import "./chat.css";
+
+const starters = [
+  ["Character", "What does this person want, and what would they refuse?"],
+  ["Plot", "What trouble follows from what is already true?"],
+  ["What if", "What if the thing they want costs someone they love?"],
+];
+
+interface Selection {
+  sceneId: string;
+  text: string;
+}
+
+interface WritingProps {
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  selection: Selection | null;
+}
+
+function useChatAllowedHere() {
+  const focus = useUi((state) => state.focus);
+  const allowed = useProject((state) => state.opened?.manifest.ai?.allowChatInFocus);
+  return !focus || Boolean(allowed);
+}
+
+export function ChatDesk() {
+  return useChatAllowedHere() ? <ProjectChat brainstorm /> : null;
+}
+
+export function WritingChatButton({ open, onOpen }: Omit<WritingProps, "selection">) {
+  const visible = useChatAllowedHere();
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!visible) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        event.ctrlKey &&
+        event.shiftKey &&
+        !event.altKey &&
+        event.code === "KeyL" &&
+        !event.repeat
+      ) {
+        event.preventDefault();
+        onOpen(!open);
+        if (open) button.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [visible, open, onOpen]);
+  return visible ? (
+    <button
+      ref={button}
+      id="writing-chat-trigger"
+      type="button"
+      className="ghost"
+      aria-expanded={open}
+      aria-controls={open ? "writing-chat" : undefined}
+      aria-keyshortcuts="Control+Shift+L"
+      title="Chat (Ctrl+Shift+L)"
+      onClick={() => onOpen(!open)}
+    >
+      Chat
+    </button>
+  ) : null;
+}
+
+export function WritingChat({ open, onOpen, selection }: WritingProps) {
+  const visible = useChatAllowedHere();
+  const close = () => {
+    onOpen(false);
+    document.getElementById("writing-chat-trigger")?.focus();
+  };
+  return visible && open ? (
+    <aside
+      className="writing-chat"
+      id="writing-chat"
+      aria-label="Writing chat"
+      onKeyDown={(event) => {
+        if (
+          event.key === "Escape" &&
+          !event.defaultPrevented &&
+          !(event.target as HTMLElement).closest("dialog")
+        )
+          close();
+      }}
+    >
+      <header className="chat-header">
+        <h2>Chat beside the page</h2>
+        <button type="button" className="ghost" onClick={close} autoFocus>
+          Close chat
+        </button>
+      </header>
+      <ProjectChat selection={selection} />
+    </aside>
+  ) : null;
+}
+
+export function AskSelection({ onAsk }: { onAsk: () => void }) {
+  const visible = useChatAllowedHere();
+  const opened = useProject((state) => state.opened);
+  const scene = useProject((state) => state.scene);
+  const ai = opened?.manifest.ai ?? defaultProjectAi();
+  if (
+    !visible ||
+    !opened ||
+    ai.sanctuary ||
+    ai.privacy === "off" ||
+    !contextPlan(opened, scene, "scene", ai, false, []).scenes.length
+  )
+    return null;
+  return (
+    <button
+      type="button"
+      className="note-button"
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onAsk}
+    >
+      Ask about selection
+    </button>
+  );
+}
+
+function SettingsLink() {
+  return (
+    <a
+      href="#ai-settings"
+      onClick={(event) => {
+        event.preventDefault();
+        useUi.getState().setSection("settings");
+        requestAnimationFrame(() => document.getElementById("ai-settings")?.focus());
+      }}
+    >
+      AI settings
+    </a>
+  );
+}
+
+function ProjectChat({
+  brainstorm,
+  selection,
+}: {
+  brainstorm?: boolean;
+  selection?: Selection | null;
+}) {
+  const opened = useProject((state) => state.opened);
+  const ai = opened?.manifest.ai ?? defaultProjectAi();
+  if (!opened) return null;
+  if (ai.sanctuary)
+    return <p className="chat-state">Sanctuary seals this project. Chat is unavailable.</p>;
+  if (ai.privacy !== "vault" && ai.privacy !== "connected") {
+    return (
+      <p className="chat-state">
+        AI is off for this project. Enable Vault or Connected in <SettingsLink />.
+      </p>
+    );
+  }
+  return (
+    <ConversationPanel
+      key={JSON.stringify([opened.path, ai.dontSaveChatHistory ?? false])}
+      project={opened}
+      brainstorm={brainstorm}
+      selection={selection}
+    />
+  );
+}
+
+interface Pending {
+  packet: AiPacket;
+  turn: Turn;
+  base: Turn[];
+  policy: string;
+}
+
+function policy(project: OpenedProject) {
+  return JSON.stringify([project.path, project.manifest.ai]);
+}
+
+function ConversationPanel({
+  project,
+  brainstorm,
+  selection: offeredSelection,
+}: {
+  project: OpenedProject;
+  brainstorm?: boolean;
+  selection?: Selection | null;
+}) {
+  const ai = project.manifest.ai ?? defaultProjectAi();
+  const memory = ai.dontSaveChatHistory ?? false;
+  const scene = useProject((state) => state.scene);
+  const worldPath = useWorld((state) => state.path);
+  const entries = useWorld((state) => state.bundle.entries);
+  const [chats, setChats] = useState<Conversation[]>([]);
+  const [id, setId] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const [question, setQuestion] = useState("");
+  const [ignoredOffer, setIgnoredOffer] = useState<Selection | null>(null);
+  const attached = offeredSelection !== ignoredOffer ? offeredSelection : null;
+  const [scope, setScope] = useState<Scope>("scene");
+  const [canon, setCanon] = useState(true);
+  const [preview, setPreview] = useState<Pending | null>(null);
+  const [running, setRunning] = useState<"preparing" | "answering" | null>(null);
+  const [note, setNote] = useState("");
+  const [copied, setCopied] = useState<number | null>(null);
+  const [rename, setRename] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const active = useRef<AbortController | null>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const thread = useRef<HTMLDivElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const chat = chats.find((item) => item.id === id);
+  const turns = chat?.turns ?? [];
+  const snapshot = policy(project);
+  const plan = contextPlan(
+    project,
+    scene,
+    scope,
+    ai,
+    canon,
+    worldPath === project.path ? entries : [],
+  );
+  const summaryScope = scope === "book" || scope === "series";
+  const wordEstimate = plan.scenes.reduce((sum, node) => sum + node.wordCount, 0);
+  const chapterCount = new Set(plan.scenes.map((node) => node.parentId)).size;
+  const history = historyFor(turns, plan.key);
+  const estimatedChars =
+    (summaryScope ? Math.min(wordEstimate * 6, 24_000) + chapterCount * 620 : wordEstimate * 6) +
+    plan.entries.reduce((sum, entry) => sum + entry.title.length + entry.body.length, 0) +
+    history.reduce((sum, message) => sum + message.content.length, 0) +
+    question.length +
+    (attached?.text.length ?? 0);
+  const disabled = !loaded || Boolean(running) || Boolean(preview) || saving;
+
+  useEffect(() => {
+    let mounted = true;
+    const path = project.path;
+    void (memory ? Promise.resolve(privateChats.get(path) ?? []) : listChats(path)).then(
+      (items) => {
+        if (!mounted) return;
+        items = [...items].sort((a, b) => b.date.localeCompare(a.date));
+        setChats(items);
+        setId(items[0]?.id ?? "");
+        setLoaded(true);
+      },
+      () => {
+        if (mounted) setNote("Chat history could not be read. Close and reopen chat to retry.");
+      },
+    );
+    return () => {
+      mounted = false;
+      active.current?.abort();
+      active.current = null;
+    };
+  }, [project.path, memory]);
+
+  useEffect(() => {
+    if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
+  }, [chat, running]);
+
+  useEffect(() => {
+    if (preview && !dialog.current?.open) dialog.current?.showModal();
+  }, [preview]);
+
+  function stillAllowed(value: string, context: string) {
+    const { opened: current, scene: currentScene } = useProject.getState();
+    const currentWorld = useWorld.getState();
+    const focus = useUi.getState().focus;
+    return (
+      current &&
+      policy(current) === value &&
+      (!focus || current.manifest.ai?.allowChatInFocus) &&
+      contextPlan(
+        current,
+        currentScene,
+        scope,
+        ai,
+        canon,
+        currentWorld.path === current.path ? currentWorld.bundle.entries : [],
+      ).key === context
+    );
+  }
+
+  async function persist(next: Conversation) {
+    setChats((items) => [next, ...items.filter((item) => item.id !== next.id)]);
+    if (memory) {
+      const items = privateChats.get(project.path) ?? [];
+      privateChats.set(project.path, [next, ...items.filter((item) => item.id !== next.id)]);
+    } else {
+      try {
+        await saveChat(project.path, next);
+      } catch {
+        setNote("Chat could not be saved. It is still visible here.");
+      }
+    }
+  }
+
+  function switchChat(next: string) {
+    setId(next);
+    setQuestion("");
+    setIgnoredOffer(offeredSelection ?? null);
+    setNote("");
+    setRename(null);
+    setConfirmDelete(false);
+    requestAnimationFrame(() => input.current?.focus());
+  }
+
+  async function send(pending: Pending, controller: AbortController) {
+    const signal = controller.signal;
+    checkModel(ai);
+    const apiKey =
+      ai.privacy === "connected" ? (currentKey(ai.host) ?? (await rememberKey(ai.host))) : null;
+    signal.throwIfAborted();
+    if (!stillAllowed(pending.policy, pending.turn.context))
+      throw new Error("The available context changed. Review your message again.");
+    if (ai.privacy === "connected" && !apiKey)
+      throw new Error("Add your API key in AI settings, then retry.");
+
+    setPreview(null);
+    setRunning("answering");
+    const { turn, base } = pending;
+    const next: Conversation = {
+      id: chat?.id ?? crypto.randomUUID(),
+      date: chat?.date ?? new Date().toISOString(),
+      title: chat?.title ?? turn.question.slice(0, 65),
+      turns: [...base, turn],
+    };
+    setId(next.id);
+    setQuestion("");
+    setIgnoredOffer(offeredSelection ?? null);
+    setConfirmDelete(false);
+    setRename(null);
+    await persist(next);
+    signal.throwIfAborted();
+    if (!stillAllowed(pending.policy, pending.turn.context))
+      throw new Error("The available context changed. Review your message again.");
+
+    const answer = await sendPacket(pending.packet, {
+      host: ai.host,
+      model: ai.model,
+      apiKey,
+      signal,
+    });
+    signal.throwIfAborted();
+    if (!stillAllowed(pending.policy, pending.turn.context)) return;
+    if (!answer.trim())
+      throw new Error("The model returned an empty reply. Check the model and retry.");
+    await persist({ ...next, turns: [...base, { ...turn, answer }] });
+  }
+
+  async function run(work: (controller: AbortController) => Promise<void>) {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setRunning("preparing");
+    setNote("");
+    try {
+      await work(controller);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      setNote(
+        error instanceof TypeError
+          ? ai.privacy === "vault"
+            ? "Joy could not reach the local model. Start Ollama or LM Studio and check its connection settings."
+            : "Joy could not reach the provider. Check your connection and retry."
+          : error instanceof Error
+            ? error.message
+            : String(error),
+      );
+    } finally {
+      if (active.current === controller) {
+        active.current = null;
+        setRunning(null);
+      }
+    }
+  }
+
+  function prepare(
+    text: string,
+    attachment: Selection | null | undefined = attached,
+    retry = false,
+  ) {
+    if (disabled || !text.trim()) return;
+    const selected =
+      attachment && plan.scenes.some((node) => node.id === attachment.sceneId)
+        ? attachment.text
+        : undefined;
+    const turn = {
+      question: text.trim(),
+      selection: selected,
+      selectionSceneId: selected ? attachment?.sceneId : undefined,
+      context: plan.key,
+    };
+    const base = retry ? turns.slice(0, -1) : turns;
+    void run(async (controller) => {
+      const sources = await manuscriptContext(
+        project,
+        scene,
+        plan.scenes,
+        scope,
+        focusedQuestion(turn),
+        controller.signal,
+      );
+      controller.signal.throwIfAborted();
+      if (!stillAllowed(snapshot, plan.key))
+        throw new Error("The available context changed. Review your message again.");
+      const packet = buildPacket({
+        purpose: brainstorm ? "Brainstorm" : "Writing chat",
+        question: focusedQuestion(turn),
+        entries: plan.entries,
+        scenes: sources,
+      });
+      packet.history = historyFor(base, plan.key);
+      const pending = { packet, turn, base, policy: snapshot };
+      const gate = gateAi({ edition: "pioneer", ...ai, confirmed: false });
+      if (gate.action === "preview") setPreview(pending);
+      else if (gate.action === "send") await send(pending, controller);
+    });
+  }
+
+  const last = turns.at(-1);
+  const canAttach = attached && plan.scenes.some((node) => node.id === attached.sceneId);
+
+  return (
+    <div className={brainstorm ? "joy-chat brainstorm-chat" : "joy-chat"}>
+      {brainstorm ? <h1>Questions beside the page</h1> : null}
+      <div className="chat-controls">
+        <label className="field">
+          <span>Conversation</span>
+          <select
+            aria-label="Conversation"
+            value={id}
+            disabled={disabled}
+            onChange={(event) => switchChat(event.target.value)}
+          >
+            <option value="">New conversation</option>
+            {chats.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.title} · {new Date(item.date).toLocaleDateString()}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" className="ghost" disabled={disabled} onClick={() => switchChat("")}>
+          New chat
+        </button>
+        {chat ? (
+          <>
+            <button
+              type="button"
+              className="texty"
+              disabled={disabled}
+              onClick={() => {
+                setRename(chat.title);
+                setConfirmDelete(false);
+              }}
+            >
+              Rename
+            </button>
+            <button
+              type="button"
+              className="texty"
+              disabled={disabled}
+              onClick={() => {
+                setConfirmDelete(true);
+                setRename(null);
+              }}
+            >
+              Delete
+            </button>
+          </>
+        ) : null}
+      </div>
+      {rename !== null && chat ? (
+        <form
+          className="actions"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!rename.trim()) return;
+            setSaving(true);
+            void persist({ ...chat, title: rename.trim() }).finally(() => setSaving(false));
+            setRename(null);
+          }}
+        >
+          <input
+            aria-label="Conversation title"
+            autoFocus
+            maxLength={120}
+            value={rename}
+            onChange={(event) => setRename(event.target.value)}
+          />
+          <button className="primary" type="submit">
+            Save title
+          </button>
+          <button className="ghost" type="button" onClick={() => setRename(null)}>
+            Cancel
+          </button>
+        </form>
+      ) : null}
+      {confirmDelete && chat ? (
+        <div className="actions">
+          <span>Delete this conversation?</span>
+          <button
+            className="ghost"
+            type="button"
+            disabled={saving}
+            onClick={() => {
+              setSaving(true);
+              void (memory ? Promise.resolve() : deleteChat(project.path, chat.id))
+                .then(() => {
+                  const remaining = chats.filter((item) => item.id !== chat.id);
+                  if (memory) privateChats.set(project.path, remaining);
+                  setChats(remaining);
+                  switchChat("");
+                })
+                .catch(() => setNote("Chat could not be deleted. Try again."))
+                .finally(() => setSaving(false));
+            }}
+          >
+            Delete conversation
+          </button>
+          <button className="ghost" type="button" onClick={() => setConfirmDelete(false)}>
+            Cancel
+          </button>
+        </div>
+      ) : null}
+      {memory ? <p className="quiet">Chat history stays in memory for this session.</p> : null}
+      <div
+        ref={thread}
+        className="chat-thread"
+        role="log"
+        aria-label="Conversation thread"
+        aria-busy={running === "answering"}
+      >
+        {turns.map((turn, index) => (
+          <div key={index} className="chat-turn">
+            <h3>You</h3>
+            <p>{turn.question}</p>
+            {turn.selection ? <blockquote>{turn.selection}</blockquote> : null}
+            {turn.answer ? (
+              <>
+                <h3>Reply</h3>
+                <p>{turn.answer}</p>
+                <button
+                  type="button"
+                  className="texty"
+                  onClick={() => {
+                    if (turn.answer)
+                      void navigator.clipboard
+                        .writeText(turn.answer)
+                        .then(() => setCopied(index))
+                        .catch(() =>
+                          setNote("Could not copy the reply. Select the text to copy it."),
+                        );
+                  }}
+                >
+                  {copied === index ? "Copied" : "Copy"}
+                </button>
+              </>
+            ) : null}
+          </div>
+        ))}
+      </div>
+      {last && !running ? (
+        <button
+          className="texty chat-retry"
+          type="button"
+          disabled={disabled}
+          onClick={() => {
+            // Only restore a stored selection when its original scope is still permitted.
+            const retrySelection =
+              last.selection && last.context === plan.key && last.selectionSceneId
+                ? { sceneId: last.selectionSceneId, text: last.selection }
+                : null;
+            prepare(last.question, retrySelection, true);
+          }}
+        >
+          Retry last reply
+        </button>
+      ) : null}
+      {brainstorm && !turns.length ? (
+        <div className="actions">
+          {starters.map(([label, prompt]) => (
+            <button
+              key={label}
+              type="button"
+              className="ghost"
+              disabled={disabled}
+              onClick={() => {
+                setQuestion(prompt);
+                prepare(prompt);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <form
+        className="chat-composer"
+        onSubmit={(event) => {
+          event.preventDefault();
+          prepare(question);
+        }}
+      >
+        <div className="chat-controls">
+          <label className="field">
+            <span>Manuscript scope</span>
+            <select
+              value={scope}
+              disabled={disabled}
+              onChange={(event) => setScope(event.target.value as Scope)}
+            >
+              {Object.entries(scopes).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="chat-canon">
+            <input
+              type="checkbox"
+              checked={canon}
+              disabled={disabled}
+              onChange={(event) => setCanon(event.target.checked)}
+            />{" "}
+            Include canon
+          </label>
+        </div>
+        <p className="quiet chat-estimate">
+          About {estimatedChars.toLocaleString()} characters
+          {summaryScope
+            ? " · Local chapter summaries and up to two relevant chapters or excerpts"
+            : ""}
+          {turns.some((turn) => turn.answer && turn.context !== plan.key)
+            ? " · Earlier turns from a different AI scope or host stay out of this send"
+            : ""}
+        </p>
+        <label className="field">
+          <span>Message</span>
+          <textarea
+            ref={input}
+            value={question}
+            rows={3}
+            disabled={disabled}
+            onChange={(event) => setQuestion(event.target.value)}
+          />
+        </label>
+        {attached ? (
+          <div className="chat-selection">
+            <p className="quiet">
+              {canAttach ? "Selected passage" : "The current scope excludes the selected passage."}
+            </p>
+            {canAttach ? <blockquote>{attached.text}</blockquote> : null}
+            <button
+              className="texty"
+              type="button"
+              disabled={disabled}
+              onClick={() => {
+                setIgnoredOffer(offeredSelection ?? null);
+              }}
+            >
+              Remove selection
+            </button>
+          </div>
+        ) : null}
+        {note ? <p role="alert">{note}</p> : null}
+        {running ? (
+          <div className="actions">
+            <span role="status">
+              {running === "answering" ? "Waiting for a reply…" : "Preparing context…"}
+            </span>
+            <button
+              className="ghost"
+              type="button"
+              onClick={() => {
+                active.current?.abort();
+                setNote("Stopped. You can retry or send another message.");
+              }}
+            >
+              Stop
+            </button>
+          </div>
+        ) : (
+          <button type="submit" className="primary" disabled={disabled || !question.trim()}>
+            Send message
+          </button>
+        )}
+      </form>
+      {preview ? (
+        <dialog
+          ref={dialog}
+          className="chat-modal"
+          aria-label="Send preview"
+          onCancel={(event) => {
+            event.preventDefault();
+            setPreview(null);
+          }}
+        >
+          <div className="welcome-card chat-preview">
+            <h2>This will be sent</h2>
+            <p className="quiet">
+              {ai.privacy === "vault" ? "Vault" : "Connected"} · {ai.host || "No host selected"}
+              {summaryScope && plan.scenes.length ? " · Includes local chapter summaries" : ""}
+            </p>
+            <h3>Message</h3>
+            <pre>{preview.packet.prompt}</pre>
+            {preview.packet.history?.length ? (
+              <>
+                <h3>Conversation history</h3>
+                {preview.packet.history.map((message, i) => (
+                  <pre key={i}>
+                    {message.role === "user" ? "You" : "Reply"}: {message.content}
+                  </pre>
+                ))}
+              </>
+            ) : null}
+            <h3>Manuscript and canon</h3>
+            <pre className="snapshot-card">
+              {preview.packet.sentText || "No project text is attached."}
+            </pre>
+            <div className="actions">
+              <button
+                className="primary"
+                type="button"
+                disabled={Boolean(running)}
+                onClick={() => {
+                  setPreview(null);
+                  if (preview.policy !== snapshot) {
+                    setNote("The available context changed. Review your message again.");
+                    return;
+                  }
+                  void run((controller) => send(preview, controller));
+                }}
+              >
+                Send
+              </button>
+              <button
+                className="ghost"
+                type="button"
+                autoFocus
+                onClick={() => {
+                  setPreview(null);
+                  input.current?.focus();
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </dialog>
+      ) : null}
+    </div>
+  );
+}

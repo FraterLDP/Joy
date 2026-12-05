@@ -60,7 +60,6 @@ export function FocusReport() {
             label="Ask what is new"
             purpose="Focus wrap-up"
             question="List new people, places, and open threads as suggestions. Do not write them into the scene."
-            ai={ai}
             source={{
               entries: entries.map((entry) => ({
                 id: entry.id,

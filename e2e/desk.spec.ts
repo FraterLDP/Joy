@@ -221,3 +221,15 @@ test("a one-minute focus timer ends without waiting a minute", async ({ page }) 
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.getByRole("button", { name: "Keep writing" }).click();
 });
+
+test("Classic has no chat surfaces or chat shortcut", async ({ page }) => {
+  await openDesk(page);
+  await page.keyboard.press("Control+Shift+L");
+  await expect(page.getByRole("complementary", { name: "Writing chat" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Chat", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Brainstorm", exact: true }).click();
+  await expect(
+    page.getByText("This is the classic build. It cannot take that step."),
+  ).toBeVisible();
+  await expect(page.getByLabel("Message", { exact: true })).toHaveCount(0);
+});

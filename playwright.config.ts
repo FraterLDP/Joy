@@ -4,6 +4,7 @@ const chrome = process.env.CHROME_PATH || "/usr/local/bin/google-chrome";
 
 export default defineConfig({
   testDir: "e2e",
+  testIgnore: "ai-chat.spec.ts",
   timeout: 60_000,
   fullyParallel: false,
   workers: 1,

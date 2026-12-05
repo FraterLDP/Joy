@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
-import { aiAvailable } from "@joy/ai";
+import { aiAvailable, AskSelection, WritingChat, WritingChatButton } from "@joy/ai";
 import { AskBox } from "@/components/AskBox";
 import { repeatedNewNames } from "@/data/focus";
-import { defaultProjectAi } from "@/data/types";
 import { fieldsFor } from "@/data/templates";
 import { sessionWords, useProject } from "@/state/project";
 import { useUi } from "@/state/ui";
@@ -44,6 +43,10 @@ export function Composition() {
   const maps = useWorld((state) => state.bundle.maps);
   const saveEntry = useWorld((state) => state.saveEntry);
   const saveMap = useWorld((state) => state.saveMap);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatSelection, setChatSelection] = useState<{ sceneId: string; text: string } | null>(
+    null,
+  );
   const [passed, setPassed] = useState<string[]>([]);
   const offer = useMemo(() => {
     if (!scene) return null;
@@ -157,7 +160,6 @@ export function Composition() {
           label="Ask the margin"
           purpose="Margin note"
           question="Leave a short note about this scene. Do not rewrite the prose."
-          ai={opened.manifest.ai ?? defaultProjectAi()}
           source={{
             entries: entries.map((entry) => ({
               id: entry.id,
@@ -204,6 +206,15 @@ export function Composition() {
               {saveText}
             </span>
           </div>
+        ) : null}
+        {import.meta.env.VITE_JOY_EDITION === "pioneer" ? (
+          <WritingChatButton
+            open={chatOpen}
+            onOpen={(open) => {
+              setChatSelection(null);
+              setChatOpen(open);
+            }}
+          />
         ) : null}
         {scene && features.snapshots && !compare ? (
           <VersionsMenu
@@ -253,6 +264,18 @@ export function Composition() {
                 useUi.getState().setSection("world");
               }}
               showMargin={hasMargin}
+              selectionAction={
+                import.meta.env.VITE_JOY_EDITION === "pioneer"
+                  ? (text) => (
+                      <AskSelection
+                        onAsk={() => {
+                          setChatSelection({ sceneId: scene.id, text });
+                          setChatOpen(true);
+                        }}
+                      />
+                    )
+                  : undefined
+              }
               header={
                 <input
                   key={scene.id}
@@ -281,6 +304,16 @@ export function Composition() {
           </div>
         )}
       </div>
+      {import.meta.env.VITE_JOY_EDITION === "pioneer" ? (
+        <WritingChat
+          open={chatOpen}
+          onOpen={(open) => {
+            setChatSelection(null);
+            setChatOpen(open);
+          }}
+          selection={chatSelection}
+        />
+      ) : null}
     </div>
   );
 }
