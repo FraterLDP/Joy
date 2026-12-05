@@ -51,6 +51,7 @@ pub fn create_project(parent: &Path, name: &str) -> AppResult<OpenedProject> {
         updated: now.clone(),
         features: Features::default(),
         session_goal_words: 500,
+        ai: ProjectAi::default(),
     };
     write_manifest(&root, &manifest)?;
 
@@ -97,6 +98,9 @@ pub fn update_project(root: &Path, update: ProjectUpdate) -> AppResult<Manifest>
     }
     if let Some(goal) = update.session_goal_words {
         manifest.session_goal_words = goal.clamp(1, 100_000);
+    }
+    if let Some(ai) = update.ai {
+        manifest.ai = ai;
     }
     manifest.updated = stamp();
     write_manifest(root, &manifest)?;

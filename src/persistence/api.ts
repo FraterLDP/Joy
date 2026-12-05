@@ -28,6 +28,7 @@ export interface ProjectUpdate {
   features?: Manifest["features"];
   sessionGoalWords?: number;
   lastSceneId?: string;
+  ai?: Manifest["ai"];
 }
 
 export interface ProjectApi {

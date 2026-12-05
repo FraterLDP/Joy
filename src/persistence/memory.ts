@@ -9,6 +9,7 @@ import { zipStored } from "@/data/zipStore";
 import { applyMove } from "@/data/tree";
 import {
   defaultFeatures,
+  defaultProjectAi,
   type BookExport,
   type Manifest,
   type MarginNote,
@@ -134,6 +135,7 @@ export const memoryApi: ProjectApi = {
         updated: now,
         features: defaultFeatures(),
         sessionGoalWords: 500,
+        ai: defaultProjectAi(),
       },
       nodes: [series, book, chapter, scene],
       bodies: new Map([[scene.id, { body: "", yjsBase64: null, notes: [] }]]),
@@ -156,6 +158,7 @@ export const memoryApi: ProjectApi = {
     if (update.sessionGoalWords) {
       project.manifest.sessionGoalWords = Math.min(100000, Math.max(1, update.sessionGoalWords));
     }
+    if (update.ai) project.manifest.ai = update.ai;
     if (update.lastSceneId !== undefined) {
       project.lastSceneId = update.lastSceneId || null;
     }

@@ -17,6 +17,32 @@ export interface Features {
   ai: boolean;
 }
 
+export interface AiContextChoice {
+  bookIds: string[] | null;
+  chapterIds: string[] | null;
+  entryIds: string[] | null;
+}
+
+export interface ProjectAi {
+  sanctuary: boolean;
+  privacy: "off" | "vault" | "connected";
+  preview: boolean;
+  host: "" | "ollama" | "lmstudio" | "anthropic" | "openai";
+  model: string;
+  context: AiContextChoice;
+}
+
+export function defaultProjectAi(): ProjectAi {
+  return {
+    sanctuary: false,
+    privacy: "off",
+    preview: true,
+    host: "",
+    model: "",
+    context: { bookIds: null, chapterIds: null, entryIds: null },
+  };
+}
+
 export interface Manifest {
   formatVersion: number;
   id: string;
@@ -25,6 +51,7 @@ export interface Manifest {
   updated: string;
   features: Features;
   sessionGoalWords: number;
+  ai?: ProjectAi;
 }
 
 export interface NodeMeta {

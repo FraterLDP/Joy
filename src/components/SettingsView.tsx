@@ -1,3 +1,4 @@
+import { AiSettings } from "@joy/ai";
 import type { Features } from "@/data/types";
 import { useProject } from "@/state/project";
 import { useUi, type ThemeChoice } from "@/state/ui";
@@ -110,6 +111,7 @@ export function SettingsView() {
           })}
         </section>
       ))}
+      <AiSettings />
       <section>
         <h2>This project</h2>
         <label className="field">

@@ -47,7 +47,7 @@ export default tseslint.config(
   },
   prettier,
   {
-    files: ["scripts/**/*.mjs"],
+    files: ["scripts/**/*.mjs", "pioneer/**/*.mjs"],
     languageOptions: { globals: globals.node },
   },
 );

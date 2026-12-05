@@ -1,4 +1,5 @@
 mod backup;
+mod keychain;
 mod commands;
 mod continuity;
 mod error;
@@ -66,6 +67,9 @@ pub fn run() {
             commands::load_continuity,
             commands::write_continuity,
             commands::write_asset,
+            commands::keychain_set,
+            commands::keychain_get,
+            commands::start_mcp,
         ])
         .run(tauri::generate_context!())
         .expect("Joy failed to start");
