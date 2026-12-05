@@ -1,0 +1,434 @@
+import { useMemo, useState } from "react";
+import { aiAvailable } from "@joy/ai";
+import { AskBox } from "@/components/AskBox";
+import { repeatedNewNames } from "@/data/focus";
+import { defaultProjectAi } from "@/data/types";
+import { fieldsFor } from "@/data/templates";
+import { sessionWords, useProject } from "@/state/project";
+import { useUi } from "@/state/ui";
+import { useWorld } from "@/state/world";
+import { ContinuityPanel } from "@/modules/canon/ContinuityPanel";
+import type { NodeMeta } from "@/data/types";
+import { CompareView } from "./CompareView";
+import { IconClock } from "./Icons";
+import { PopoverPanel } from "./Popover";
+import { usePopover } from "./usePopover";
+import { SceneEditor } from "./SceneEditor";
+import { TopBar } from "./TopBar";
+
+export function Composition() {
+  const opened = useProject((state) => state.opened);
+  const scene = useProject((state) => state.scene);
+  const saveState = useProject((state) => state.saveState);
+  const compare = useProject((state) => state.compare);
+  const features = opened?.manifest.features;
+  const baselines = useProject((state) => state.baselines);
+  const liveWords = useProject((state) => state.liveWords);
+  const renameNode = useProject((state) => state.renameNode);
+  const saveScene = useProject((state) => state.saveScene);
+  const markDirty = useProject((state) => state.markDirty);
+  const setLiveWords = useProject((state) => state.setLiveWords);
+  const takeSnapshot = useProject((state) => state.takeSnapshot);
+  const snapshotChapter = useProject((state) => state.snapshotChapter);
+  const snapshotProject = useProject((state) => state.snapshotProject);
+  const removeSnapshot = useProject((state) => state.removeSnapshot);
+  const openCompare = useProject((state) => state.openCompare);
+  const closeCompare = useProject((state) => state.closeCompare);
+  const restoreSnapshot = useProject((state) => state.restoreSnapshot);
+  const updateGoal = useProject((state) => state.updateGoal);
+  const entries = useWorld((state) => state.bundle.entries);
+  const sceneTitle = opened?.nodes.find((node) => node.id === scene?.id)?.title ?? "";
+  const words = sessionWords({ baselines, opened, scene, liveWords });
+  const goal = opened?.manifest.sessionGoalWords ?? 500;
+  const reached = words >= goal;
+  const maps = useWorld((state) => state.bundle.maps);
+  const saveEntry = useWorld((state) => state.saveEntry);
+  const saveMap = useWorld((state) => state.saveMap);
+  const [passed, setPassed] = useState<string[]>([]);
+  const offer = useMemo(() => {
+    if (!scene) return null;
+    const known = entries.map((entry) => ({
+      id: entry.id,
+      name: entry.title,
+      aliases: entry.aliases,
+    }));
+    const name = repeatedNewNames(scene.body, known).find(
+      (candidate) => !passed.includes(candidate),
+    );
+    if (name) return { kind: "name" as const, name };
+    const place = entries.find(
+      (entry) =>
+        entry.entryType === "place" &&
+        !passed.includes(entry.id) &&
+        scene.body.toLowerCase().includes(entry.title.toLowerCase()) &&
+        !maps.some((map) => map.pins.some((pin) => pin.entryId === entry.id)),
+    );
+    return place ? { kind: "place" as const, place } : null;
+  }, [entries, maps, passed, scene]);
+
+  if (!opened || !features) return null;
+
+  const nodes = opened.nodes;
+  const sceneNode = nodes.find((node) => node.id === scene?.id);
+  const chapterNode = nodes.find((node) => node.id === sceneNode?.parentId);
+  const bookNode = nodes.find((node) => node.id === chapterNode?.parentId);
+  const siblings = sceneNode ? siblingScenes(nodes, sceneNode) : [];
+  const position = sceneNode ? siblings.findIndex((node) => node.id === sceneNode.id) + 1 : 0;
+  const saveText = saveState === "saving" ? "Saving" : saveState === "dirty" ? "Unsaved" : "Saved";
+  const mentionList = entries.map((entry) => ({
+    id: entry.id,
+    name: entry.title,
+    aliases: entry.aliases,
+  }));
+  const offerCard = offer ? (
+    <div className="offer">
+      <p>
+        {offer.kind === "name"
+          ? `${offer.name} keeps returning. A character card?`
+          : `${offer.place.title} is on the page. Pin it to a map?`}
+      </p>
+      <button
+        className="primary"
+        type="button"
+        onClick={() => {
+          if (offer.kind === "name") {
+            const now = new Date().toISOString();
+            void saveEntry({
+              id: crypto.randomUUID(),
+              entryType: "character",
+              title: offer.name,
+              aliases: [],
+              tags: [],
+              secret: false,
+              spoilerLevel: 0,
+              fields: fieldsFor("character", []),
+              progressions: [],
+              links: [],
+              body: "",
+              created: now,
+              updated: now,
+            });
+            setPassed((current) => [...current, offer.name]);
+            return;
+          }
+          const map = maps[0];
+          const layer = map?.layers[0] ?? { id: "base", name: "Places", visible: true };
+          void saveMap({
+            id: map?.id ?? crypto.randomUUID(),
+            title: map?.title ?? "Places",
+            parentId: map?.parentId ?? null,
+            imageName: map?.imageName ?? null,
+            layers: map?.layers.length ? map.layers : [layer],
+            regions: map?.regions ?? [],
+            pins: [
+              ...(map?.pins ?? []),
+              {
+                id: crypto.randomUUID(),
+                x: 0.5,
+                y: 0.5,
+                layerId: layer.id,
+                entryId: offer.place.id,
+                childMapId: null,
+                label: offer.place.title,
+              },
+            ],
+          });
+          setPassed((current) => [...current, offer.place.id]);
+        }}
+      >
+        {offer.kind === "name" ? "Add a card" : "Pin it"}
+      </button>
+      <button
+        className="ghost"
+        type="button"
+        onClick={() =>
+          setPassed((current) => [...current, offer.kind === "name" ? offer.name : offer.place.id])
+        }
+      >
+        Not now
+      </button>
+    </div>
+  ) : null;
+  const askMargin =
+    aiAvailable() && scene ? (
+      <div className="note-item ask">
+        <p className="quote">Pioneer</p>
+        <AskBox
+          label="Ask the margin"
+          purpose="Margin note"
+          question="Leave a short note about this scene. Do not rewrite the prose."
+          ai={opened.manifest.ai ?? defaultProjectAi()}
+          source={{
+            entries: entries.map((entry) => ({
+              id: entry.id,
+              title: entry.title,
+              entryType: entry.entryType,
+              body: entry.body,
+            })),
+            scenes: [{ id: scene.id, title: sceneTitle, body: scene.body }],
+          }}
+          onAnswer={(text) => useUi.getState().requestCapture(text)}
+        />
+      </div>
+    ) : null;
+  const hasMargin =
+    features.marginNotes || features.continuity || Boolean(askMargin) || Boolean(offerCard);
+
+  return (
+    <div className="composition view">
+      <TopBar focus="primary">
+        <ol className="crumbs" aria-label="Where you are">
+          {bookNode ? <li>{bookNode.title}</li> : null}
+          {chapterNode ? <li>{chapterNode.title}</li> : null}
+          {sceneNode ? <li aria-current="page">{sceneNode.title}</li> : null}
+        </ol>
+        <span className="spacer" />
+        {scene ? (
+          <div className="status">
+            {features.sessionGoals ? (
+              <GoalRing
+                words={words}
+                goal={goal}
+                sceneWords={features.wordCount ? liveWords : null}
+                onGoal={(value) => void updateGoal(value)}
+              />
+            ) : null}
+            <span>
+              {features.sessionGoals
+                ? reached
+                  ? "Session goal reached · "
+                  : `${Math.max(0, words).toLocaleString()} of ${goal.toLocaleString()} · `
+                : features.wordCount
+                  ? `${liveWords.toLocaleString()} words · `
+                  : null}
+              {saveText}
+            </span>
+          </div>
+        ) : null}
+        {scene && features.snapshots && !compare ? (
+          <VersionsMenu
+            snapshots={scene.snapshots}
+            onScene={() => void takeSnapshot("Snapshot")}
+            onChapter={() => void snapshotChapter()}
+            onProject={() => void snapshotProject()}
+            onCompare={(id) => void openCompare(id)}
+            onRemove={(id) => void removeSnapshot(id)}
+          />
+        ) : null}
+      </TopBar>
+      <div className={hasMargin && scene && !compare ? "work" : "work no-margin"}>
+        <div className="gutter">
+          {sceneNode && siblings.length > 0 ? (
+            <p>
+              Scene {position} of {siblings.length}
+            </p>
+          ) : null}
+          {scene && features.wordCount && features.sessionGoals ? (
+            <p>{liveWords.toLocaleString()} words</p>
+          ) : null}
+        </div>
+        {scene ? (
+          compare ? (
+            <div className="page-column compare-span">
+              <CompareView
+                label={compare.label}
+                before={compare.body}
+                after={scene.body}
+                onBack={closeCompare}
+                onRestore={() => void restoreSnapshot(compare.id)}
+                mentions={mentionList}
+              />
+            </div>
+          ) : (
+            <SceneEditor
+              key={scene.id}
+              scene={scene}
+              notesEnabled={features.marginNotes}
+              onDirty={markDirty}
+              onWords={setLiveWords}
+              onSave={saveScene}
+              mentions={mentionList}
+              onOpenMention={(id) => {
+                useWorld.getState().openEntry(id);
+                useUi.getState().setSection("world");
+              }}
+              showMargin={hasMargin}
+              header={
+                <input
+                  key={scene.id}
+                  className="title-input"
+                  aria-label="Scene title"
+                  defaultValue={sceneTitle}
+                  onBlur={(event) => {
+                    const next = event.target.value.trim();
+                    if (next && next !== sceneTitle) void renameNode(scene.id, next);
+                  }}
+                />
+              }
+              marginTop={<ContinuityPanel />}
+              marginBottom={
+                <>
+                  {askMargin}
+                  {offerCard}
+                </>
+              }
+            />
+          )
+        ) : (
+          <div className="page-column">
+            <h1>Choose a scene</h1>
+            <p className="lede">Or add one from the binder. The page will be empty until you do.</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function siblingScenes(nodes: NodeMeta[], scene: NodeMeta): NodeMeta[] {
+  return nodes
+    .filter((node) => node.kind === "scene" && node.parentId === scene.parentId)
+    .sort((a, b) => a.order - b.order);
+}
+
+function GoalRing({
+  words,
+  goal,
+  sceneWords,
+  onGoal,
+}: {
+  words: number;
+  goal: number;
+  sceneWords: number | null;
+  onGoal: (words: number) => void;
+}) {
+  const { open, setOpen, anchor, trigger } = usePopover();
+  const share = Math.min(1, Math.max(0, words / Math.max(1, goal)));
+  const radius = 9.25;
+  const length = 2 * Math.PI * radius;
+  return (
+    <div className="pop-anchor" ref={anchor}>
+      <button
+        ref={trigger}
+        className="ring-button"
+        type="button"
+        aria-label={`Session goal: ${Math.max(0, words)} of ${goal} words`}
+        title="Session goal"
+        aria-expanded={open}
+        aria-controls="goal-popover"
+        onClick={() => setOpen(!open)}
+      >
+        <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+          <circle className="ring-track" cx="13" cy="13" r={radius} fill="none" strokeWidth="3.5" />
+          <circle
+            className="ring-value"
+            cx="13"
+            cy="13"
+            r={radius}
+            fill="none"
+            strokeWidth="3.5"
+            strokeLinecap="round"
+            strokeDasharray={`${share * length} ${length}`}
+            transform="rotate(-90 13 13)"
+            opacity={share > 0 ? 1 : 0}
+          />
+        </svg>
+      </button>
+      {open ? (
+        <PopoverPanel id="goal-popover" label="Session goal" className="padded" autoFocus>
+          <label className="form-row">
+            <span>Goal</span>
+            <input
+              type="number"
+              min={1}
+              aria-label="Session goal in words"
+              value={goal}
+              onChange={(event) => onGoal(Number(event.target.value))}
+            />
+          </label>
+          <p className="quiet" style={{ margin: 0 }}>
+            {Math.max(0, words).toLocaleString()} words this session
+            {sceneWords !== null ? ` · ${sceneWords.toLocaleString()} in this scene` : ""}
+          </p>
+        </PopoverPanel>
+      ) : null}
+    </div>
+  );
+}
+
+function VersionsMenu({
+  snapshots,
+  onScene,
+  onChapter,
+  onProject,
+  onCompare,
+  onRemove,
+}: {
+  snapshots: { id: string; label: string; wordCount: number; created: string }[];
+  onScene: () => void;
+  onChapter: () => void;
+  onProject: () => void;
+  onCompare: (id: string) => void;
+  onRemove: (id: string) => void;
+}) {
+  const { open, setOpen, anchor, trigger } = usePopover();
+  return (
+    <div className="pop-anchor" ref={anchor}>
+      <button
+        ref={trigger}
+        className="ghost"
+        type="button"
+        aria-expanded={open}
+        aria-controls="versions-menu"
+        onClick={() => setOpen(!open)}
+      >
+        <IconClock />
+        Versions
+      </button>
+      {open ? (
+        <PopoverPanel id="versions-menu" label="Snapshots and saved copies">
+          <button className="menu-item" type="button" onClick={onScene}>
+            Snapshot scene
+          </button>
+          <button className="menu-item" type="button" onClick={onChapter}>
+            Snapshot chapter
+          </button>
+          <button className="menu-item" type="button" onClick={onProject}>
+            Snapshot project
+          </button>
+          <div className="menu-sep" />
+          <p className="menu-label">This scene</p>
+          {snapshots.length === 0 ? (
+            <p className="quiet" style={{ margin: "0 8px 6px" }}>
+              No snapshots yet.
+            </p>
+          ) : null}
+          {snapshots.map((snapshot) => (
+            <div className="version-row" key={snapshot.id}>
+              <button
+                className="menu-item"
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onCompare(snapshot.id);
+                }}
+              >
+                <span>
+                  {snapshot.label}
+                  <span className="meta">
+                    <span className="visually-hidden"> · </span>
+                    {snapshot.wordCount} words · {snapshot.created.slice(0, 16).replace("T", " ")}
+                  </span>
+                </span>
+                <span className="hint">Compare</span>
+              </button>
+              <button className="texty" type="button" onClick={() => onRemove(snapshot.id)}>
+                Remove
+              </button>
+            </div>
+          ))}
+        </PopoverPanel>
+      ) : null}
+    </div>
+  );
+}

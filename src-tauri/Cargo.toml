@@ -1,0 +1,43 @@
+[package]
+name = "joy"
+version = "0.1.1"
+description = "A private desktop desk for long stories"
+authors = ["Joy"]
+edition = "2024"
+
+[lib]
+name = "joy_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-http = { version = "2", optional = true }
+keyring = { version = "3", optional = true, features = ["windows-native"] }
+dunce = { version = "1", optional = true }
+tauri-plugin-sql = { version = "2", features = ["sqlite"] }
+uuid = { version = "1", features = ["v4"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+tauri-plugin-updater = "2.14.1"
+
+[features]
+default = []
+pioneer = ["tauri-plugin-http", "dep:keyring", "dep:dunce"]
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

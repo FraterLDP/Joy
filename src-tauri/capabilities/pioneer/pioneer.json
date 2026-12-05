@@ -1,0 +1,14 @@
+{
+  "$schema": "../../gen/schemas/desktop-schema.json",
+  "identifier": "pioneer",
+  "description": "Pioneer Joy: classic permissions plus the HTTP plugin for a future optional model connection.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "dialog:default",
+    "sql:default",
+    "sql:allow-execute",
+    "http:default",
+    "updater:default"
+  ]
+}

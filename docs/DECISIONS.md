@@ -1,0 +1,109 @@
+# Decisions
+
+Choices the product brief left open. The shortest option that keeps data on the writer's disk won.
+
+## Project shape
+
+- A new project creates a folder named by the writer inside a parent directory they pick. Open expects that folder to already contain `joy.project.json`.
+- A new project starts with one series, one book, one chapter, and one blank scene, all titled from the project name except the chapter ("Chapter 1") and the scene ("Scene 1"). The first screen is an empty page.
+- Document ids are UUID v4. File and folder names use the id. The title lives in front matter, so renaming never breaks a link.
+- `formatVersion` is `1`.
+
+## What is stored where
+
+- Feature toggles and the session word goal live in `joy.project.json`, so they travel with the project folder.
+- Theme and rail visibility live in `localStorage` on the device.
+- The last open scene lives in `<project>/.joy/ui.json`. The index database beside it is disposable.
+- Composition cannot be turned off. It is the manuscript. Every other module in the brief has a toggle, including modules whose screens arrive in later phases. Turning one off hides its entry points and leaves its files alone.
+- AI defaults to off. The classic build shows the AI toggle as unavailable because the module is not in the binary.
+
+## Editor and files
+
+- The Yjs document stores the scene body only. YAML front matter stays the source of truth for id, title, parent, order, and timestamps.
+- Markdown is exported from the editor on each save with margin-note markup stripped. The `.yjs` file keeps the anchors. If `.yjs` is absent, Markdown seeds the editor.
+- Autosave waits about 700ms after the last edit and also runs on scene change and on Command/Ctrl+S.
+- A scene file, its `.yjs` sidecar, and its notes are written to a temporary file and renamed into place. A crash mid-save leaves the previous file. If the sidecar is unreadable, the editor opens the Markdown.
+- Dragging reorders siblings, and it can move a scene to another chapter or a chapter to another book. A book stays inside its series. The drop updates `order` for the affected siblings and moves directories when the parent changes.
+- Snapshots are immutable Markdown files. Restore writes a snapshot of the current body first, then loads the chosen one into the editor. A chapter or project snapshot writes one file per scene and marks them with an optional `group` id. Older snapshots omit it. A version is removed only when the writer chooses Remove.
+- Session progress counts the change in word count across scenes touched since the app opened. It is not stored, and reaching the goal only fills the meter and changes the label. There is no streak, badge, or sound.
+- Word count is Unicode letters and numbers, with an internal apostrophe kept inside a word. Markdown punctuation is not a word.
+
+## Index
+
+- The Tauri SQL plugin resolves `sqlite:` paths by pushing them onto the app config directory. `PathBuf::push` of an absolute path replaces that directory, which is how the index file stays at `<project>/.joy/index.sqlite`. This is a property of Rust's path API, not a documented plugin option. A unit test locks the path behavior. The schema and statements live in `src/data/searchIndex.ts` so a direct SQLite connection can replace the plugin later without a new file format.
+- The index rebuilds from a full file scan whenever a project opens. Saving a scene updates that scene's row in place.
+- Search quotes each word and adds a prefix operator. Writer input is not passed through as FTS syntax.
+- `links` exists in the schema so backlinks have a place to land. Phase 1 does not write link rows.
+
+## Builds
+
+- Classic is the default of every unlabeled script.
+- Pioneer is a separate app id (`app.joy.writer.pioneer`) so it can be installed next to classic.
+- Pioneer links the Tauri HTTP plugin and grants it in the pioneer capability file. Phase 1 never calls it. Classic does not link it, and classic capabilities are compiled from a separate directory.
+- Content-Security-Policy blocks outbound connections in both editions. `http://localhost:1420` is allowed only so the Vite dev server can attach. It is not permission for the writing app to use the network.
+- The browser dev server (`npm run dev`) uses an in-memory project so the interface can be checked without a window toolkit. That store is a development stand-in. The product stores work in a real folder.
+
+## Export
+
+- Markdown export is one file: a title, then heading levels for chapters and scenes, then the scene prose.
+- DOCX is built in the webview with the `docx` package and written to a path from the save dialog. No conversion service is involved.
+- Zip backup copies the project tree from Rust, skips symlinks that resolve outside the project, and includes the index even though it can be rebuilt.
+
+## Libraries
+
+- TipTap is the editor. dnd-kit is the binder drag implementation. Neither is wrapped in a second editor framework.
+- UI type is Literata for prose and Source Sans 3 for chrome, vendored through Fontsource so the app does not request fonts at runtime.
+- Icons in the rail are small original SVGs. The app icon is an original drawn mark, not a framework logo.
+- Plot and Brainstorm have real screens so the rail is honest. Plot says it is not built yet. Brainstorm shows the connection guide and, in classic, states that this build has no AI module.
+
+## World desk
+
+- Canon entries are Markdown with YAML front matter at `canon/<type>/<id>.md`. A `.yjs` file beside each entry stores the body as a `Y.Text` named `body`, so a later sync step can attach without renaming the page.
+- Maps, calendars, timelines, relationship graphs, and custom templates are JSON. They are drawings and forms, not prose. A map image sits next to `maps/<id>/map.json`.
+- Pin and region coordinates are fractions of the map, origin at the top left, so they do not depend on a screen size.
+- Names and aliases become links by decoration. The Markdown stays plain prose. Longer names win, a name must be at least two characters, and a match has to land on a word boundary.
+- Backlinks are computed from those same matches across scenes and entries. The wiki is the series bible: entries are not stored inside a book.
+- Spoiler levels are open, hint, turn, and ending. A secret entry is omitted from the reader preview. A secret field, or a field above the reader's ceiling, is omitted while the rest of the entry stays.
+- A new project’s world starts with a year of twelve 30-day months named Dawn, Thaw, Seed, Bloom, High Sun, Gold, Ember, Fade, Frost, Deep, Still, and Turn. The names and lengths can be edited.
+- A drafted map lays places out from their links and saves an editable SVG plus pins. It does not call a tile server.
+
+## Plot board
+
+- Rows are plot lines. Columns are the chapters of the selected book, plus an Unplaced column for beats that do not have a chapter yet.
+- Applying a beat sheet adds cards to the first plot line and fills chapters from the left. Extra beats stay unplaced.
+- The four built-in sheets use original wording. A writer can save another sheet in `plot/templates.json`. The board itself is `plot/board.json`.
+- Card status is "Not started", "On the page", or "Settled". Color is a short fixed palette. Filters match the point-of-view field and the tags.
+
+## Canon and continuity
+
+- Import reads DOCX and PDF on this computer. Headings and lines that start with "Chapter" or "Part" become chapters. Images are copied into `assets/`.
+- Name finding is rules only: repeated capitalized phrases, dialogue tags such as "said", and names that already match an entry. The writer accepts, merges, or rejects each one. Rejections are stored in `continuity/state.json`.
+- The wiki is the series bible. An entry records which books mention it. It is not copied per book.
+- Continuity has Warning and Proactive modes. Warning lists open contradictions. Proactive adds one plain suggestion and keeps resolved or ignored decisions in that same state file.
+- A rewrite compare lists canon names that appear or disappear between a snapshot and the current scene. The same comparison runs on any two texts, including a chapter assembled from its scenes.
+
+## Focus and first run
+
+- Focus is a session, not a file. Drafting and editing stay on the manuscript. Worldbuilding stays on the world desk. The other rail sections do not switch until End Focus, or until the word, page, or timer target is met.
+- A page in a focus target is 250 words. The timer counts minutes. The End Focus button is always available.
+- Quick capture adds a margin note whose quote is "A stray thought". It does not insert prose into the scene.
+- Ending focus reports the words gained and any new name that appears at least three times. Accepting adds character cards. Declining adds nothing.
+- Ambience is two quiet sine tones generated in the browser. There are no audio files and no network request.
+- The first-run wizard stores AI off, Vault, Connected, or skip in localStorage. It does not enable a provider and does not open a connection. Import only opens the existing import panel after the project is created.
+- The opening screen appears when a recent project is opened. It shows the first map title, up to three characters, and the last non-empty line of the current scene.
+- A repeated unknown name offers a character card. A known place with no pin offers one pin on the first map, or a new map named Places if none exists. Not now dismisses that offer for the session.
+
+## Pioneer AI
+
+- AI settings live in `joy.project.json` under `ai`. Missing `ai` means off, preview on, and not a sanctuary. The format version stays 1. A key never has a field there.
+- Classic does not include the pioneer module. The `@joy/ai` import is the stub, and the classic bundle check rejects provider host names.
+- Vault calls `127.0.0.1:11434` (Ollama) or `127.0.0.1:1234` (LM Studio). Connected calls the writer's own Anthropic or OpenAI account. Tests pass a fake fetch and do not open a socket to those companies.
+- The connector is a small local MCP server, not a hosted service. It binds to 127.0.0.1 and requires a bearer token. Write tools append `.joy/suggestions.json`. They do not change the scene file.
+- The system keychain is used when the desktop pioneer build is running. The browser preview keeps a key in memory for the session only.
+
+## Not chosen
+
+- A single binary that downloads the AI module later. That would be a network feature in the default build.
+- Storing the SQLite index in the app config directory. It would not travel with the project and could not be rebuilt from a copied folder without extra path logic.
+- Putting front matter fields inside the Yjs document. Sync would then have to merge titles and order as prose.
+- Accounts, telemetry, or a sample project with invented copyrighted text. A new project is blank.

@@ -1,0 +1,430 @@
+import { emptyContinuity, type ContinuityState } from "@/data/continuityState";
+import { emptySuggestions, type SuggestionFile } from "@/data/suggestions";
+import { emptyBoard, type BeatTemplate, type PlotBoard } from "@/data/plot";
+import { memoryWorldMethods } from "./memoryWorld";
+
+const plotBoards = new Map<string, PlotBoard>();
+const plotTemplates = new Map<string, BeatTemplate[]>();
+const continuityMemory = new Map<string, ContinuityState>();
+const suggestionMemory = new Map<string, SuggestionFile>();
+import { zipStored } from "@/data/zipStore";
+import { applyMove } from "@/data/tree";
+import {
+  defaultFeatures,
+  defaultProjectAi,
+  type BookExport,
+  type Manifest,
+  type MarginNote,
+  type NodeMeta,
+  type OpenedProject,
+  type RecentProject,
+  type SnapshotMeta,
+} from "@/data/types";
+import type { ProjectApi } from "./api";
+
+interface MemoryBody {
+  body: string;
+  yjsBase64: string | null;
+  notes: MarginNote[];
+}
+
+interface MemorySnapshot {
+  meta: SnapshotMeta;
+  body: string;
+}
+
+interface MemoryProject {
+  manifest: Manifest;
+  nodes: NodeMeta[];
+  bodies: Map<string, MemoryBody>;
+  snapshots: Map<string, MemorySnapshot>;
+  lastSceneId: string | null;
+}
+
+const projects = new Map<string, MemoryProject>();
+const recent: RecentProject[] = [];
+
+function stamp(): string {
+  return new Date().toISOString().replace(/\.\d{3}Z$/u, "Z");
+}
+
+function id(): string {
+  return crypto.randomUUID();
+}
+
+function remember(path: string, name: string) {
+  const index = recent.findIndex((item) => item.path === path);
+  if (index >= 0) recent.splice(index, 1);
+  recent.unshift({ path, name, opened: stamp() });
+  recent.splice(8);
+}
+
+function requireProject(path: string): MemoryProject {
+  const project = projects.get(path);
+  if (!project) throw new Error("That folder is not a Joy project.");
+  return project;
+}
+
+function node(kind: string, title: string, parentId: string | null, order: number): NodeMeta {
+  const nodeId = id();
+  return { id: nodeId, kind, title, parentId, order, wordCount: 0, path: `${kind}/${nodeId}.md` };
+}
+
+function descendants(nodes: NodeMeta[], rootId: string): Set<string> {
+  const ids = new Set<string>([rootId]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const item of nodes) {
+      if (item.parentId && ids.has(item.parentId) && !ids.has(item.id)) {
+        ids.add(item.id);
+        grew = true;
+      }
+    }
+  }
+  return ids;
+}
+
+function download(name: string, bytes: Uint8Array, type: string) {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const blob = new Blob([copy.buffer], { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function snapshotGroup(path: string, sceneIds: string[], label: string): SnapshotMeta[] {
+  const project = requireProject(path);
+  const group = id();
+  const made: SnapshotMeta[] = [];
+  for (const sceneId of sceneIds) {
+    const body = project.bodies.get(sceneId)?.body ?? "";
+    const meta: SnapshotMeta = {
+      id: id(),
+      sceneId,
+      label: label.trim() || "Snapshot",
+      wordCount: project.nodes.find((item) => item.id === sceneId)?.wordCount ?? 0,
+      created: stamp(),
+      group,
+    };
+    project.snapshots.set(meta.id, { meta, body });
+    made.push(meta);
+  }
+  return made;
+}
+
+function opened(path: string, project: MemoryProject): OpenedProject {
+  return {
+    path,
+    manifest: project.manifest,
+    nodes: project.nodes.map((item) => ({ ...item })),
+    lastSceneId: project.lastSceneId,
+  };
+}
+
+export const memoryApi: ProjectApi = {
+  async recent() {
+    return recent.map((item) => ({ ...item }));
+  },
+  async pickDirectory() {
+    return "/memory";
+  },
+  async pickSave(defaultName) {
+    return `/memory/exports/${defaultName}`;
+  },
+  async createProject(_parent, name) {
+    const trimmed = name.trim();
+    if (!trimmed || trimmed.includes("/") || trimmed.includes("\\")) {
+      throw new Error("Give the project a name that can be a folder.");
+    }
+    const path = `/memory/${trimmed}`;
+    if (projects.has(path)) throw new Error("A folder with that name is already there.");
+    const now = stamp();
+    const series = node("series", trimmed, null, 0);
+    const book = node("book", trimmed, series.id, 0);
+    const chapter = node("chapter", "Chapter 1", book.id, 0);
+    const scene = node("scene", "Scene 1", chapter.id, 0);
+    const project: MemoryProject = {
+      manifest: {
+        formatVersion: 1,
+        id: id(),
+        name: trimmed,
+        created: now,
+        updated: now,
+        features: defaultFeatures(),
+        sessionGoalWords: 500,
+        ai: defaultProjectAi(),
+      },
+      nodes: [series, book, chapter, scene],
+      bodies: new Map([[scene.id, { body: "", yjsBase64: null, notes: [] }]]),
+      snapshots: new Map(),
+      lastSceneId: scene.id,
+    };
+    projects.set(path, project);
+    remember(path, trimmed);
+    return opened(path, project);
+  },
+  async openProject(path) {
+    const project = requireProject(path);
+    remember(path, project.manifest.name);
+    return opened(path, project);
+  },
+  async updateProject(path, update) {
+    const project = requireProject(path);
+    if (update.name) project.manifest.name = update.name.trim();
+    if (update.features) project.manifest.features = update.features;
+    if (update.sessionGoalWords) {
+      project.manifest.sessionGoalWords = Math.min(100000, Math.max(1, update.sessionGoalWords));
+    }
+    if (update.ai) project.manifest.ai = update.ai;
+    if (update.lastSceneId !== undefined) {
+      project.lastSceneId = update.lastSceneId || null;
+    }
+    project.manifest.updated = stamp();
+    return { ...project.manifest, features: { ...project.manifest.features } };
+  },
+  async readScene(path, sceneId) {
+    const project = requireProject(path);
+    const body = project.bodies.get(sceneId) ?? { body: "", yjsBase64: null, notes: [] };
+    const snapshots = [...project.snapshots.values()]
+      .filter((item) => item.meta.sceneId === sceneId)
+      .map((item) => item.meta)
+      .sort((a, b) => b.created.localeCompare(a.created));
+    return {
+      id: sceneId,
+      body: body.body,
+      yjsBase64: body.yjsBase64,
+      notes: body.notes.map((note) => ({ ...note })),
+      snapshots,
+    };
+  },
+  async writeScene(path, sceneId, body, words, yjsBase64, notes, meta) {
+    const project = requireProject(path);
+    project.bodies.set(sceneId, { body, yjsBase64, notes: notes.map((note) => ({ ...note })) });
+    project.nodes = project.nodes.map((item) =>
+      item.id === sceneId ? { ...item, wordCount: words, title: meta.title } : item,
+    );
+  },
+  async createNode(path, parentId, kind, title) {
+    const project = requireProject(path);
+    const order =
+      Math.max(
+        -1,
+        ...project.nodes
+          .filter((item) => item.parentId === parentId && item.kind === kind)
+          .map((item) => item.order),
+      ) + 1;
+    const created = node(kind, title.trim() || "Untitled", parentId, order);
+    project.nodes = [...project.nodes, created];
+    if (kind === "scene") project.bodies.set(created.id, { body: "", yjsBase64: null, notes: [] });
+    return created;
+  },
+  async renameNode(path, nodeId, title) {
+    const project = requireProject(path);
+    const trimmed = title.trim();
+    if (!trimmed) throw new Error("Give it a name.");
+    project.nodes = project.nodes.map((item) =>
+      item.id === nodeId ? { ...item, title: trimmed } : item,
+    );
+    const found = project.nodes.find((item) => item.id === nodeId);
+    if (!found) throw new Error("That item is not in the project.");
+    return found;
+  },
+  async moveNode(path, nodeId, parentId, orderedIds) {
+    const project = requireProject(path);
+    project.nodes = applyMove(project.nodes, nodeId, { parentId, orderedIds });
+    return project.nodes.map((item) => ({ ...item }));
+  },
+  async deleteNode(path, nodeId) {
+    const project = requireProject(path);
+    const gone = descendants(project.nodes, nodeId);
+    const removed = project.nodes.find((item) => item.id === nodeId);
+    project.nodes = project.nodes.filter((item) => !gone.has(item.id));
+    for (const goneId of gone) project.bodies.delete(goneId);
+    if (removed) {
+      const siblings = project.nodes
+        .filter((item) => item.kind === removed.kind && item.parentId === removed.parentId)
+        .sort((a, b) => a.order - b.order);
+      const orders = new Map(siblings.map((item, index) => [item.id, index]));
+      project.nodes = project.nodes.map((item) =>
+        orders.has(item.id) ? { ...item, order: orders.get(item.id) ?? item.order } : item,
+      );
+    }
+    if (project.lastSceneId && gone.has(project.lastSceneId)) {
+      project.lastSceneId = project.nodes.find((item) => item.kind === "scene")?.id ?? null;
+    }
+    return project.nodes.map((item) => ({ ...item }));
+  },
+  async takeSnapshot(path, sceneId, label) {
+    const project = requireProject(path);
+    const body = project.bodies.get(sceneId)?.body ?? "";
+    const meta: SnapshotMeta = {
+      id: id(),
+      sceneId,
+      label: label.trim() || "Snapshot",
+      wordCount: project.nodes.find((item) => item.id === sceneId)?.wordCount ?? 0,
+      created: stamp(),
+    };
+    project.snapshots.set(meta.id, { meta, body });
+    return meta;
+  },
+  async snapshotChapter(path, chapterId, label) {
+    const project = requireProject(path);
+    const scenes = project.nodes
+      .filter((item) => item.kind === "scene" && item.parentId === chapterId)
+      .map((item) => item.id);
+    return snapshotGroup(path, scenes, label);
+  },
+  async snapshotProject(path, label) {
+    const project = requireProject(path);
+    const scenes = project.nodes.filter((item) => item.kind === "scene").map((item) => item.id);
+    return snapshotGroup(path, scenes, label);
+  },
+  async deleteSnapshot(path, snapshotId) {
+    const project = requireProject(path);
+    if (!project.snapshots.has(snapshotId)) throw new Error("That snapshot is gone.");
+    project.snapshots.delete(snapshotId);
+  },
+  async readSnapshot(path, snapshotId) {
+    const project = requireProject(path);
+    const snapshot = project.snapshots.get(snapshotId);
+    if (!snapshot) throw new Error("That snapshot is gone.");
+    return { meta: snapshot.meta, body: snapshot.body };
+  },
+  async restoreSnapshot(path, sceneId, snapshotId) {
+    const project = requireProject(path);
+    const snapshot = project.snapshots.get(snapshotId);
+    if (!snapshot || snapshot.meta.sceneId !== sceneId)
+      throw new Error("That snapshot belongs to another scene.");
+    await this.takeSnapshot(path, sceneId, "Before restore");
+    const current = project.bodies.get(sceneId) ?? { body: "", yjsBase64: null, notes: [] };
+    project.bodies.set(sceneId, { ...current, body: snapshot.body, yjsBase64: null });
+    return this.readScene(path, sceneId);
+  },
+  async readBook(path, bookId) {
+    const project = requireProject(path);
+    const book = project.nodes.find((item) => item.id === bookId && item.kind === "book");
+    if (!book) throw new Error("Choose a book to export.");
+    const chapters = project.nodes
+      .filter((item) => item.kind === "chapter" && item.parentId === bookId)
+      .sort((a, b) => a.order - b.order);
+    const exported: BookExport = {
+      title: book.title,
+      chapters: chapters.map((chapter) => ({
+        title: chapter.title,
+        synopsis: project.bodies.get(chapter.id)?.body ?? "",
+        scenes: project.nodes
+          .filter((item) => item.kind === "scene" && item.parentId === chapter.id)
+          .sort((a, b) => a.order - b.order)
+          .map((scene) => ({ title: scene.title, body: project.bodies.get(scene.id)?.body ?? "" })),
+      })),
+    };
+    return exported;
+  },
+  async backup(path, dest) {
+    const project = requireProject(path);
+    const encoder = new TextEncoder();
+    const files = [
+      { name: "joy.project.json", data: encoder.encode(JSON.stringify(project.manifest, null, 2)) },
+      ...[...project.bodies.entries()].map(([sceneId, body]) => ({
+        name: `scenes/${sceneId}.md`,
+        data: encoder.encode(body.body),
+      })),
+    ];
+    const name = dest.split("/").pop() || "joy-backup.zip";
+    download(name, zipStored(files), "application/zip");
+  },
+  async writeExportFile(dest, bytes) {
+    const name = dest.split("/").pop() || "export";
+    const types: Record<string, string> = {
+      docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      epub: "application/epub+zip",
+      pdf: "application/pdf",
+    };
+    const type = types[name.split(".").pop() ?? ""] ?? "text/markdown";
+    download(name, bytes, type);
+  },
+  async search(path, query) {
+    const project = requireProject(path);
+    const terms = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+    if (terms.length === 0) return [];
+    return project.nodes
+      .filter((item) => {
+        const body = project.bodies.get(item.id)?.body ?? "";
+        const haystack = `${item.title}\n${body}`.toLowerCase();
+        return terms.every((term) => haystack.includes(term));
+      })
+      .slice(0, 40)
+      .map((item) => ({
+        id: item.id,
+        kind: item.kind,
+        title: item.title,
+        parentId: item.parentId,
+        snippet: project.bodies.get(item.id)?.body.slice(0, 140) ?? item.title,
+      }));
+  },
+  async rebuildIndex() {
+    return undefined;
+  },
+  loadWorld: (path) => memoryWorldMethods.loadWorld(path),
+  writeEntry: (path, entry) => memoryWorldMethods.writeEntry(path, entry),
+  deleteEntry: (path, id) => memoryWorldMethods.deleteEntry(path, id),
+  writeTemplates: (path, templates) => memoryWorldMethods.writeTemplates(path, templates),
+  writeMap: (path, map) => memoryWorldMethods.writeMap(path, map),
+  deleteMap: (path, id) => memoryWorldMethods.deleteMap(path, id),
+  writeMapImage: (path, id, fileName, bytesBase64) =>
+    memoryWorldMethods.writeMapImage(path, id, fileName, bytesBase64),
+  readMapImage: (path, id) => memoryWorldMethods.readMapImage(path, id),
+  writeCalendar: (path, calendar) => memoryWorldMethods.writeCalendar(path, calendar),
+  deleteCalendar: (path, id) => memoryWorldMethods.deleteCalendar(path, id),
+  writeTimeline: (path, timeline) => memoryWorldMethods.writeTimeline(path, timeline),
+  deleteTimeline: (path, id) => memoryWorldMethods.deleteTimeline(path, id),
+  writeGraph: (path, graph) => memoryWorldMethods.writeGraph(path, graph),
+  deleteGraph: (path, id) => memoryWorldMethods.deleteGraph(path, id),
+  async loadBoard(path: string) {
+    return structuredClone(plotBoards.get(path) ?? emptyBoard());
+  },
+  async writeBoard(path: string, board: PlotBoard) {
+    plotBoards.set(path, structuredClone(board));
+  },
+  async loadPlotTemplates(path: string) {
+    return structuredClone(plotTemplates.get(path) ?? []);
+  },
+  async writePlotTemplates(path: string, templates: BeatTemplate[]) {
+    plotTemplates.set(path, structuredClone(templates));
+  },
+  async loadContinuity(path: string) {
+    return structuredClone(continuityMemory.get(path) ?? emptyContinuity());
+  },
+  async writeContinuity(path: string, state: ContinuityState) {
+    continuityMemory.set(path, structuredClone(state));
+  },
+  async loadSuggestions(path: string) {
+    return structuredClone(suggestionMemory.get(path) ?? emptySuggestions());
+  },
+  async writeSuggestions(path: string, file: SuggestionFile) {
+    suggestionMemory.set(path, structuredClone(file));
+  },
+  async writeAsset(path: string, fileName: string, bytesBase64: string) {
+    const stored = `${fileName.replace(/[^\w.]+/g, "-")}-${bytesBase64.length}`;
+    const current = continuityMemory.get(path) ?? emptyContinuity();
+    continuityMemory.set(path, current);
+    return stored;
+  },
+  async listProse(path) {
+    const project = requireProject(path);
+    const scenes = project.nodes
+      .filter((node) => node.kind === "scene" || node.kind === "chapter" || node.kind === "book")
+      .map((node) => ({
+        id: node.id,
+        title: node.title,
+        kind: node.kind,
+        body: project.bodies.get(node.id)?.body ?? "",
+      }));
+    return memoryWorldMethods.listProse(path, scenes);
+  },
+};

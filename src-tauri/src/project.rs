@@ -1,0 +1,1350 @@
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use base64::{Engine, engine::general_purpose::STANDARD};
+use chrono::Utc;
+use uuid::Uuid;
+
+use crate::error::{AppError, AppResult};
+use crate::frontmatter::{self, compose};
+use crate::model::*;
+use crate::paths::inside;
+
+#[derive(Clone)]
+struct Stored {
+    front: FrontMatter,
+    body: String,
+}
+
+pub fn create_project(parent: &Path, name: &str) -> AppResult<OpenedProject> {
+    let name = clean_name(name)?;
+    if !parent.is_dir() {
+        return Err(AppError::new("Choose a folder to put the project in."));
+    }
+    let root = parent.join(&name);
+    if root.exists() {
+        let empty = fs::read_dir(&root)?.next().is_none();
+        if !empty {
+            return Err(AppError::new(
+                "A folder with that name is already there and is not empty.",
+            ));
+        }
+    }
+    fs::create_dir_all(&root)?;
+    for extra in ["canon", "maps", "timelines", "assets", ".joy"] {
+        fs::create_dir_all(root.join(extra))?;
+    }
+
+    let now = stamp();
+    let project_id = Uuid::new_v4().to_string();
+    let series_id = Uuid::new_v4().to_string();
+    let book_id = Uuid::new_v4().to_string();
+    let chapter_id = Uuid::new_v4().to_string();
+    let scene_id = Uuid::new_v4().to_string();
+
+    let manifest = Manifest {
+        format_version: FORMAT_VERSION,
+        id: project_id,
+        name: name.clone(),
+        created: now.clone(),
+        updated: now.clone(),
+        features: Features::default(),
+        session_goal_words: 500,
+        ai: ProjectAi::default(),
+    };
+    write_manifest(&root, &manifest)?;
+
+    let docs = vec![
+        blank(&series_id, "series", &name, None, 0, &now),
+        blank(&book_id, "book", &name, Some(series_id.clone()), 0, &now),
+        blank(
+            &chapter_id,
+            "chapter",
+            "Chapter 1",
+            Some(book_id.clone()),
+            0,
+            &now,
+        ),
+        blank(&scene_id, "scene", "Scene 1", Some(chapter_id), 0, &now),
+    ];
+    for doc in &docs {
+        let rel = canonical_rel(&docs, &doc.front.id)?;
+        write_stored(&root, &rel, doc)?;
+    }
+    write_ui(
+        &root,
+        &UiState {
+            last_scene_id: Some(scene_id),
+        },
+    )?;
+    opened(&root)
+}
+
+pub fn open_project(root: &Path) -> AppResult<OpenedProject> {
+    ensure_project(root)?;
+    fs::create_dir_all(root.join(".joy"))?;
+    opened(root)
+}
+
+pub fn update_project(root: &Path, update: ProjectUpdate) -> AppResult<Manifest> {
+    ensure_project(root)?;
+    let mut manifest = read_manifest(root)?;
+    if let Some(name) = update.name {
+        manifest.name = clean_name(&name)?;
+    }
+    if let Some(features) = update.features {
+        manifest.features = features;
+    }
+    if let Some(goal) = update.session_goal_words {
+        manifest.session_goal_words = goal.clamp(1, 100_000);
+    }
+    if let Some(ai) = update.ai {
+        manifest.ai = ai;
+    }
+    manifest.updated = stamp();
+    write_manifest(root, &manifest)?;
+    if let Some(scene_id) = update.last_scene_id {
+        let value = if scene_id.is_empty() {
+            None
+        } else {
+            Some(scene_id)
+        };
+        write_ui(
+            root,
+            &UiState {
+                last_scene_id: value,
+            },
+        )?;
+    }
+    Ok(manifest)
+}
+
+pub fn scan_index(root: &Path) -> AppResult<IndexDump> {
+    ensure_project(root)?;
+    let docs = scan_docs(root)?;
+    let mut documents = Vec::new();
+    let mut notes = Vec::new();
+    let mut snapshots = Vec::new();
+    for doc in &docs {
+        let rel = canonical_rel(&docs, &doc.front.id).unwrap_or_default();
+        if is_tree_kind(&doc.front.kind) || doc.front.kind == "canon" {
+            documents.push(IndexDocument {
+                id: doc.front.id.clone(),
+                kind: doc.front.kind.clone(),
+                title: doc.front.title.clone(),
+                parent_id: doc.front.parent.clone(),
+                path: rel.clone(),
+                order_index: doc.front.order,
+                word_count: doc.front.words,
+                updated_at: doc.front.updated.clone(),
+                body: doc.body.clone(),
+            });
+        }
+        if doc.front.kind == "scene" {
+            for note in read_notes(root, &docs, &doc.front.id)? {
+                notes.push(IndexNote {
+                    id: note.id,
+                    scene_id: doc.front.id.clone(),
+                    quote: note.quote,
+                    body: note.body,
+                    created_at: note.created,
+                });
+            }
+        }
+        if doc.front.kind == "snapshot" {
+            let scene_id = doc.front.scene.clone().unwrap_or_default();
+            snapshots.push(IndexSnapshot {
+                id: doc.front.id.clone(),
+                scene_id,
+                label: doc.front.label.clone().unwrap_or_else(|| "Snapshot".into()),
+                path: rel,
+                word_count: doc.front.words,
+                created_at: doc.front.created.clone(),
+            });
+        }
+    }
+    documents.sort_by(|a, b| a.order_index.cmp(&b.order_index));
+    Ok(IndexDump {
+        documents,
+        notes,
+        snapshots,
+    })
+}
+
+pub fn read_scene(root: &Path, id: &str) -> AppResult<SceneContent> {
+    let docs = scan_docs(root)?;
+    let doc = find(&docs, id)?;
+    if doc.front.kind != "scene" {
+        return Err(AppError::new("That item is not a scene."));
+    }
+    let rel = canonical_rel(&docs, id)?;
+    let yjs_path = sidecar(root, &rel, id, "yjs");
+    let yjs_base64 = if yjs_path.is_file() {
+        Some(STANDARD.encode(fs::read(yjs_path)?))
+    } else {
+        None
+    };
+    Ok(SceneContent {
+        id: id.to_string(),
+        body: doc.body.clone(),
+        yjs_base64,
+        notes: read_notes(root, &docs, id)?,
+        snapshots: snapshot_metas(&docs, id),
+    })
+}
+
+pub fn write_scene(
+    root: &Path,
+    id: &str,
+    body: &str,
+    words: u32,
+    yjs_base64: Option<&str>,
+    notes: &[MarginNote],
+) -> AppResult<()> {
+    let mut docs = scan_docs(root)?;
+    let rel = canonical_rel(&docs, id)?;
+    let doc = find_mut(&mut docs, id)?;
+    if doc.front.kind != "scene" {
+        return Err(AppError::new("That item is not a scene."));
+    }
+    doc.body = body.to_string();
+    doc.front.words = words;
+    doc.front.updated = stamp();
+    let front = doc.front.clone();
+    let stored_body = doc.body.clone();
+    write_at(root, &rel, &front, &stored_body)?;
+    if let Some(encoded) = yjs_base64 {
+        let bytes = STANDARD
+            .decode(encoded.trim())
+            .map_err(|_| AppError::new("The editor state could not be saved."))?;
+        let path = sidecar(root, &rel, id, "yjs");
+        write_bytes_atomic(&path, &bytes)?;
+    }
+    write_notes_file(root, &rel, id, notes)?;
+    touch_manifest(root)?;
+    Ok(())
+}
+
+pub fn create_node(
+    root: &Path,
+    parent_id: Option<String>,
+    kind: &str,
+    title: &str,
+) -> AppResult<NodeMeta> {
+    if !is_tree_kind(kind) || kind == "snapshot" {
+        return Err(AppError::new("That kind of item cannot be created."));
+    }
+    let title = clean_name(title)?;
+    let mut docs = scan_docs(root)?;
+    validate_parent(&docs, kind, parent_id.as_deref())?;
+    let order = docs
+        .iter()
+        .filter(|doc| doc.front.kind == kind && doc.front.parent == parent_id)
+        .map(|doc| doc.front.order)
+        .max()
+        .unwrap_or(-1)
+        + 1;
+    let now = stamp();
+    let id = Uuid::new_v4().to_string();
+    docs.push(blank(&id, kind, &title, parent_id, order, &now));
+    let rel = canonical_rel(&docs, &id)?;
+    let doc = docs.last().expect("node just pushed");
+    write_stored(root, &rel, doc)?;
+    touch_manifest(root)?;
+    Ok(to_meta(doc, &rel))
+}
+
+pub fn rename_node(root: &Path, id: &str, title: &str) -> AppResult<NodeMeta> {
+    let title = clean_name(title)?;
+    let mut docs = scan_docs(root)?;
+    let rel = canonical_rel(&docs, id)?;
+    let doc = find_mut(&mut docs, id)?;
+    if !is_tree_kind(&doc.front.kind) {
+        return Err(AppError::new("That item cannot be renamed."));
+    }
+    doc.front.title = title;
+    doc.front.updated = stamp();
+    let meta = to_meta(doc, &rel);
+    write_stored(root, &rel, doc)?;
+    Ok(meta)
+}
+
+pub fn move_node(
+    root: &Path,
+    id: &str,
+    new_parent: Option<String>,
+    ordered_ids: &[String],
+) -> AppResult<Vec<NodeMeta>> {
+    let mut docs = scan_docs(root)?;
+    let kind = find(&docs, id)?.front.kind.clone();
+    if !is_tree_kind(&kind) {
+        return Err(AppError::new("That item cannot be moved."));
+    }
+    if kind == "series" && new_parent.is_some() {
+        return Err(AppError::new("A series stays at the top of the project."));
+    }
+    validate_parent(&docs, &kind, new_parent.as_deref())?;
+    if ordered_ids.iter().any(|item| find(&docs, item).is_err()) {
+        return Err(AppError::new(
+            "The new order names an item that is not in the project.",
+        ));
+    }
+    let old_parent = find(&docs, id)?.front.parent.clone();
+    let old_rel = canonical_rel(&docs, id)?;
+
+    {
+        let doc = find_mut(&mut docs, id)?;
+        doc.front.parent = new_parent.clone();
+        doc.front.updated = stamp();
+    }
+    for (index, item) in ordered_ids.iter().enumerate() {
+        let doc = find_mut(&mut docs, item)?;
+        if doc.front.kind != kind {
+            return Err(AppError::new("Reorder only items of the same kind."));
+        }
+        if item != id && doc.front.parent != new_parent {
+            return Err(AppError::new("Those items do not share a parent."));
+        }
+        doc.front.order = index as i64;
+    }
+    if old_parent != new_parent {
+        let mut left: Vec<String> = docs
+            .iter()
+            .filter(|doc| {
+                doc.front.kind == kind && doc.front.parent == old_parent && doc.front.id != id
+            })
+            .map(|doc| doc.front.id.clone())
+            .collect();
+        left.sort_by_key(|item| find(&docs, item).map(|doc| doc.front.order).unwrap_or(0));
+        for (index, item) in left.into_iter().enumerate() {
+            find_mut(&mut docs, &item)?.front.order = index as i64;
+        }
+    }
+
+    let new_rel = canonical_rel(&docs, id)?;
+    if kind == "scene" {
+        move_scene_files(root, &old_rel, &new_rel, id)?;
+    } else if old_rel != new_rel {
+        move_container(root, &old_rel, &new_rel)?;
+    }
+
+    let mut dirty: HashSet<String> = ordered_ids.iter().cloned().collect();
+    dirty.insert(id.to_string());
+    if old_parent != new_parent {
+        for doc in &docs {
+            if doc.front.kind == kind && doc.front.parent == old_parent {
+                dirty.insert(doc.front.id.clone());
+            }
+        }
+    }
+    for item in dirty {
+        let rel = canonical_rel(&docs, &item)?;
+        let doc = find(&docs, &item)?.clone();
+        write_stored(root, &rel, &doc)?;
+    }
+    Ok(tree_nodes(&docs))
+}
+
+pub fn delete_node(root: &Path, id: &str) -> AppResult<Vec<NodeMeta>> {
+    let docs = scan_docs(root)?;
+    let doc = find(&docs, id)?;
+    if !is_tree_kind(&doc.front.kind) {
+        return Err(AppError::new("That item cannot be deleted."));
+    }
+    let rel = canonical_rel(&docs, id)?;
+    let kind = doc.front.kind.clone();
+    let parent = doc.front.parent.clone();
+    if kind == "scene" {
+        let path = inside(root, &rel)?;
+        if path.exists() {
+            fs::remove_file(path)?;
+        }
+        for name in [format!("{id}.yjs"), format!("{id}.notes.json")] {
+            let extra = path_parent(&rel).join(name);
+            let extra = root.join(extra);
+            if extra.exists() {
+                fs::remove_file(extra)?;
+            }
+        }
+        let snaps = root.join(path_parent(&rel)).join("snapshots").join(id);
+        if snaps.exists() {
+            fs::remove_dir_all(snaps)?;
+        }
+    } else {
+        let dir = root.join(path_parent(&rel));
+        if dir.exists() {
+            fs::remove_dir_all(dir)?;
+        }
+    }
+
+    let mut docs = scan_docs(root)?;
+    let mut left: Vec<String> = docs
+        .iter()
+        .filter(|item| item.front.kind == kind && item.front.parent == parent)
+        .map(|item| item.front.id.clone())
+        .collect();
+    left.sort_by_key(|item| find(&docs, item).map(|doc| doc.front.order).unwrap_or(0));
+    for (index, item) in left.iter().enumerate() {
+        find_mut(&mut docs, item)?.front.order = index as i64;
+        let rel = canonical_rel(&docs, item)?;
+        let stored = find(&docs, item)?.clone();
+        write_stored(root, &rel, &stored)?;
+    }
+    Ok(tree_nodes(&docs))
+}
+
+pub fn take_snapshot(root: &Path, scene_id: &str, label: &str) -> AppResult<SnapshotMeta> {
+    let mut docs = scan_docs(root)?;
+    let scene = find(&docs, scene_id)?.clone();
+    if scene.front.kind != "scene" {
+        return Err(AppError::new("Snapshots belong to a scene."));
+    }
+    let label = {
+        let trimmed = label.trim();
+        if trimmed.is_empty() {
+            "Snapshot".to_string()
+        } else {
+            clean_name(trimmed)?
+        }
+    };
+    let now = stamp();
+    let id = Uuid::new_v4().to_string();
+    docs.push(Stored {
+        front: FrontMatter {
+            id: id.clone(),
+            kind: "snapshot".into(),
+            title: label.clone(),
+            parent: Some(scene_id.to_string()),
+            order: 0,
+            created: now.clone(),
+            updated: now.clone(),
+            words: scene.front.words,
+            scene: Some(scene_id.to_string()),
+            label: Some(label.clone()),
+            group: None,
+        },
+        body: scene.body.clone(),
+    });
+    let rel = canonical_rel(&docs, &id)?;
+    let snap = docs.last().expect("snapshot just pushed").clone();
+    write_stored(root, &rel, &snap)?;
+    Ok(SnapshotMeta {
+        id,
+        scene_id: scene_id.to_string(),
+        label,
+        word_count: scene.front.words,
+        created: now,
+        group: None,
+    })
+}
+
+pub fn snapshot_chapter(root: &Path, chapter_id: &str, label: &str) -> AppResult<Vec<SnapshotMeta>> {
+    let docs = scan_docs(root)?;
+    let chapter = find(&docs, chapter_id)?;
+    if chapter.front.kind != "chapter" {
+        return Err(AppError::new("Choose a chapter to snapshot."));
+    }
+    let mut scenes: Vec<String> = docs
+        .iter()
+        .filter(|doc| {
+            doc.front.kind == "scene" && doc.front.parent.as_deref() == Some(chapter_id)
+        })
+        .map(|doc| doc.front.id.clone())
+        .collect();
+    scenes.sort();
+    snapshot_scenes(root, &scenes, label)
+}
+
+pub fn snapshot_project(root: &Path, label: &str) -> AppResult<Vec<SnapshotMeta>> {
+    let docs = scan_docs(root)?;
+    let mut scenes: Vec<String> = docs
+        .iter()
+        .filter(|doc| doc.front.kind == "scene")
+        .map(|doc| doc.front.id.clone())
+        .collect();
+    scenes.sort();
+    snapshot_scenes(root, &scenes, label)
+}
+
+fn snapshot_scenes(root: &Path, scene_ids: &[String], label: &str) -> AppResult<Vec<SnapshotMeta>> {
+    let group = Uuid::new_v4().to_string();
+    let mut made = Vec::new();
+    for scene_id in scene_ids {
+        let mut meta = take_snapshot(root, scene_id, label)?;
+        let mut docs = scan_docs(root)?;
+        let rel = canonical_rel(&docs, &meta.id)?;
+        let doc = find_mut(&mut docs, &meta.id)?;
+        doc.front.group = Some(group.clone());
+        let stored = doc.clone();
+        write_stored(root, &rel, &stored)?;
+        meta.group = Some(group.clone());
+        made.push(meta);
+    }
+    Ok(made)
+}
+
+pub fn delete_snapshot(root: &Path, snapshot_id: &str) -> AppResult<()> {
+    let docs = scan_docs(root)?;
+    let doc = find(&docs, snapshot_id)?;
+    if doc.front.kind != "snapshot" {
+        return Err(AppError::new("That file is not a snapshot."));
+    }
+    let rel = canonical_rel(&docs, snapshot_id)?;
+    let path = inside(root, &rel)?;
+    if path.is_file() {
+        fs::remove_file(path)?;
+    }
+    Ok(())
+}
+
+pub fn read_snapshot(root: &Path, snapshot_id: &str) -> AppResult<(SnapshotMeta, String)> {
+    let docs = scan_docs(root)?;
+    let doc = find(&docs, snapshot_id)?;
+    if doc.front.kind != "snapshot" {
+        return Err(AppError::new("That file is not a snapshot."));
+    }
+    let meta = SnapshotMeta {
+        id: doc.front.id.clone(),
+        scene_id: doc.front.scene.clone().unwrap_or_default(),
+        label: doc.front.label.clone().unwrap_or_else(|| "Snapshot".into()),
+        word_count: doc.front.words,
+        created: doc.front.created.clone(),
+        group: doc.front.group.clone(),
+    };
+    Ok((meta, doc.body.clone()))
+}
+
+pub fn restore_snapshot(root: &Path, scene_id: &str, snapshot_id: &str) -> AppResult<SceneContent> {
+    let (_, body) = read_snapshot(root, snapshot_id)?;
+    let docs = scan_docs(root)?;
+    let snap = find(&docs, snapshot_id)?;
+    if snap.front.scene.as_deref() != Some(scene_id) {
+        return Err(AppError::new("That snapshot belongs to another scene."));
+    }
+    take_snapshot(root, scene_id, "Before restore")?;
+    let words = snap.front.words;
+    let notes = read_notes(root, &docs, scene_id)?;
+    write_scene(root, scene_id, &body, words, None, &notes)?;
+    let rel = canonical_rel(&scan_docs(root)?, scene_id)?;
+    let yjs = sidecar(root, &rel, scene_id, "yjs");
+    if yjs.exists() {
+        fs::remove_file(yjs)?;
+    }
+    read_scene(root, scene_id)
+}
+
+pub fn read_book(root: &Path, book_id: &str) -> AppResult<BookExport> {
+    let docs = scan_docs(root)?;
+    let book = find(&docs, book_id)?;
+    if book.front.kind != "book" {
+        return Err(AppError::new("Choose a book to export."));
+    }
+    let mut chapters: Vec<&Stored> = docs
+        .iter()
+        .filter(|doc| doc.front.kind == "chapter" && doc.front.parent.as_deref() == Some(book_id))
+        .collect();
+    chapters.sort_by_key(|doc| doc.front.order);
+    let mut exported = Vec::new();
+    for chapter in chapters {
+        let mut scenes: Vec<&Stored> = docs
+            .iter()
+            .filter(|doc| {
+                doc.front.kind == "scene"
+                    && doc.front.parent.as_deref() == Some(chapter.front.id.as_str())
+            })
+            .collect();
+        scenes.sort_by_key(|doc| doc.front.order);
+        exported.push(ChapterExport {
+            title: chapter.front.title.clone(),
+            synopsis: chapter.body.clone(),
+            scenes: scenes
+                .into_iter()
+                .map(|scene| SceneExport {
+                    title: scene.front.title.clone(),
+                    body: scene.body.clone(),
+                })
+                .collect(),
+        });
+    }
+    Ok(BookExport {
+        title: book.front.title.clone(),
+        chapters: exported,
+    })
+}
+
+pub fn load_recent(file: &Path) -> AppResult<Vec<RecentProject>> {
+    if !file.exists() {
+        return Ok(Vec::new());
+    }
+    let text = fs::read_to_string(file)?;
+    let parsed: Vec<RecentProject> = serde_json::from_str(&text).unwrap_or_default();
+    Ok(parsed)
+}
+
+pub fn remember_recent(file: &Path, path: &str, name: &str) -> AppResult<Vec<RecentProject>> {
+    let mut projects = load_recent(file)?;
+    projects.retain(|item| item.path != path);
+    projects.insert(
+        0,
+        RecentProject {
+            path: path.to_string(),
+            name: name.to_string(),
+            opened: stamp(),
+        },
+    );
+    projects.truncate(8);
+    if let Some(parent) = file.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(file, serde_json::to_string_pretty(&projects)?)?;
+    Ok(projects)
+}
+
+fn opened(root: &Path) -> AppResult<OpenedProject> {
+    let manifest = read_manifest(root)?;
+    let docs = scan_docs(root)?;
+    let ui = read_ui(root)?;
+    Ok(OpenedProject {
+        path: root.to_string_lossy().to_string(),
+        manifest,
+        nodes: tree_nodes(&docs),
+        last_scene_id: ui.last_scene_id,
+    })
+}
+
+fn tree_nodes(docs: &[Stored]) -> Vec<NodeMeta> {
+    let mut nodes = Vec::new();
+    for doc in docs {
+        if !is_tree_kind(&doc.front.kind) {
+            continue;
+        }
+        let Ok(rel) = canonical_rel(docs, &doc.front.id) else {
+            continue;
+        };
+        nodes.push(to_meta(doc, &rel));
+    }
+    nodes.sort_by(|a, b| a.order.cmp(&b.order).then(a.title.cmp(&b.title)));
+    nodes
+}
+
+fn to_meta(doc: &Stored, rel: &str) -> NodeMeta {
+    NodeMeta {
+        id: doc.front.id.clone(),
+        kind: doc.front.kind.clone(),
+        title: doc.front.title.clone(),
+        parent_id: doc.front.parent.clone(),
+        order: doc.front.order,
+        word_count: doc.front.words,
+        path: rel.to_string(),
+    }
+}
+
+fn snapshot_metas(docs: &[Stored], scene_id: &str) -> Vec<SnapshotMeta> {
+    let mut metas: Vec<SnapshotMeta> = docs
+        .iter()
+        .filter(|doc| doc.front.kind == "snapshot" && doc.front.scene.as_deref() == Some(scene_id))
+        .map(|doc| SnapshotMeta {
+            id: doc.front.id.clone(),
+            scene_id: scene_id.to_string(),
+            label: doc.front.label.clone().unwrap_or_else(|| "Snapshot".into()),
+            word_count: doc.front.words,
+            created: doc.front.created.clone(),
+            group: doc.front.group.clone(),
+        })
+        .collect();
+    metas.sort_by(|a, b| b.created.cmp(&a.created));
+    metas
+}
+
+fn blank(
+    id: &str,
+    kind: &str,
+    title: &str,
+    parent: Option<String>,
+    order: i64,
+    now: &str,
+) -> Stored {
+    Stored {
+        front: FrontMatter {
+            id: id.to_string(),
+            kind: kind.to_string(),
+            title: title.to_string(),
+            parent,
+            order,
+            created: now.to_string(),
+            updated: now.to_string(),
+            words: 0,
+            scene: None,
+            label: None,
+            group: None,
+        },
+        body: String::new(),
+    }
+}
+
+fn validate_parent(docs: &[Stored], kind: &str, parent_id: Option<&str>) -> AppResult<()> {
+    match parent_kind(kind) {
+        None => {
+            if parent_id.is_some() {
+                return Err(AppError::new("A series has no parent."));
+            }
+            Ok(())
+        }
+        Some(expected) => {
+            let Some(parent_id) = parent_id else {
+                return Err(AppError::new("Choose where this item belongs."));
+            };
+            let parent = find(docs, parent_id)?;
+            if parent.front.kind != expected {
+                return Err(AppError::new("That item cannot live there."));
+            }
+            Ok(())
+        }
+    }
+}
+
+fn canonical_rel(docs: &[Stored], id: &str) -> AppResult<String> {
+    let doc = find(docs, id)?;
+    match doc.front.kind.as_str() {
+        "series" => Ok(format!("series/{id}/series.md")),
+        "book" => {
+            let series = required_parent(doc)?;
+            Ok(format!("series/{series}/books/{id}/book.md"))
+        }
+        "chapter" => {
+            let book_id = required_parent(doc)?;
+            let book = find(docs, book_id)?;
+            let series = required_parent(book)?;
+            Ok(format!(
+                "series/{series}/books/{book_id}/chapters/{id}/chapter.md"
+            ))
+        }
+        "scene" => {
+            let chapter_id = required_parent(doc)?;
+            let chapter = find(docs, chapter_id)?;
+            let book_id = required_parent(chapter)?;
+            let book = find(docs, book_id)?;
+            let series = required_parent(book)?;
+            Ok(format!(
+                "series/{series}/books/{book_id}/chapters/{chapter_id}/scenes/{id}.md"
+            ))
+        }
+        "snapshot" => {
+            let scene_id = doc
+                .front
+                .scene
+                .clone()
+                .ok_or_else(|| AppError::new("A snapshot has to name its scene."))?;
+            let scene_rel = canonical_rel(docs, &scene_id)?;
+            Ok(format!(
+                "{}/snapshots/{scene_id}/{id}.md",
+                path_parent(&scene_rel).to_string_lossy()
+            ))
+        }
+        _ => Err(AppError::new("Unknown document kind.")),
+    }
+}
+
+fn required_parent(doc: &Stored) -> AppResult<&str> {
+    doc.front
+        .parent
+        .as_deref()
+        .ok_or_else(|| AppError::new(format!("\"{}\" has no parent.", doc.front.title)))
+}
+
+fn find<'a>(docs: &'a [Stored], id: &str) -> AppResult<&'a Stored> {
+    docs.iter()
+        .find(|doc| doc.front.id == id)
+        .ok_or_else(|| AppError::new("That item is not in the project."))
+}
+
+fn find_mut<'a>(docs: &'a mut [Stored], id: &str) -> AppResult<&'a mut Stored> {
+    docs.iter_mut()
+        .find(|doc| doc.front.id == id)
+        .ok_or_else(|| AppError::new("That item is not in the project."))
+}
+
+fn scan_docs(root: &Path) -> AppResult<Vec<Stored>> {
+    let mut found = Vec::new();
+    let mut seen = HashSet::new();
+    walk_markdown(root, root, &mut seen, &mut found)?;
+    let mut ids = HashSet::new();
+    for doc in &found {
+        if !ids.insert(doc.front.id.clone()) {
+            return Err(AppError::new(format!(
+                "Two files share the id {}.",
+                doc.front.id
+            )));
+        }
+    }
+    Ok(found)
+}
+
+fn walk_markdown(
+    root: &Path,
+    dir: &Path,
+    seen: &mut HashSet<PathBuf>,
+    found: &mut Vec<Stored>,
+) -> AppResult<()> {
+    let canon = dir.canonicalize()?;
+    let root_canon = root.canonicalize()?;
+    if !canon.starts_with(&root_canon) || !seen.insert(canon) {
+        return Ok(());
+    }
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        let meta = fs::symlink_metadata(&path)?;
+        if meta.file_type().is_symlink() {
+            let Ok(target) = fs::canonicalize(&path) else {
+                continue;
+            };
+            if !target.starts_with(&root_canon) {
+                continue;
+            }
+            if target.is_dir() {
+                walk_markdown(root, &path, seen, found)?;
+            } else if target.is_file() {
+                try_read_markdown(&path, found);
+            }
+            continue;
+        }
+        if meta.is_dir() {
+            if path.file_name().and_then(|name| name.to_str()) == Some(".joy") {
+                continue;
+            }
+            walk_markdown(root, &path, seen, found)?;
+        } else if meta.is_file() && path.extension().and_then(|ext| ext.to_str()) == Some("md") {
+            try_read_markdown(&path, found);
+        }
+    }
+    Ok(())
+}
+
+fn try_read_markdown(path: &Path, found: &mut Vec<Stored>) {
+    let Ok(text) = fs::read_to_string(path) else {
+        return;
+    };
+    let Ok((front, body)) = frontmatter::split_document(&text) else {
+        return;
+    };
+    if front.id.is_empty() || front.kind.is_empty() {
+        return;
+    }
+    found.push(Stored { front, body });
+}
+
+fn write_stored(root: &Path, rel: &str, doc: &Stored) -> AppResult<()> {
+    write_at(root, rel, &doc.front, &doc.body)
+}
+
+fn write_at(root: &Path, rel: &str, front: &FrontMatter, body: &str) -> AppResult<()> {
+    let path = inside(root, rel)?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let text = compose(front, body)?;
+    write_bytes_atomic(&path, text.as_bytes())
+}
+
+fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> AppResult<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut temporary = path.as_os_str().to_owned();
+    temporary.push(".partial");
+    let temporary = PathBuf::from(temporary);
+    fs::write(&temporary, bytes)?;
+    fs::rename(&temporary, path)?;
+    Ok(())
+}
+
+fn move_container(root: &Path, old_rel: &str, new_rel: &str) -> AppResult<()> {
+    let from = root.join(path_parent(old_rel));
+    let to = root.join(path_parent(new_rel));
+    if from == to {
+        return Ok(());
+    }
+    if let Some(parent) = to.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    if from.exists() {
+        fs::rename(from, to)?;
+    }
+    Ok(())
+}
+
+fn move_scene_files(root: &Path, old_rel: &str, new_rel: &str, scene_id: &str) -> AppResult<()> {
+    if old_rel == new_rel {
+        return Ok(());
+    }
+    let from = inside(root, old_rel)?;
+    let to = inside(root, new_rel)?;
+    if let Some(parent) = to.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    if from.exists() {
+        fs::rename(&from, &to)?;
+    }
+    let old_dir = root.join(path_parent(old_rel));
+    let new_dir = root.join(path_parent(new_rel));
+    fs::create_dir_all(&new_dir)?;
+    for name in [format!("{scene_id}.yjs"), format!("{scene_id}.notes.json")] {
+        let source = old_dir.join(&name);
+        if source.exists() {
+            fs::rename(source, new_dir.join(name))?;
+        }
+    }
+    let snaps = old_dir.join("snapshots").join(scene_id);
+    if snaps.exists() {
+        let dest_parent = new_dir.join("snapshots");
+        fs::create_dir_all(&dest_parent)?;
+        fs::rename(snaps, dest_parent.join(scene_id))?;
+    }
+    Ok(())
+}
+
+fn sidecar(root: &Path, scene_rel: &str, scene_id: &str, ext: &str) -> PathBuf {
+    root.join(path_parent(scene_rel))
+        .join(format!("{scene_id}.{ext}"))
+}
+
+fn path_parent(rel: &str) -> PathBuf {
+    Path::new(rel)
+        .parent()
+        .unwrap_or_else(|| Path::new(""))
+        .to_path_buf()
+}
+
+fn read_notes(root: &Path, docs: &[Stored], scene_id: &str) -> AppResult<Vec<MarginNote>> {
+    let rel = canonical_rel(docs, scene_id)?;
+    let path = sidecar(root, &rel, scene_id, "notes.json");
+    if !path.is_file() {
+        return Ok(Vec::new());
+    }
+    let text = fs::read_to_string(path)?;
+    let parsed: NotesFile = serde_json::from_str(&text).unwrap_or(NotesFile { notes: Vec::new() });
+    Ok(parsed.notes)
+}
+
+fn write_notes_file(
+    root: &Path,
+    scene_rel: &str,
+    scene_id: &str,
+    notes: &[MarginNote],
+) -> AppResult<()> {
+    let path = sidecar(root, scene_rel, scene_id, "notes.json");
+    if notes.is_empty() {
+        if path.exists() {
+            fs::remove_file(path)?;
+        }
+        return Ok(());
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let file = NotesFile {
+        notes: notes.to_vec(),
+    };
+    write_bytes_atomic(&path, serde_json::to_string_pretty(&file)?.as_bytes())
+}
+
+fn read_manifest(root: &Path) -> AppResult<Manifest> {
+    let text = fs::read_to_string(root.join("joy.project.json"))?;
+    let manifest: Manifest = serde_json::from_str(&text)?;
+    if manifest.format_version != FORMAT_VERSION {
+        return Err(AppError::new(
+            "This project uses a Joy file format this version does not read.",
+        ));
+    }
+    Ok(manifest)
+}
+
+fn write_manifest(root: &Path, manifest: &Manifest) -> AppResult<()> {
+    fs::write(
+        root.join("joy.project.json"),
+        serde_json::to_string_pretty(manifest)?,
+    )?;
+    Ok(())
+}
+
+fn touch_manifest(root: &Path) -> AppResult<()> {
+    let mut manifest = read_manifest(root)?;
+    manifest.updated = stamp();
+    write_manifest(root, &manifest)
+}
+
+fn read_ui(root: &Path) -> AppResult<UiState> {
+    let path = root.join(".joy/ui.json");
+    if !path.is_file() {
+        return Ok(UiState::default());
+    }
+    let text = fs::read_to_string(path)?;
+    Ok(serde_json::from_str(&text).unwrap_or_default())
+}
+
+fn write_ui(root: &Path, ui: &UiState) -> AppResult<()> {
+    fs::create_dir_all(root.join(".joy"))?;
+    fs::write(root.join(".joy/ui.json"), serde_json::to_string_pretty(ui)?)?;
+    Ok(())
+}
+
+pub(crate) fn ensure_project(root: &Path) -> AppResult<()> {
+    if !root.join("joy.project.json").is_file() {
+        return Err(AppError::new("That folder is not a Joy project."));
+    }
+    Ok(())
+}
+
+pub fn clean_name(name: &str) -> AppResult<String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::new("Give it a name."));
+    }
+    if trimmed.len() > 120 {
+        return Err(AppError::new("That name is too long."));
+    }
+    if trimmed.contains(['/', '\\', '\0']) || trimmed == "." || trimmed == ".." {
+        return Err(AppError::new("That name cannot be used as a folder."));
+    }
+    Ok(trimmed.to_string())
+}
+
+fn stamp() -> String {
+    Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scene_id(project: &OpenedProject) -> String {
+        project
+            .nodes
+            .iter()
+            .find(|node| node.kind == "scene")
+            .unwrap()
+            .id
+            .clone()
+    }
+
+    #[test]
+    fn creates_a_blank_book_and_round_trips_a_scene() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = create_project(dir.path(), "Lantern Glass").unwrap();
+        assert!(project.path.ends_with("Lantern Glass"));
+        assert_eq!(project.nodes.len(), 4);
+        assert!(project.manifest.features.margin_notes);
+        assert!(!project.manifest.features.ai);
+        let id = scene_id(&project);
+        let root = PathBuf::from(&project.path);
+        write_scene(
+            &root,
+            &id,
+            "The harbor was quiet.",
+            4,
+            Some(&STANDARD.encode(b"yjs-bytes")),
+            &[MarginNote {
+                id: "note-1".into(),
+                quote: "harbor".into(),
+                body: "Which harbor?".into(),
+                created: stamp(),
+            }],
+        )
+        .unwrap();
+        let scene = read_scene(&root, &id).unwrap();
+        assert_eq!(scene.body, "The harbor was quiet.");
+        assert_eq!(scene.notes.len(), 1);
+        assert!(scene.yjs_base64.is_some());
+        let file = fs::read_to_string(
+            root.join("series")
+                .join(
+                    project
+                        .nodes
+                        .iter()
+                        .find(|n| n.kind == "series")
+                        .unwrap()
+                        .id
+                        .clone(),
+                )
+                .join("books")
+                .join(
+                    project
+                        .nodes
+                        .iter()
+                        .find(|n| n.kind == "book")
+                        .unwrap()
+                        .id
+                        .clone(),
+                )
+                .join("chapters")
+                .join(
+                    project
+                        .nodes
+                        .iter()
+                        .find(|n| n.kind == "chapter")
+                        .unwrap()
+                        .id
+                        .clone(),
+                )
+                .join("scenes")
+                .join(format!("{id}.md")),
+        )
+        .unwrap();
+        assert!(file.starts_with("---\n"));
+        assert!(file.contains("The harbor was quiet."));
+    }
+
+    #[test]
+    fn moves_a_scene_into_another_chapter() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = create_project(dir.path(), "Move").unwrap();
+        let root = PathBuf::from(&project.path);
+        let book = project.nodes.iter().find(|n| n.kind == "book").unwrap();
+        let chapter = project
+            .nodes
+            .iter()
+            .find(|n| n.kind == "chapter")
+            .unwrap()
+            .id
+            .clone();
+        let scene = scene_id(&project);
+        let second = create_node(&root, Some(book.id.clone()), "chapter", "Chapter 2").unwrap();
+        write_scene(&root, &scene, "A line.", 2, None, &[]).unwrap();
+        let nodes = move_node(&root, &scene, Some(second.id.clone()), &[scene.clone()]).unwrap();
+        let moved = nodes.iter().find(|node| node.id == scene).unwrap();
+        assert_eq!(moved.parent_id.as_deref(), Some(second.id.as_str()));
+        let read = read_scene(&root, &scene).unwrap();
+        assert_eq!(read.body, "A line.");
+        assert!(
+            !root
+                .join(
+                    nodes
+                        .iter()
+                        .find(|n| n.id == chapter)
+                        .unwrap()
+                        .path
+                        .replace("chapter.md", "")
+                )
+                .join("scenes")
+                .join(format!("{scene}.md"))
+                .exists()
+        );
+    }
+
+    #[test]
+    fn snapshot_restore_keeps_the_previous_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = create_project(dir.path(), "Snaps").unwrap();
+        let root = PathBuf::from(&project.path);
+        let scene = scene_id(&project);
+        write_scene(
+            &root,
+            &scene,
+            "First.",
+            1,
+            Some(&STANDARD.encode(b"one")),
+            &[],
+        )
+        .unwrap();
+        let snap = take_snapshot(&root, &scene, "Dawn").unwrap();
+        write_scene(
+            &root,
+            &scene,
+            "Second.",
+            1,
+            Some(&STANDARD.encode(b"two")),
+            &[],
+        )
+        .unwrap();
+        let restored = restore_snapshot(&root, &scene, &snap.id).unwrap();
+        assert_eq!(restored.body, "First.");
+        assert!(restored.yjs_base64.is_none());
+        assert!(
+            restored
+                .snapshots
+                .iter()
+                .any(|item| item.label == "Before restore")
+        );
+        let (meta, body) = read_snapshot(&root, &snap.id).unwrap();
+        assert_eq!(meta.label, "Dawn");
+        assert_eq!(body, "First.");
+    }
+
+    #[test]
+    fn refuses_a_name_that_escapes_the_parent_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(create_project(dir.path(), "../outside").is_err());
+    }
+
+    #[test]
+    fn export_reads_chapters_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = create_project(dir.path(), "Export").unwrap();
+        let root = PathBuf::from(&project.path);
+        let book = project
+            .nodes
+            .iter()
+            .find(|n| n.kind == "book")
+            .unwrap()
+            .id
+            .clone();
+        let scene = scene_id(&project);
+        write_scene(&root, &scene, "Opening line.", 2, None, &[]).unwrap();
+        let exported = read_book(&root, &book).unwrap();
+        assert_eq!(exported.chapters.len(), 1);
+        assert_eq!(exported.chapters[0].scenes[0].body, "Opening line.");
+    }
+
+    #[test]
+    fn reopens_a_project_without_losing_the_scene() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = create_project(dir.path(), "Reopen").unwrap();
+        let root = PathBuf::from(&project.path);
+        let scene = scene_id(&project);
+        write_scene(&root, &scene, "The lamp stayed lit.", 4, Some(&STANDARD.encode(b"ok")), &[])
+            .unwrap();
+        drop(project);
+        let opened = open_project(&root).unwrap();
+        let again = read_scene(&root, &scene_id(&opened)).unwrap();
+        assert_eq!(again.body, "The lamp stayed lit.");
+        assert!(again.yjs_base64.is_some());
+    }
+
+    #[test]
+    fn a_torn_sidecar_does_not_replace_the_manuscript() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = create_project(dir.path(), "Crash").unwrap();
+        let root = PathBuf::from(&project.path);
+        let scene = scene_id(&project);
+        write_scene(
+            &root,
+            &scene,
+            "The sentence that must survive.",
+            6,
+            Some(&STANDARD.encode(b"whole-sidecar")),
+            &[],
+        )
+        .unwrap();
+        let opened = open_project(&root).unwrap();
+        let rel = opened
+            .nodes
+            .iter()
+            .find(|node| node.id == scene)
+            .unwrap()
+            .path
+            .clone();
+        let yjs = root.join(Path::new(&rel).with_file_name(format!("{scene}.yjs")));
+        fs::write(&yjs, b"torn").unwrap();
+        let mut partial = yjs.clone().into_os_string();
+        partial.push(".partial");
+        fs::write(partial, b"not renamed").unwrap();
+        let read = read_scene(&root, &scene).unwrap();
+        assert_eq!(read.body, "The sentence that must survive.");
+        let reopened = open_project(&root).unwrap();
+        assert!(reopened.nodes.iter().any(|node| node.id == scene));
+    }
+
+    #[test]
+    fn stress_a_long_manuscript() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = create_project(dir.path(), "Stress").unwrap();
+        let root = PathBuf::from(&project.path);
+        let book = project
+            .nodes
+            .iter()
+            .find(|node| node.kind == "book")
+            .unwrap()
+            .id
+            .clone();
+        let first_scene = scene_id(&project);
+        let prose = "stone ".repeat(3_000);
+        let started = std::time::Instant::now();
+        write_scene(&root, &first_scene, &prose, 3_000, None, &[]).unwrap();
+        let one_save = started.elapsed();
+        for index in 2..=40 {
+            let chapter = create_node(
+                &root,
+                Some(book.clone()),
+                "chapter",
+                &format!("Chapter {index}"),
+            )
+            .unwrap();
+            let scene = create_node(&root, Some(chapter.id), "scene", &format!("Scene {index}")).unwrap();
+            write_scene(&root, &scene.id, &prose, 3_000, None, &[]).unwrap();
+        }
+        for index in 0..300 {
+            crate::world::write_entry(
+                &root,
+                &crate::world::CanonEntry {
+                    id: format!("person-{index}"),
+                    entry_type: "character".into(),
+                    title: format!("Person {index}"),
+                    aliases: Vec::new(),
+                    tags: Vec::new(),
+                    secret: false,
+                    spoiler_level: 0,
+                    fields: Vec::new(),
+                    progressions: Vec::new(),
+                    links: Vec::new(),
+                    body: String::new(),
+                    created: "2026-12-05T00:00:00Z".into(),
+                    updated: "2026-12-05T00:00:00Z".into(),
+                },
+                None,
+            )
+            .unwrap();
+        }
+        let reopen_started = std::time::Instant::now();
+        let opened = open_project(&root).unwrap();
+        let reopen = reopen_started.elapsed();
+        let words: u32 = opened
+            .nodes
+            .iter()
+            .filter(|node| node.kind == "scene")
+            .map(|node| node.word_count)
+            .sum();
+        assert_eq!(words, 120_000);
+        assert_eq!(
+            opened.nodes.iter().filter(|node| node.kind == "chapter").count(),
+            40
+        );
+        let bundle = crate::world::load_world(&root).unwrap();
+        assert_eq!(bundle.entries.len(), 300);
+        eprintln!(
+            "stress one save {} ms, reopen {} ms",
+            one_save.as_millis(),
+            reopen.as_millis()
+        );
+        assert!(one_save.as_millis() < 500, "one save took {} ms", one_save.as_millis());
+        assert!(reopen.as_millis() < 3_000, "reopen took {} ms", reopen.as_millis());
+    }
+
+    #[test]
+    fn a_project_snapshot_can_be_compared_and_only_deleted_on_purpose() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = create_project(dir.path(), "History").unwrap();
+        let root = PathBuf::from(&project.path);
+        let book = project.nodes.iter().find(|node| node.kind == "book").unwrap().id.clone();
+        let chapter = project.nodes.iter().find(|node| node.kind == "chapter").unwrap().id.clone();
+        let first = scene_id(&project);
+        write_scene(&root, &first, "First line.", 2, None, &[]).unwrap();
+        let second = create_node(&root, Some(chapter.clone()), "scene", "Scene 2").unwrap();
+        write_scene(&root, &second.id, "Second line.", 2, None, &[]).unwrap();
+        let made = snapshot_project(&root, "Dawn").unwrap();
+        assert_eq!(made.len(), 2);
+        assert!(made.iter().all(|item| item.group.is_some()));
+        let chapter_snaps = snapshot_chapter(&root, &book, "Wrong").unwrap_err();
+        assert!(chapter_snaps.to_string().contains("chapter"));
+        let saved = snapshot_chapter(&root, &chapter, "Chapter dawn").unwrap();
+        assert_eq!(saved.len(), 2);
+        let (meta, body) = read_snapshot(&root, &made[0].id).unwrap();
+        assert_eq!(meta.label, "Dawn");
+        assert!(body == "First line." || body == "Second line.");
+        delete_snapshot(&root, &made[0].id).unwrap();
+        assert!(read_snapshot(&root, &made[0].id).is_err());
+        assert!(read_snapshot(&root, &made[1].id).is_ok());
+        assert_eq!(read_scene(&root, &first).unwrap().body, "First line.");
+    }
+}

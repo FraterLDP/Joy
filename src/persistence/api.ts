@@ -1,0 +1,111 @@
+import type {
+  BookExport,
+  Manifest,
+  MarginNote,
+  NodeMeta,
+  OpenedProject,
+  RecentProject,
+  SceneContent,
+  SearchHit,
+  SnapshotMeta,
+} from "@/data/types";
+import type { BeatTemplate, PlotBoard } from "@/data/plot";
+import type { ContinuityState } from "@/data/continuityState";
+import type { SuggestionFile } from "@/data/suggestions";
+import type {
+  CanonEntry,
+  CustomTemplate,
+  MapImage,
+  ProseDoc,
+  StoryCalendar,
+  StoryGraph,
+  StoryMap,
+  Timeline,
+  WorldBundle,
+} from "@/data/worldTypes";
+
+export interface ProjectUpdate {
+  name?: string;
+  features?: Manifest["features"];
+  sessionGoalWords?: number;
+  lastSceneId?: string;
+  ai?: Manifest["ai"];
+}
+
+export interface ProjectApi {
+  recent(): Promise<RecentProject[]>;
+  pickDirectory(): Promise<string | null>;
+  pickSave(defaultName: string): Promise<string | null>;
+  createProject(parentDir: string, name: string): Promise<OpenedProject>;
+  openProject(path: string): Promise<OpenedProject>;
+  updateProject(path: string, update: ProjectUpdate): Promise<Manifest>;
+  readScene(path: string, id: string): Promise<SceneContent>;
+  writeScene(
+    path: string,
+    id: string,
+    body: string,
+    words: number,
+    yjsBase64: string | null,
+    notes: MarginNote[],
+    node: NodeMeta,
+  ): Promise<void>;
+  createNode(path: string, parentId: string | null, kind: string, title: string): Promise<NodeMeta>;
+  renameNode(path: string, id: string, title: string): Promise<NodeMeta>;
+  moveNode(
+    path: string,
+    id: string,
+    parentId: string | null,
+    orderedIds: string[],
+  ): Promise<NodeMeta[]>;
+  deleteNode(path: string, id: string): Promise<NodeMeta[]>;
+  takeSnapshot(path: string, sceneId: string, label: string): Promise<SnapshotMeta>;
+  snapshotChapter(path: string, chapterId: string, label: string): Promise<SnapshotMeta[]>;
+  snapshotProject(path: string, label: string): Promise<SnapshotMeta[]>;
+  deleteSnapshot(path: string, snapshotId: string): Promise<void>;
+  readSnapshot(path: string, snapshotId: string): Promise<{ meta: SnapshotMeta; body: string }>;
+  restoreSnapshot(path: string, sceneId: string, snapshotId: string): Promise<SceneContent>;
+  readBook(path: string, bookId: string): Promise<BookExport>;
+  backup(path: string, dest: string): Promise<void>;
+  writeExportFile(dest: string, bytes: Uint8Array): Promise<void>;
+  search(path: string, query: string): Promise<SearchHit[]>;
+  rebuildIndex(path: string): Promise<void>;
+  loadWorld(path: string): Promise<WorldBundle>;
+  writeEntry(path: string, entry: CanonEntry): Promise<void>;
+  deleteEntry(path: string, id: string): Promise<void>;
+  writeTemplates(path: string, templates: CustomTemplate[]): Promise<void>;
+  writeMap(path: string, map: StoryMap): Promise<void>;
+  deleteMap(path: string, id: string): Promise<void>;
+  writeMapImage(path: string, id: string, fileName: string, bytesBase64: string): Promise<string>;
+  readMapImage(path: string, id: string): Promise<MapImage | null>;
+  writeCalendar(path: string, calendar: StoryCalendar): Promise<void>;
+  deleteCalendar(path: string, id: string): Promise<void>;
+  writeTimeline(path: string, timeline: Timeline): Promise<void>;
+  deleteTimeline(path: string, id: string): Promise<void>;
+  writeGraph(path: string, graph: StoryGraph): Promise<void>;
+  deleteGraph(path: string, id: string): Promise<void>;
+  listProse(path: string): Promise<ProseDoc[]>;
+  loadBoard(path: string): Promise<PlotBoard>;
+  writeBoard(path: string, board: PlotBoard): Promise<void>;
+  loadPlotTemplates(path: string): Promise<BeatTemplate[]>;
+  writePlotTemplates(path: string, templates: BeatTemplate[]): Promise<void>;
+  loadContinuity(path: string): Promise<ContinuityState>;
+  writeContinuity(path: string, state: ContinuityState): Promise<void>;
+  loadSuggestions(path: string): Promise<SuggestionFile>;
+  writeSuggestions(path: string, file: SuggestionFile): Promise<void>;
+  writeAsset(path: string, fileName: string, bytesBase64: string): Promise<string>;
+}
+
+export function isTauri(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+let apiPromise: Promise<ProjectApi> | null = null;
+
+export function projectApi(): Promise<ProjectApi> {
+  if (!apiPromise) {
+    apiPromise = isTauri()
+      ? import("./tauri").then((mod) => mod.tauriApi)
+      : import("./memory").then((mod) => mod.memoryApi);
+  }
+  return apiPromise;
+}

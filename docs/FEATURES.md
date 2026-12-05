@@ -1,0 +1,97 @@
+# Joy features
+
+Status of the product brief. `[x]` means the behavior is in the app and covered by a test or by the running UI. `[ ]` means it is not built.
+
+## Phase 1 — Foundation
+
+- [x] Tauri 2 shell with a React, TypeScript, and Vite front end
+- [x] Zustand for UI and project state
+- [x] Tailwind and a small design system: warm paper palette, readable type, light and dark themes
+- [x] Left rail with Composition, Plot, World, and Brainstorm, able to hide completely
+- [x] Create a project folder and open an existing one
+- [x] On-disk layout: series, books, chapters, and scenes as Markdown with YAML front matter
+- [x] Yjs state saved beside each scene's Markdown
+- [x] SQLite search index in the project folder, rebuilt from files, queried through the Tauri SQL plugin
+- [x] Distraction-free TipTap editor with autosave
+- [x] Binder tree for books, chapters, and scenes
+- [x] Drag to reorder within a parent and to move onto a new parent of the right kind
+- [x] Snapshots and a side-by-side compare
+- [x] Word count and a session word goal
+- [x] Margin notes on a text range
+- [x] Settings with a toggle for every module
+- [x] Export a book as Markdown and as DOCX
+- [x] Export the project folder as a zip
+- [x] Classic and pioneer build targets, with the AI module and network permission only on pioneer
+- [x] Vitest and `cargo test` for the data layer
+- [x] ESLint and Prettier
+
+## Phase 2 — World
+
+- [x] Wiki of canon entries
+- [x] Type-specific templates (character, place, faction, item, creature, culture, religion, magic system, event, lore, custom)
+- [x] Custom templates
+- [x] Auto-linking of names and aliases in the manuscript and in entries
+- [x] Backlinks ("mentioned in") on every entry
+- [x] Image maps with pins, layers, regions, and labels
+- [x] Pins linked to entries
+- [x] Maps inside maps
+- [x] Timelines with a custom calendar
+- [x] Timeline events linked to entries and map locations
+- [x] Chronicle view that pans the map as the timeline moves
+- [x] Family trees and faction webs (React Flow)
+- [x] Secret and spoiler flags, hidden in a reader preview
+- [x] Procedural map draft from places in canon, still editable
+
+## Phase 3 — Plot
+
+- [x] Scene board with plotline rows and chapter or beat columns
+- [x] Cards with POV, goal, conflict, status, and custom fields
+- [x] Drag-and-drop cards, color coding, filters by character, place, or tag
+- [x] Beat templates: Hero's Journey, Three Act, a save-the-cat style sheet, Seven Point, and user-defined templates, in original wording
+- [x] Outline view generated from the board
+- [x] Series view across books
+
+## Phase 4 — Canon engine and continuity
+
+- [x] Import DOCX, PDF, TXT, Markdown, and images
+- [x] Split an imported manuscript into chapters by headings
+- [x] Rules-based extraction with no AI: candidate names, aliases, facts from typed fields
+- [x] Review screen to accept, merge, or reject entities
+- [x] Living series bible shared across the books in a series
+- [x] Continuity checker, Warning mode: flag contradictions inline and in a panel
+- [x] Continuity checker, Proactive mode: suggest fixes and keep open decisions
+- [x] Starter rules: conflicting attributes, a character appearing after their death, events out of order, a place spelled two ways, a progression contradicted by a later scene
+- [x] Rewrite compare: canon changes between two versions of a book or chapter
+
+## Phase 5 — Focus mode, first run, opening screen
+
+- [x] Focus mode for drafting, editing, or worldbuilding, with other areas locked until exit
+- [x] End focus by word count, page count, timer, or an End Focus button
+- [x] Quick-capture margin note inside focus mode
+- [x] On exit, show what changed and offer to log new facts to the bible
+- [x] Optional ambience from original or properly licensed audio only
+- [x] First-run wizard: blank slate or import
+- [x] First-run choice of AI off, Vault, or Connected, and the choice can be skipped
+- [x] Opening screen for an existing project: the map, key characters, and the last line written
+- [x] Gentle unlocks: offer a character card when a new name repeats, offer to pin a place when it is mentioned
+
+## Phase 6 — Pioneer AI
+
+- [x] Classic build has no AI client. Pioneer keeps AI off until the writer turns it on for that project
+- [x] A preview of the text and canon that would be sent, with Send and Cancel. The preview can be turned off
+- [x] Sanctuary seals a project against AI, with no override
+- [x] API keys go to the operating system keychain, not the project, logs, or exports
+- [x] Privacy switch: Off, Vault (Ollama or LM Studio on this computer), Connected (the writer's own Anthropic or OpenAI key)
+- [x] Local connector on 127.0.0.1 with a token. Read tools for chapters, canon, timelines, the beat sheet, and continuity notes. Writes are suggestions, off until allowed
+- [x] Ask the bible, continuity questions, brainstorm prompts, margin notes, and a focus wrap-up. None of them edit the manuscript
+- [x] The writer can limit which books and chapters the model sees
+- [ ] Speech-to-text and handwriting import. Not part of this pass
+- [ ] Character interviews as a separate desk. Brainstorm covers character, plot, and what-if questions
+
+## Explicitly out of scope
+
+- [ ] Accounts, servers, cloud sync, co-writing, phone apps, payments
+- [ ] Social features: likes, followers, streaks, badges, gamification
+- [ ] Telemetry or analytics
+
+The file format and the Yjs sidecar are the hooks those later sync and co-writing designs will use. They are not features yet.

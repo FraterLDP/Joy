@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import {
+  BEAT_TEMPLATES,
+  cardsFromTemplate,
+  filterCards,
+  outlineFromBoard,
+  seriesRows,
+  type PlotCard,
+} from "./plot";
+
+describe("plot board", () => {
+  it("places template beats onto chapters in order and leaves the rest unplaced", () => {
+    const template = BEAT_TEMPLATES.find((item) => item.id === "seven-point")!;
+    const cards = cardsFromTemplate(
+      template,
+      "main",
+      ["c1", "c2"],
+      template.beats.map((_, index) => `b${index}`),
+    );
+    expect(cards).toHaveLength(7);
+    expect(cards[0]?.chapterId).toBe("c1");
+    expect(cards[1]?.chapterId).toBe("c2");
+    expect(cards[2]?.chapterId).toBeNull();
+    expect(cards[0]?.goal.length).toBeGreaterThan(10);
+  });
+
+  it("filters by point of view and tag", () => {
+    const cards: PlotCard[] = [
+      {
+        id: "a",
+        plotlineId: "main",
+        chapterId: "c1",
+        sceneId: null,
+        title: "Arrival",
+        pov: "Ada",
+        goal: "",
+        conflict: "",
+        status: "not-started",
+        color: "#8d4e34",
+        tags: ["harbor"],
+        custom: [],
+        order: 0,
+      },
+      {
+        id: "b",
+        plotlineId: "main",
+        chapterId: "c1",
+        sceneId: null,
+        title: "Market",
+        pov: "Bo",
+        goal: "",
+        conflict: "",
+        status: "settled",
+        color: "#8d4e34",
+        tags: ["city"],
+        custom: [],
+        order: 1,
+      },
+    ];
+    expect(filterCards(cards, { character: "ada" }).map((card) => card.id)).toEqual(["a"]);
+    expect(filterCards(cards, { place: "harbor" }).map((card) => card.id)).toEqual(["a"]);
+    expect(filterCards(cards, { tag: "city" }).map((card) => card.id)).toEqual(["b"]);
+  });
+
+  it("builds an outline and a series count from the board", () => {
+    const template = BEAT_TEMPLATES[1]!;
+    const cards = cardsFromTemplate(template, "main", ["c1"], ["only"]);
+    const outline = outlineFromBoard([{ id: "c1", title: "Chapter 1" }], {
+      plotlines: [{ id: "main", name: "Main", color: "#8d4e34" }],
+      cards,
+    });
+    expect(outline[0]?.items[0]?.title).toBe(template.beats[0]?.name);
+    expect(outline.some((chapter) => chapter.chapterTitle === "Unplaced")).toBe(true);
+    const rows = seriesRows(
+      [{ id: "book", title: "Harbor" }],
+      [{ id: "c1", parentId: "book" }],
+      cards,
+    );
+    expect(rows[0]).toMatchObject({ chapters: 1, cards: 1, settled: 0 });
+  });
+});

@@ -1,0 +1,178 @@
+export type NodeKind = "series" | "book" | "chapter" | "scene";
+
+export interface Features {
+  marginNotes: boolean;
+  snapshots: boolean;
+  sessionGoals: boolean;
+  wordCount: boolean;
+  plot: boolean;
+  world: boolean;
+  brainstorm: boolean;
+  maps: boolean;
+  timelines: boolean;
+  relationships: boolean;
+  secrets: boolean;
+  continuity: boolean;
+  focusMode: boolean;
+  ai: boolean;
+}
+
+export interface AiContextChoice {
+  bookIds: string[] | null;
+  chapterIds: string[] | null;
+  entryIds: string[] | null;
+}
+
+export interface ProjectAi {
+  sanctuary: boolean;
+  privacy: "off" | "vault" | "connected";
+  preview: boolean;
+  host: "" | "ollama" | "lmstudio" | "anthropic" | "openai";
+  model: string;
+  context: AiContextChoice;
+}
+
+export function defaultProjectAi(): ProjectAi {
+  return {
+    sanctuary: false,
+    privacy: "off",
+    preview: true,
+    host: "",
+    model: "",
+    context: { bookIds: null, chapterIds: null, entryIds: null },
+  };
+}
+
+export interface Manifest {
+  formatVersion: number;
+  id: string;
+  name: string;
+  created: string;
+  updated: string;
+  features: Features;
+  sessionGoalWords: number;
+  ai?: ProjectAi;
+}
+
+export interface NodeMeta {
+  id: string;
+  kind: NodeKind | string;
+  title: string;
+  parentId: string | null;
+  order: number;
+  wordCount: number;
+  path: string;
+}
+
+export interface MarginNote {
+  id: string;
+  quote: string;
+  body: string;
+  created: string;
+}
+
+export interface SnapshotMeta {
+  id: string;
+  sceneId: string;
+  label: string;
+  wordCount: number;
+  created: string;
+  group?: string | null;
+}
+
+export interface SceneContent {
+  id: string;
+  body: string;
+  yjsBase64: string | null;
+  notes: MarginNote[];
+  snapshots: SnapshotMeta[];
+}
+
+export interface OpenedProject {
+  path: string;
+  manifest: Manifest;
+  nodes: NodeMeta[];
+  lastSceneId: string | null;
+}
+
+export interface IndexDocument {
+  id: string;
+  kind: string;
+  title: string;
+  parentId: string | null;
+  path: string;
+  orderIndex: number;
+  wordCount: number;
+  updatedAt: string;
+  body: string;
+}
+
+export interface IndexNote {
+  id: string;
+  sceneId: string;
+  quote: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface IndexSnapshot {
+  id: string;
+  sceneId: string;
+  label: string;
+  path: string;
+  wordCount: number;
+  createdAt: string;
+}
+
+export interface IndexDump {
+  documents: IndexDocument[];
+  notes: IndexNote[];
+  snapshots: IndexSnapshot[];
+}
+
+export interface SceneExport {
+  title: string;
+  body: string;
+}
+
+export interface ChapterExport {
+  title: string;
+  synopsis: string;
+  scenes: SceneExport[];
+}
+
+export interface BookExport {
+  title: string;
+  chapters: ChapterExport[];
+}
+
+export interface RecentProject {
+  path: string;
+  name: string;
+  opened: string;
+}
+
+export interface SearchHit {
+  id: string;
+  kind: string;
+  title: string;
+  parentId: string | null;
+  snippet: string;
+}
+
+export const defaultFeatures = (): Features => ({
+  marginNotes: true,
+  snapshots: true,
+  sessionGoals: true,
+  wordCount: true,
+  plot: true,
+  world: true,
+  brainstorm: true,
+  maps: true,
+  timelines: true,
+  relationships: true,
+  secrets: true,
+  continuity: true,
+  focusMode: true,
+  ai: false,
+});
