@@ -6,11 +6,13 @@ import { IconBrainstorm, IconCompose, IconPlot, IconSettings, IconWorld } from "
 export function Rail({
   section,
   features,
+  locked,
   onSection,
   onToggle,
 }: {
   section: Section;
   features: Features;
+  locked: (section: Section) => boolean;
   onSection: (section: Section) => void;
   onToggle: () => void;
 }) {
@@ -31,6 +33,7 @@ export function Rail({
             aria-label={item.label}
             title={item.label}
             aria-current={section === item.id ? "page" : undefined}
+            disabled={locked(item.id)}
             onClick={() => onSection(item.id)}
           >
             {item.icon}
@@ -45,6 +48,7 @@ export function Rail({
         aria-label="Settings"
         title="Settings"
         aria-current={section === "settings" ? "page" : undefined}
+        disabled={locked("settings")}
         onClick={() => onSection("settings")}
       >
         <IconSettings />

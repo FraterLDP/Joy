@@ -137,6 +137,10 @@ export const useProject = create<ProjectState>((set, get) => ({
         recent: await client.recent(),
         busy: false,
       });
+      if (path) {
+        const { useUi } = await import("@/state/ui");
+        useUi.getState().showOpening();
+      }
     } catch (error) {
       set({ busy: false, error: errorMessage(error) });
     }

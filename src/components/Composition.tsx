@@ -1,3 +1,6 @@
+import { useEffect, useMemo, useState } from "react";
+import { repeatedNewNames } from "@/data/focus";
+import { fieldsFor } from "@/data/templates";
 import { sessionWords, useProject } from "@/state/project";
 import { useUi } from "@/state/ui";
 import { useWorld } from "@/state/world";
@@ -30,6 +33,34 @@ export function Composition() {
   const words = sessionWords({ baselines, opened, scene, liveWords });
   const goal = opened?.manifest.sessionGoalWords ?? 500;
   const reached = words >= goal;
+  const maps = useWorld((state) => state.bundle.maps);
+  const saveEntry = useWorld((state) => state.saveEntry);
+  const saveMap = useWorld((state) => state.saveMap);
+  const [passed, setPassed] = useState<string[]>([]);
+  const [importOpen] = useState(() => sessionStorage.getItem("joy-open-import") === "1");
+  useEffect(() => {
+    sessionStorage.removeItem("joy-open-import");
+  }, []);
+  const offer = useMemo(() => {
+    if (!scene) return null;
+    const known = entries.map((entry) => ({
+      id: entry.id,
+      name: entry.title,
+      aliases: entry.aliases,
+    }));
+    const name = repeatedNewNames(scene.body, known).find(
+      (candidate) => !passed.includes(candidate),
+    );
+    if (name) return { kind: "name" as const, name };
+    const place = entries.find(
+      (entry) =>
+        entry.entryType === "place" &&
+        !passed.includes(entry.id) &&
+        scene.body.toLowerCase().includes(entry.title.toLowerCase()) &&
+        !maps.some((map) => map.pins.some((pin) => pin.entryId === entry.id)),
+    );
+    return place ? { kind: "place" as const, place } : null;
+  }, [entries, maps, passed, scene]);
 
   if (!opened || !features) return null;
 
@@ -136,7 +167,79 @@ export function Composition() {
             <p className="lede">Or add one from the binder. The page will be empty until you do.</p>
           </div>
         )}
-        <details className="import-panel">
+        {offer ? (
+          <div className="offer">
+            <p>
+              {offer.kind === "name"
+                ? `${offer.name} keeps returning. A character card?`
+                : `${offer.place.title} is on the page. Pin it to a map?`}
+            </p>
+            <button
+              className="primary"
+              type="button"
+              onClick={() => {
+                if (offer.kind === "name") {
+                  const now = new Date().toISOString();
+                  void saveEntry({
+                    id: crypto.randomUUID(),
+                    entryType: "character",
+                    title: offer.name,
+                    aliases: [],
+                    tags: [],
+                    secret: false,
+                    spoilerLevel: 0,
+                    fields: fieldsFor("character", []),
+                    progressions: [],
+                    links: [],
+                    body: "",
+                    created: now,
+                    updated: now,
+                  });
+                  setPassed((current) => [...current, offer.name]);
+                  return;
+                }
+                const map = maps[0];
+                const layer = map?.layers[0] ?? { id: "base", name: "Places", visible: true };
+                void saveMap({
+                  id: map?.id ?? crypto.randomUUID(),
+                  title: map?.title ?? "Places",
+                  parentId: map?.parentId ?? null,
+                  imageName: map?.imageName ?? null,
+                  layers: map?.layers.length ? map.layers : [layer],
+                  regions: map?.regions ?? [],
+                  pins: [
+                    ...(map?.pins ?? []),
+                    {
+                      id: crypto.randomUUID(),
+                      x: 0.5,
+                      y: 0.5,
+                      layerId: layer.id,
+                      entryId: offer.place.id,
+                      childMapId: null,
+                      label: offer.place.title,
+                    },
+                  ],
+                });
+                setPassed((current) => [...current, offer.place.id]);
+              }}
+            >
+              {offer.kind === "name" ? "Add a card" : "Pin it"}
+            </button>
+            <button
+              className="ghost"
+              type="button"
+              onClick={() =>
+                setPassed((current) => [
+                  ...current,
+                  offer.kind === "name" ? offer.name : offer.place.id,
+                ])
+              }
+            >
+              Not now
+            </button>
+          </div>
+        ) : null}
+        <details className="import-panel" open={importOpen || undefined}>
           <summary>Import and continuity</summary>
           <ImportReview />
           <ContinuityPanel />
