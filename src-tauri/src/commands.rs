@@ -117,6 +117,25 @@ pub fn delete_node(path: String, id: String) -> Result<Vec<NodeMeta>, String> {
 }
 
 #[tauri::command]
+pub fn snapshot_chapter(
+    path: String,
+    chapter_id: String,
+    label: String,
+) -> Result<Vec<SnapshotMeta>, String> {
+    project::snapshot_chapter(Path::new(&path), &chapter_id, &label).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn snapshot_project(path: String, label: String) -> Result<Vec<SnapshotMeta>, String> {
+    project::snapshot_project(Path::new(&path), &label).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn delete_snapshot(path: String, snapshot_id: String) -> Result<(), String> {
+    project::delete_snapshot(Path::new(&path), &snapshot_id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn take_snapshot(
     path: String,
     scene_id: String,

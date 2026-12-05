@@ -137,6 +137,10 @@ export const tauriApi: ProjectApi = {
   deleteNode: (path, id) => invoke<NodeMeta[]>("delete_node", { path, id }),
   takeSnapshot: (path, sceneId, label) =>
     invoke<SnapshotMeta>("take_snapshot", { path, sceneId, label }),
+  snapshotChapter: (path, chapterId, label) =>
+    invoke<SnapshotMeta[]>("snapshot_chapter", { path, chapterId, label }),
+  snapshotProject: (path, label) => invoke<SnapshotMeta[]>("snapshot_project", { path, label }),
+  deleteSnapshot: (path, snapshotId) => invoke("delete_snapshot", { path, snapshotId }),
   readSnapshot: (path, snapshotId) =>
     invoke<{ meta: SnapshotMeta; body: string }>("read_snapshot", { path, snapshotId }),
   restoreSnapshot: (path, sceneId, snapshotId) =>

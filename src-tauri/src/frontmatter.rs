@@ -57,6 +57,7 @@ mod tests {
             words: 3,
             scene: None,
             label: None,
+            group: None,
         }
     }
 

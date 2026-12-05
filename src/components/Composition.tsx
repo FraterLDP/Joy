@@ -26,6 +26,9 @@ export function Composition() {
   const markDirty = useProject((state) => state.markDirty);
   const setLiveWords = useProject((state) => state.setLiveWords);
   const takeSnapshot = useProject((state) => state.takeSnapshot);
+  const snapshotChapter = useProject((state) => state.snapshotChapter);
+  const snapshotProject = useProject((state) => state.snapshotProject);
+  const removeSnapshot = useProject((state) => state.removeSnapshot);
   const openCompare = useProject((state) => state.openCompare);
   const closeCompare = useProject((state) => state.closeCompare);
   const restoreSnapshot = useProject((state) => state.restoreSnapshot);
@@ -90,13 +93,21 @@ export function Composition() {
                 {saveState === "saving" ? "Saving" : saveState === "dirty" ? "Unsaved" : "Saved"}
               </span>
               {features.snapshots && !compare ? (
-                <button
-                  className="ghost"
-                  type="button"
-                  onClick={() => void takeSnapshot("Snapshot")}
-                >
-                  Snapshot
-                </button>
+                <div className="actions">
+                  <button
+                    className="ghost"
+                    type="button"
+                    onClick={() => void takeSnapshot("Snapshot")}
+                  >
+                    Snapshot scene
+                  </button>
+                  <button className="ghost" type="button" onClick={() => void snapshotChapter()}>
+                    Snapshot chapter
+                  </button>
+                  <button className="ghost" type="button" onClick={() => void snapshotProject()}>
+                    Snapshot project
+                  </button>
+                </div>
               ) : null}
             </header>
             {features.sessionGoals ? (
@@ -120,16 +131,30 @@ export function Composition() {
               </div>
             ) : null}
             {features.snapshots && !compare && scene.snapshots.length > 0 ? (
-              <ul className="recent snapshot-list">
-                {scene.snapshots.map((snapshot) => (
-                  <li key={snapshot.id}>
-                    <button type="button" onClick={() => void openCompare(snapshot.id)}>
-                      {snapshot.label}
-                      <span className="quiet"> · {snapshot.wordCount} words</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <div className="snapshot-list">
+                <p className="kind">Versions</p>
+                <ul className="recent">
+                  {scene.snapshots.map((snapshot) => (
+                    <li key={snapshot.id}>
+                      <button type="button" onClick={() => void openCompare(snapshot.id)}>
+                        {snapshot.label}
+                        <span className="quiet">
+                          {" "}
+                          · {snapshot.wordCount} words ·{" "}
+                          {snapshot.created.slice(0, 16).replace("T", " ")}
+                        </span>
+                      </button>
+                      <button
+                        className="texty"
+                        type="button"
+                        onClick={() => void removeSnapshot(snapshot.id)}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ) : null}
             {compare ? (
               <CompareView

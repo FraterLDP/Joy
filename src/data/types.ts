@@ -77,6 +77,7 @@ export interface SnapshotMeta {
   label: string;
   wordCount: number;
   created: string;
+  group?: string | null;
 }
 
 export interface SceneContent {
