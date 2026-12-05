@@ -1,0 +1,33 @@
+name: Joy ChatGPT connector
+
+on:
+  push:
+    branches: [codex/joy-chatgpt-connector]
+    paths: ["pioneer/chatgpt/**", ".github/workflows/chatgpt-connector.yml"]
+  pull_request:
+    paths: ["pioneer/chatgpt/**", ".github/workflows/chatgpt-connector.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pioneer/chatgpt/package-lock.json
+      - run: npm ci --prefix pioneer/chatgpt
+      - run: npm test --prefix pioneer/chatgpt
+      - name: Validate the PowerShell launcher
+        shell: pwsh
+        run: |
+          $parseErrors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD 'pioneer/chatgpt/start.ps1'), [ref]$null, [ref]$parseErrors
+          )
+          if ($parseErrors) { throw ($parseErrors | Out-String) }
