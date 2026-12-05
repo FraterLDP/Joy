@@ -6,10 +6,12 @@ import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { useEffect, useRef, useState } from "react";
 import * as Y from "yjs";
+import type { MentionEntry } from "@/data/mentions";
 import { stripNoteMarkup } from "@/data/notes";
 import type { MarginNote, SceneContent } from "@/data/types";
 import { countWords } from "@/data/words";
 import { decodeBase64, encodeBase64 } from "@/lib/base64";
+import { mentionExtension } from "@/modules/world/mentions";
 
 const MarginNoteMark = Mark.create({
   name: "marginNote",
@@ -38,9 +40,13 @@ export function SceneEditor({
   onSave,
   onDirty,
   onWords,
+  mentions = [],
+  onOpenMention,
 }: {
   scene: SceneContent;
   notesEnabled: boolean;
+  mentions?: MentionEntry[];
+  onOpenMention?: (id: string) => void;
   onSave: (
     id: string,
     body: string,
@@ -61,6 +67,7 @@ export function SceneEditor({
   const [asking, setAsking] = useState(false);
   const notesRef = useRef(notes);
   const seeded = useRef(false);
+  const mentionBox = useRef({ entries: mentions, open: onOpenMention });
   const timer = useRef(0);
   const saveRef = useRef<(editor: Editor | null) => Promise<void>>(async () => undefined);
   const schedule = () => {
@@ -69,7 +76,8 @@ export function SceneEditor({
   };
   useEffect(() => {
     notesRef.current = notes;
-  }, [notes]);
+    mentionBox.current = { entries: mentions, open: onOpenMention };
+  }, [notes, mentions, onOpenMention]);
 
   const editor = useEditor({
     immediatelyRender: true,
@@ -80,6 +88,13 @@ export function SceneEditor({
       Placeholder.configure({ placeholder: "The page is blank. Begin when you are ready." }),
       Collaboration.configure({ document: ydoc }),
       MarginNoteMark,
+      mentionExtension(
+        // Read after render, when ProseMirror asks for decorations.
+        // eslint-disable-next-line react-hooks/refs
+        () => mentionBox.current.entries,
+        // eslint-disable-next-line react-hooks/refs
+        (id) => mentionBox.current.open?.(id),
+      ),
     ],
     editorProps: { attributes: { class: "manuscript", "aria-label": "Manuscript" } },
     onCreate: ({ editor: created }) => {
@@ -120,6 +135,11 @@ export function SceneEditor({
   useEffect(() => {
     saveRef.current = save;
   });
+
+  useEffect(() => {
+    if (!editor) return;
+    editor.view.dispatch(editor.state.tr.setMeta("mentions-refresh", true));
+  }, [editor, mentions]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

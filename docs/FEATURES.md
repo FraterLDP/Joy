@@ -27,20 +27,20 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 
 ## Phase 2 — World
 
-- [ ] Wiki of canon entries
-- [ ] Type-specific templates (character, place, faction, item, creature, culture, religion, magic system, event, lore, custom)
-- [ ] Custom templates
-- [ ] Auto-linking of names and aliases in the manuscript and in entries
-- [ ] Backlinks ("mentioned in") on every entry
-- [ ] Image maps with pins, layers, regions, and labels
-- [ ] Pins linked to entries
-- [ ] Maps inside maps
-- [ ] Timelines with a custom calendar
-- [ ] Timeline events linked to entries and map locations
-- [ ] Chronicle view that pans the map as the timeline moves
-- [ ] Family trees and faction webs (React Flow)
-- [ ] Secret and spoiler flags, hidden in a reader preview
-- [ ] Procedural map draft from places in canon, still editable
+- [x] Wiki of canon entries
+- [x] Type-specific templates (character, place, faction, item, creature, culture, religion, magic system, event, lore, custom)
+- [x] Custom templates
+- [x] Auto-linking of names and aliases in the manuscript and in entries
+- [x] Backlinks ("mentioned in") on every entry
+- [x] Image maps with pins, layers, regions, and labels
+- [x] Pins linked to entries
+- [x] Maps inside maps
+- [x] Timelines with a custom calendar
+- [x] Timeline events linked to entries and map locations
+- [x] Chronicle view that pans the map as the timeline moves
+- [x] Family trees and faction webs (React Flow)
+- [x] Secret and spoiler flags, hidden in a reader preview
+- [x] Procedural map draft from places in canon, still editable
 
 ## Phase 3 — Plot
 

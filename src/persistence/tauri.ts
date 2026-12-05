@@ -20,10 +20,28 @@ import type {
   SceneContent,
   SnapshotMeta,
 } from "@/data/types";
+import type {
+  CanonEntry,
+  CustomTemplate,
+  MapImage,
+  ProseDoc,
+  StoryCalendar,
+  StoryGraph,
+  StoryMap,
+  Timeline,
+  WorldBundle,
+} from "@/data/worldTypes";
 import { encodeBase64 } from "@/lib/base64";
+import * as Y from "yjs";
 import type { ProjectApi, ProjectUpdate } from "./api";
 
 const pools = new Map<string, Promise<Sql>>();
+
+function yjsForText(text: string): string {
+  const doc = new Y.Doc();
+  doc.getText("body").insert(0, text);
+  return encodeBase64(Y.encodeStateAsUpdate(doc));
+}
 
 function pluginSql(database: Database): Sql {
   return {
@@ -125,6 +143,24 @@ export const tauriApi: ProjectApi = {
   async writeExportFile(dest, bytes) {
     await invoke("write_export_file", { destPath: dest, bytesBase64: encodeBase64(bytes) });
   },
+  loadWorld: (path) => invoke<WorldBundle>("load_world", { path }),
+  writeEntry: (path, entry: CanonEntry) =>
+    invoke("write_entry", { path, entry, yjsBase64: yjsForText(entry.body) }),
+  deleteEntry: (path, id) => invoke("delete_entry", { path, id }),
+  writeTemplates: (path, templates: CustomTemplate[]) =>
+    invoke("write_templates", { path, templates }),
+  writeMap: (path, map: StoryMap) => invoke("write_map", { path, map }),
+  deleteMap: (path, id) => invoke("delete_map", { path, id }),
+  writeMapImage: (path, id, fileName, bytesBase64) =>
+    invoke<string>("write_map_image", { path, id, fileName, bytesBase64 }),
+  readMapImage: (path, id) => invoke<MapImage | null>("read_map_image", { path, id }),
+  writeCalendar: (path, calendar: StoryCalendar) => invoke("write_calendar", { path, calendar }),
+  deleteCalendar: (path, id) => invoke("delete_calendar", { path, id }),
+  writeTimeline: (path, timeline: Timeline) => invoke("write_timeline", { path, timeline }),
+  deleteTimeline: (path, id) => invoke("delete_timeline", { path, id }),
+  writeGraph: (path, graph: StoryGraph) => invoke("write_graph", { path, graph }),
+  deleteGraph: (path, id) => invoke("delete_graph", { path, id }),
+  listProse: (path) => invoke<ProseDoc[]>("list_prose", { path }),
   async search(path, query) {
     const db = await indexFor(path);
     return searchIndex(db, query);

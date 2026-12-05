@@ -8,6 +8,7 @@ import { PlotView } from "@/modules/plot/PlotView";
 import { WorldView } from "@/modules/world/WorldView";
 import { useProject } from "@/state/project";
 import { applyTheme, useUi } from "@/state/ui";
+import { useWorld } from "@/state/world";
 
 export function App() {
   const hydrate = useUi((state) => state.hydrate);
@@ -20,6 +21,11 @@ export function App() {
   const error = useProject((state) => state.error);
   const loadRecent = useProject((state) => state.loadRecent);
   const features = opened?.manifest.features;
+  const projectPath = opened?.path;
+
+  useEffect(() => {
+    if (projectPath) void useWorld.getState().load(projectPath);
+  }, [projectPath]);
 
   useEffect(() => {
     hydrate();

@@ -9,6 +9,17 @@ import type {
   SearchHit,
   SnapshotMeta,
 } from "@/data/types";
+import type {
+  CanonEntry,
+  CustomTemplate,
+  MapImage,
+  ProseDoc,
+  StoryCalendar,
+  StoryGraph,
+  StoryMap,
+  Timeline,
+  WorldBundle,
+} from "@/data/worldTypes";
 
 export interface ProjectUpdate {
   name?: string;
@@ -51,6 +62,21 @@ export interface ProjectApi {
   writeExportFile(dest: string, bytes: Uint8Array): Promise<void>;
   search(path: string, query: string): Promise<SearchHit[]>;
   rebuildIndex(path: string): Promise<void>;
+  loadWorld(path: string): Promise<WorldBundle>;
+  writeEntry(path: string, entry: CanonEntry): Promise<void>;
+  deleteEntry(path: string, id: string): Promise<void>;
+  writeTemplates(path: string, templates: CustomTemplate[]): Promise<void>;
+  writeMap(path: string, map: StoryMap): Promise<void>;
+  deleteMap(path: string, id: string): Promise<void>;
+  writeMapImage(path: string, id: string, fileName: string, bytesBase64: string): Promise<string>;
+  readMapImage(path: string, id: string): Promise<MapImage | null>;
+  writeCalendar(path: string, calendar: StoryCalendar): Promise<void>;
+  deleteCalendar(path: string, id: string): Promise<void>;
+  writeTimeline(path: string, timeline: Timeline): Promise<void>;
+  deleteTimeline(path: string, id: string): Promise<void>;
+  writeGraph(path: string, graph: StoryGraph): Promise<void>;
+  deleteGraph(path: string, id: string): Promise<void>;
+  listProse(path: string): Promise<ProseDoc[]>;
 }
 
 export function isTauri(): boolean {

@@ -53,7 +53,18 @@ Choices the product brief left open. The shortest option that keeps data on the 
 - TipTap is the editor. dnd-kit is the binder drag implementation. Neither is wrapped in a second editor framework.
 - UI type is Literata for prose and Source Sans 3 for chrome, vendored through Fontsource so the app does not request fonts at runtime.
 - Icons in the rail are small original SVGs. The app icon is an original drawn mark, not a framework logo.
-- Plot, World, and Brainstorm have real screens in Phase 1 so the rail is honest. Plot and World say they are not built yet. Brainstorm shows the connection guide and, in classic, states that this build has no AI module.
+- Plot and Brainstorm have real screens so the rail is honest. Plot says it is not built yet. Brainstorm shows the connection guide and, in classic, states that this build has no AI module.
+
+## World desk
+
+- Canon entries are Markdown with YAML front matter at `canon/<type>/<id>.md`. A `.yjs` file beside each entry stores the body as a `Y.Text` named `body`, so a later sync step can attach without renaming the page.
+- Maps, calendars, timelines, relationship graphs, and custom templates are JSON. They are drawings and forms, not prose. A map image sits next to `maps/<id>/map.json`.
+- Pin and region coordinates are fractions of the map, origin at the top left, so they do not depend on a screen size.
+- Names and aliases become links by decoration. The Markdown stays plain prose. Longer names win, a name must be at least two characters, and a match has to land on a word boundary.
+- Backlinks are computed from those same matches across scenes and entries. The wiki is the series bible: entries are not stored inside a book.
+- Spoiler levels are open, hint, turn, and ending. A secret entry is omitted from the reader preview. A secret field, or a field above the reader's ceiling, is omitted while the rest of the entry stays.
+- A new project’s world starts with a year of twelve 30-day months named Dawn, Thaw, Seed, Bloom, High Sun, Gold, Ember, Fade, Frost, Deep, Still, and Turn. The names and lengths can be edited.
+- A drafted map lays places out from their links and saves an editable SVG plus pins. It does not call a tile server.
 
 ## Not chosen
 
