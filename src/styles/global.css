@@ -171,6 +171,7 @@ summary:focus-visible {
 
 .lede {
   max-width: 34rem;
+  margin: 0 0 1.1rem;
   color: var(--ink-soft);
   font-size: 1.15rem;
 }
@@ -642,6 +643,53 @@ select {
 
 .card-editor {
   margin: 0.8rem 1rem;
+}
+
+.focus-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.45rem 0.8rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.focus-bar input,
+.focus-bar select {
+  width: auto;
+  max-width: 11rem;
+}
+
+.focus-lock .rail button:disabled {
+  opacity: 0.35;
+}
+
+.opening {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--ink) 45%, transparent);
+  padding: 1rem;
+}
+
+.opening .welcome-card {
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--paper-raised);
+  box-shadow: var(--shadow);
+  padding: 1.4rem 1.5rem 1.5rem;
+}
+
+.offer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0 1rem;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--line);
 }
 
 .import-panel {
