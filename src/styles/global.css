@@ -2305,7 +2305,7 @@ textarea {
   min-width: 19rem;
 }
 
-@media (max-width: 720px) {
+.phone-surface {
   .phone-shell {
     height: 100dvh;
     display: flex;
@@ -2492,7 +2492,7 @@ textarea {
   box-shadow: var(--shadow-pop);
   padding: 20px;
 }
-@media (max-width: 720px) {
+.phone-surface {
   .phone-shell .topbar > button,
   .phone-shell .ring-button {
     min-width: 44px;

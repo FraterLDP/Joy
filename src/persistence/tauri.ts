@@ -1,7 +1,7 @@
 import { invoke as rawInvoke } from "@tauri-apps/api/core";
-import { prepareLocation, afterWrite } from "@/mobile/locations";
+import { prepareLocation, afterWrite, coordinated, locationFor } from "@/mobile/locations";
 import { collectConflicts } from "@/data/sync/conflicts";
-import { useConflicts } from "@/mobile/Conflicts";
+import { useConflicts } from "@/state/conflicts";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import Database from "@tauri-apps/plugin-sql";
@@ -43,15 +43,14 @@ import * as Y from "yjs";
 import type { ProjectApi, ProjectUpdate } from "./api";
 
 async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-  const result = await rawInvoke<T>(command, args as InvokeArgs);
-  if (
-    args &&
-    typeof args.path === "string" &&
-    /^(write_|create_node|rename_node|delete_|move_node|update_project|restore_|take_snapshot|snapshot_)/.test(
+  const path = String(args?.path ?? args?.parentDir ?? "");
+  const writing =
+    /^(write_|create_|rename_node|delete_|move_node|update_project|restore_|take_snapshot|snapshot_)/.test(
       command,
-    )
-  )
-    await afterWrite(args.path);
+    );
+  const action = () => rawInvoke<T>(command, args as InvokeArgs);
+  const result = path ? await coordinated(path, writing, action) : await action();
+  if (writing && path) await afterWrite(path);
   return result;
 }
 const pools = new Map<string, Promise<Sql>>();
@@ -79,7 +78,19 @@ function pluginSql(database: Database): Sql {
 function indexFor(projectPath: string): Promise<Sql> {
   let pending = pools.get(projectPath);
   if (!pending) {
-    pending = Database.load(sqliteUrl(projectPath))
+    const url =
+      locationFor(projectPath).kind === "icloud"
+        ? crypto.subtle
+            .digest("SHA-256", new TextEncoder().encode(projectPath))
+            .then(
+              (hash) =>
+                "sqlite:joy-" +
+                Array.from(new Uint8Array(hash), (v) => v.toString(16).padStart(2, "0")).join("") +
+                ".sqlite",
+            )
+        : Promise.resolve(sqliteUrl(projectPath));
+    pending = url
+      .then((name) => Database.load(name))
       .then(pluginSql)
       .catch((error: unknown) => {
         pools.delete(projectPath);
@@ -113,7 +124,10 @@ export const tauriApi: ProjectApi = {
   },
   async openProject(path) {
     await prepareLocation(path);
-    useConflicts.setState({ path, items: await collectConflicts(path) });
+    useConflicts.setState({
+      path,
+      items: await coordinated(path, true, () => collectConflicts(path)),
+    });
     const opened = await invoke<OpenedProject>("open_project", { path });
     await refreshIndex(opened.path);
     return opened;

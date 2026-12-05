@@ -36,6 +36,10 @@ export function Phone() {
     setTab(next);
     if (next === "World") useWorld.setState({ entryId: null, tab: "wiki" });
   }
+  async function goToMention() {
+    await flushWriting();
+    if (useProject.getState().saveState !== "dirty") setTab("World");
+  }
   if (!features) return null;
   return (
     <main className="phone-shell">
@@ -47,7 +51,12 @@ export function Phone() {
         </p>
       )}
       {tab === "Write" ? (
-        <Composition onBook={() => go("Book")} onWorld={() => setTab("World")} />
+        <Composition
+          onBook={() => go("Book")}
+          onWorld={() => {
+            void goToMention();
+          }}
+        />
       ) : tab === "World" && features.world ? (
         <WorldView />
       ) : (

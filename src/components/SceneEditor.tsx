@@ -37,9 +37,10 @@ const MarginNoteMark = Mark.create({
 });
 
 import { prepareLocation } from "@/mobile/locations";
+import { markdownFromState } from "@/data/sync/conflicts";
 import { registerFlush } from "@/mobile/flush";
 import { projectApi } from "@/persistence/api";
-import { applySidecar, joinNotes } from "@/data/sync/merge";
+import { applySidecar, joinNotes, mergeSidecars } from "@/data/sync/merge";
 import { useProject } from "@/state/project";
 export function SceneEditor({
   scene,
@@ -189,30 +190,39 @@ export function SceneEditor({
   });
 
   const save = (current: Editor | null = editor) => {
+    const target = current ?? editor;
+    if (!target || target.isDestroyed) return queue.current;
+    // Capture before awaiting disk IO. A tab or scene change can destroy the editor.
+    const captured = encodeBase64(Y.encodeStateAsUpdate(ydoc));
+    const originalText = stripNoteMarkup(target.getMarkdown());
+    const initialNotes = notesRef.current;
     const run = async () => {
-      const target = current ?? editor;
-      if (!target || target.isDestroyed) return;
+      let saved = captured,
+        markdown = originalText,
+        mergedNotes = initialNotes;
       if (projectPath) {
         const disk = await (await projectApi()).readScene(projectPath, scene.id);
-        if (target.isDestroyed) return;
-        if (disk.yjsBase64 && disk.yjsBase64 !== lastDisk.current)
-          applySidecar(ydoc, disk.yjsBase64);
+        if (disk.yjsBase64 && disk.yjsBase64 !== lastDisk.current) {
+          saved = mergeSidecars(saved, disk.yjsBase64);
+          markdown = markdownFromState(saved);
+          if (!target.isDestroyed) applySidecar(ydoc, disk.yjsBase64);
+        }
         const additions = disk.notes.filter(
-          (note) => !lastNotes.current.some((n) => n.id === note.id),
+          (n) => !lastNotes.current.some((old) => old.id === n.id),
         );
         if (additions.length) {
-          notesRef.current = joinNotes(notesRef.current, additions);
-          setNotes(notesRef.current);
+          mergedNotes = joinNotes(initialNotes, additions);
+          if (!target.isDestroyed) {
+            notesRef.current = joinNotes(notesRef.current, additions);
+            setNotes(notesRef.current);
+          }
         }
-        lastNotes.current = disk.notes;
       }
-      const markdown = stripNoteMarkup(target.getMarkdown());
       const words = countWords(markdown);
-      onWords(words);
-      const saved = encodeBase64(Y.encodeStateAsUpdate(ydoc));
-      await onSave(scene.id, markdown, words, saved, notesRef.current);
+      if (!target.isDestroyed) onWords(words);
+      await onSave(scene.id, markdown, words, saved, mergedNotes);
       lastDisk.current = saved;
-      lastNotes.current = notesRef.current;
+      lastNotes.current = mergedNotes;
     };
     queue.current = queue.current
       .then(run)

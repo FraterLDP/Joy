@@ -26,7 +26,13 @@ export function CloudProjects({ name }: { name: string }) {
         rememberLocation(choice);
         await state.openProject(choice.path);
       }
-    } else setCloud(await invoke("plugin:joy-storage|cloud_root"));
+    } else {
+      const result = await invoke<{ path: string; projects: string[] }>(
+        "plugin:joy-storage|cloud_root",
+      );
+      rememberLocation({ kind: "icloud", path: result.path });
+      setCloud(result);
+    }
   }
   return (
     <section>

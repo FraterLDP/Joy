@@ -61,8 +61,9 @@ export function Book({ write }: { write: () => void }) {
   const index = menu ? peers.indexOf(menu.id) : -1;
   function move(offset: number) {
     if (!menu) return;
-    [peers[index], peers[index + offset]] = [peers[index + offset], peers[index]];
-    void moveNode(menu.id, menu.parentId, peers);
+    const reordered = [...peers];
+    [reordered[index], reordered[index + offset]] = [peers[index + offset], peers[index]];
+    void moveNode(menu.id, menu.parentId, reordered);
     setMenu(null);
   }
   return (

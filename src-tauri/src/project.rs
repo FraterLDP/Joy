@@ -72,6 +72,7 @@ pub fn create_project(parent: &Path, name: &str) -> AppResult<OpenedProject> {
         let rel = canonical_rel(&docs, &doc.front.id)?;
         write_stored(&root, &rel, doc)?;
     }
+    #[cfg(not(mobile))]
     write_ui(
         &root,
         &UiState {

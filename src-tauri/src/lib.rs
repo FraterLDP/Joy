@@ -1,17 +1,17 @@
-#[cfg(target_os="android")]
+#[cfg(target_os = "android")]
 mod android;
-mod sync;
 mod backup;
-mod keychain;
 mod commands;
 mod continuity;
 mod error;
 mod frontmatter;
+mod keychain;
 mod model;
 mod paths;
 mod plot;
 mod project;
 mod suggestions;
+mod sync;
 mod world;
 
 use tauri::Manager;
@@ -22,10 +22,10 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_sql::Builder::default().build());
 
-    #[cfg(target_os="ios")]
-    let builder=builder.plugin(tauri_plugin_joy_storage::init());
-    #[cfg(target_os="android")]
-    let builder=builder.plugin(tauri_plugin_android_fs::init());
+    #[cfg(target_os = "ios")]
+    let builder = builder.plugin(tauri_plugin_joy_storage::init());
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(tauri_plugin_android_fs::init());
 
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
@@ -43,9 +43,14 @@ pub fn run() {
             commands::recent_projects,
             commands::mobile_local_root,
             commands::sync_markdown,
-            #[cfg(target_os="android")] android::pick_tree,
-            #[cfg(target_os="android")] android::mirror_tree,
-            sync::sync_files, sync::archive_copy, sync::conflict_contents, sync::resolve_conflict,
+            #[cfg(target_os = "android")]
+            android::pick_tree,
+            #[cfg(target_os = "android")]
+            android::mirror_tree,
+            sync::sync_files,
+            sync::archive_copy,
+            sync::conflict_contents,
+            sync::resolve_conflict,
             commands::create_project,
             commands::open_project,
             commands::update_project,

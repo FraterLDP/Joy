@@ -15,8 +15,30 @@ jobs:
         with: { targets: aarch64-apple-ios-sim }
       - run: npm ci
       - run: npm run cargo:test
-      - run: npm run tauri ios init -- --ci
+      - name: Initialize ios project
+        if: hashFiles('src-tauri/gen/apple/project.yml') == ''
+        run: npm run tauri ios init -- --ci
+      - name: Capture generated project
+        run: |
+          cp -R src-tauri/gen/apple "$RUNNER_TEMP/native-project"
+          cd "$RUNNER_TEMP/native-project"
+          git init -q
+          git add .
+          git -c user.name=CI -c user.email=ci@localhost commit -qm "Generated ios project"
+          git archive --format=tar.gz -o "$RUNNER_TEMP/ios-project.tar.gz" HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: generated-ios-project
+          path: ${{ runner.temp }}/ios-project.tar.gz
       - run: npm run build:ios -- --target aarch64-sim --debug
+      - name: Launch Joy in the iPhone simulator
+        run: |
+          device=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; print(next(d["udid"] for group in json.load(sys.stdin)["devices"].values() for d in group if d["name"].startswith("iPhone")))')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          app=$(find src-tauri/gen/apple -name Joy.app -type d | head -1)
+          xcrun simctl install "$device" "$app"
+          xcrun simctl launch "$device" app.joy.writer
   android:
     runs-on: ubuntu-latest
     steps:
@@ -29,7 +51,21 @@ jobs:
         with: { targets: aarch64-linux-android }
       - run: npm ci
       - run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
-      - run: npm run tauri android init -- --ci
+      - name: Initialize android project
+        if: hashFiles('src-tauri/gen/android/gradlew') == ''
+        run: npm run tauri android init -- --ci
+      - name: Capture generated project
+        run: |
+          cp -R src-tauri/gen/android "$RUNNER_TEMP/native-project"
+          cd "$RUNNER_TEMP/native-project"
+          git init -q
+          git add .
+          git -c user.name=CI -c user.email=ci@localhost commit -qm "Generated android project"
+          git archive --format=tar.gz -o "$RUNNER_TEMP/android-project.tar.gz" HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: generated-android-project
+          path: ${{ runner.temp }}/android-project.tar.gz
       - run: npm run build:android -- --target aarch64 --apk --debug
       - uses: actions/upload-artifact@v4
         with:

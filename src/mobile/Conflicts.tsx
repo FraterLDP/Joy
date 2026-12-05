@@ -1,14 +1,10 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { create } from "zustand";
+import { useConflicts } from "@/state/conflicts";
 import { CompareView } from "@/components/CompareView";
 import { decodeBase64 } from "@/lib/base64";
 import { useProject } from "@/state/project";
-import { afterWrite } from "./locations";
-export const useConflicts = create<{ path: string; items: string[] }>(() => ({
-  path: "",
-  items: [],
-}));
+import { afterWrite, coordinated } from "./locations";
 export function Conflicts({ path }: { path: string }) {
   const pending = useConflicts();
   const [pair, setPair] = useState<{ archive: string; main: string; copy: string } | null>(null);
@@ -24,12 +20,14 @@ export function Conflicts({ path }: { path: string }) {
   }
   async function keep(useCopy: boolean) {
     if (!pair) return;
-    await invoke("resolve_conflict", {
-      path,
-      archive: pair.archive,
-      expected: pair.main,
-      replacement: useCopy ? pair.copy : null,
-    });
+    await coordinated(path, true, () =>
+      invoke("resolve_conflict", {
+        path,
+        archive: pair.archive,
+        expected: pair.main,
+        replacement: useCopy ? pair.copy : null,
+      }),
+    );
     await afterWrite(path);
     setPair(null);
     await useProject.getState().openProject(path);

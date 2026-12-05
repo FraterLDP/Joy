@@ -9,6 +9,11 @@ if (!["classic", "pioneer"].includes(edition) || !["dev", "build"].includes(comm
 
 const mobile =
   edition === "classic" && ["ios", "android"].includes(args[0]) ? args.shift() : undefined;
+if (mobile === "ios" && process.platform === "darwin") {
+  const prepare = spawnSync("python3", ["scripts/ios-entitlements.py"], { stdio: "inherit" });
+  if (prepare.error) throw prepare.error;
+  if (prepare.status !== 0) process.exit(prepare.status ?? 1);
+}
 const tauriArgs = mobile ? [mobile, command] : [command];
 const publicKey = process.env.JOY_UPDATER_PUBLIC_KEY?.trim();
 const signedWindowsBuild =

@@ -20,6 +20,10 @@ import { usePhone } from "./mobile/platform";
 
 export function App() {
   const phone = usePhone();
+  useEffect(() => {
+    document.documentElement.classList.toggle("phone-surface", phone);
+    return () => document.documentElement.classList.remove("phone-surface");
+  }, [phone]);
   const hydrate = useUi((state) => state.hydrate);
   const theme = useUi((state) => state.theme);
   const railHidden = useUi((state) => state.railHidden);

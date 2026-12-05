@@ -49,7 +49,7 @@ export function CompareView({
       </header>
       <div className="compare-columns">
         <article>
-          <h2>Snapshot</h2>
+          <h2>{restoreLabel === "Keep this one" ? "Current version" : "Snapshot"}</h2>
           <Pieces pieces={diff.left} />
         </article>
         <article>

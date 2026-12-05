@@ -108,9 +108,9 @@ export const useProject = create<ProjectState>((set, get) => ({
         return;
       }
       const opened = await client.createProject(parent, name);
-      const scene = opened.lastSceneId
-        ? await client.readScene(opened.path, opened.lastSceneId)
-        : null;
+      const first = opened.lastSceneId ?? opened.nodes.find((n) => n.kind === "scene")?.id;
+      const scene = first ? await client.readScene(opened.path, first) : null;
+      if (phoneWidth() && scene) localStorage.setItem("joy-scene:" + opened.path, scene.id);
       set({
         opened,
         scene,

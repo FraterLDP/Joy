@@ -2,7 +2,43 @@ import Foundation
 import Tauri
 
 private struct ProjectArgs: Decodable { let path: String }
+private struct AccessArgs: Decodable {let path:String;let writing:Bool}
+private struct Ticket: Decodable {let ticket:String}
 final class StoragePlugin: Plugin {
+    private let mutex = NSLock()
+    private var access: [String:DispatchSemaphore] = [:]
+
+    // Keep the accessor alive while Rust runs the ordinary path-based command.
+    @objc public func beginAccess(_ invoke: Invoke) {
+        DispatchQueue.global(qos:.userInitiated).async {
+            do {
+                let args = try invoke.parseArgs(AccessArgs.self)
+                let root = try self.documents().resolvingSymlinksInPath()
+                let folder = URL(fileURLWithPath:args.path).resolvingSymlinksInPath()
+                guard folder.path == root.path || folder.deletingLastPathComponent().path == root.path else {throw CocoaError(.fileReadNoPermission)}
+                let key = UUID().uuidString
+                let semaphore = DispatchSemaphore(value:0)
+                let accessor: (URL)->Void = { coordinated in
+                    guard coordinated.path == folder.path else {invoke.reject("Project moved. Reopen it in Joy.");return}
+                    self.mutex.lock();self.access[key]=semaphore;self.mutex.unlock()
+                    invoke.resolve(["ticket":key])
+                    _ = semaphore.wait(timeout:.now()+120)
+                    self.mutex.lock();self.access.removeValue(forKey:key);self.mutex.unlock()
+                }
+                var error:NSError?
+                let coordinator = NSFileCoordinator()
+                if args.writing {coordinator.coordinate(writingItemAt:folder,options:.forMerging,error:&error,byAccessor:accessor)}
+                else {coordinator.coordinate(readingItemAt:folder,options:.withoutChanges,error:&error,byAccessor:accessor)}
+                if let error=error {invoke.reject(error.localizedDescription)}
+            } catch {invoke.reject(error.localizedDescription)}
+        }
+    }
+    @objc public func endAccess(_ invoke: Invoke) {
+        do {let key=try invoke.parseArgs(Ticket.self).ticket
+            mutex.lock();let semaphore=access[key];mutex.unlock()
+            semaphore?.signal();invoke.resolve()
+        } catch {invoke.reject(error.localizedDescription)}
+    }
     private func documents() throws -> URL {
         let fm = FileManager.default
         guard let root = fm.url(forUbiquityContainerIdentifier: "iCloud.app.joy.writer") else {

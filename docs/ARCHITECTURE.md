@@ -155,13 +155,13 @@ Toggles are stored in `joy.project.json` and applied in the UI. Composition, the
 5. Edits update the in-memory `Y.Doc`. A debounced save writes Markdown, Yjs bytes, word count, and notes, then updates that index row.
 6. Reorder and move send the new parent and the ordered sibling ids. Rust rewrites `order`, moves directories when the parent changed, and the UI refreshes the tree.
 
-## Sync and co-writing later
+## Folder sync, mobile and future co-writing
 
-No sync and no server are built now. The intended path, when someone adds them:
+Joy exchanges ordinary project files through writer-selected storage.
 
-- **Folder sync.** The writer points a cloud-folder tool at the project directory. Joy already stores each scene as Markdown plus a Yjs state file. A later startup step can merge `.yjs` updates from disk (another device saved, the folder sync brought the bytes here) with `Y.applyUpdate` before opening the editor. Conflict handling belongs in that step, not in a new document model. `.joy/index.sqlite` stays out of the meaningful sync set because any device can rebuild it. `.joy/ui.json` is per-device workspace state.
+- **Folder sync.** Before saving, the editor reads the scene sidecar and applies external Yjs updates. Project open archives recognized cloud duplicates, joins scene state and notes, and offers comparison for other files. Android mirrors a persisted tree into app storage. Each device rebuilds its search index.
 - **Co-writing.** A future end-to-end-encrypted relay would exchange Yjs updates for the body fragment only. The `ProjectApi` and the file writer stay the persistence ports. The relay is a `Y.Doc` provider beside the file provider, added in the pioneer (or a later) network surface. It must not become a required account, and the classic build must keep compiling without it.
-- **Mobile.** The Rust library uses `#[cfg_attr(mobile, tauri::mobile_entry_point)]` and ordinary `PathBuf` IO. The rail is a view switch, not a desktop-only menu bar. Phone layouts are not designed yet. Avoid adding desktop-only plugins (global shortcuts, menu trays) to the core path.
+- **Mobile.** Classic uses the Studio companion layout, existing project API, format-version-1 paths and platform-specific storage adapters. See [Mobile](MOBILE.md) for device checks and installation steps.
 
 ## Testing
 
