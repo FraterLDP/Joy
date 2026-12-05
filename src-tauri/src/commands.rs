@@ -342,8 +342,27 @@ pub struct ConnectorStart {
     pub note: String,
 }
 
+/// The connector's Node process, so a restart replaces it and closing Joy stops it.
+#[derive(Default)]
+pub struct Connector(std::sync::Mutex<Option<std::process::Child>>);
+
+impl Connector {
+    pub fn stop(&self) {
+        if let Ok(mut slot) = self.0.lock() {
+            if let Some(mut child) = slot.take() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+    }
+}
+
 #[tauri::command]
-pub fn start_mcp(app: AppHandle, project: String, write: bool) -> Result<ConnectorStart, String> {
+pub async fn start_mcp(
+    app: AppHandle,
+    project: String,
+    write: bool,
+) -> Result<ConnectorStart, String> {
     #[cfg(not(feature = "pioneer"))]
     {
         let _ = (app, project, write);
@@ -351,38 +370,168 @@ pub fn start_mcp(app: AppHandle, project: String, write: bool) -> Result<Connect
     }
     #[cfg(feature = "pioneer")]
     {
-        let server = app
-            .path()
-            .resolve("pioneer/mcp/server.mjs", tauri::path::BaseDirectory::Resource)
-            .map_err(|error| error.to_string())?;
-        #[cfg(debug_assertions)]
-        let server = if server.is_file() {
-            server
-        } else {
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../pioneer/mcp/server.mjs")
-        };
-        if !server.is_file() {
-            return Err("The Pioneer connector resource is missing.".into());
+        // Starting waits for the port, so keep it off the UI thread.
+        tauri::async_runtime::spawn_blocking(move || start_connector(&app, &project, write))
+            .await
+            .map_err(|error| error.to_string())?
+    }
+}
+
+#[cfg(feature = "pioneer")]
+const CONNECTOR_PORT: u16 = 47321;
+
+#[cfg(feature = "pioneer")]
+fn start_connector(app: &AppHandle, project: &str, write: bool) -> Result<ConnectorStart, String> {
+    use std::io::Read;
+    use std::net::{SocketAddr, TcpStream};
+    use std::process::{Command, Stdio};
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    let server = app
+        .path()
+        .resolve("pioneer/mcp/server.mjs", tauri::path::BaseDirectory::Resource)
+        .map_err(|error| error.to_string())?;
+    #[cfg(debug_assertions)]
+    let server = if server.is_file() {
+        server
+    } else {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../pioneer/mcp/server.mjs")
+    };
+    if !server.is_file() {
+        return Err("The Pioneer connector resource is missing.".into());
+    }
+    // On Windows the resource path is a verbatim `\\?\C:\...` path, and Node
+    // exits at once when its entry script is given that way.
+    let server = dunce::simplified(&server).to_path_buf();
+
+    let connector = app.state::<Connector>();
+    connector.stop();
+
+    let address = SocketAddr::from(([127, 0, 0, 1], CONNECTOR_PORT));
+    let reachable = || TcpStream::connect_timeout(&address, Duration::from_millis(200)).is_ok();
+    let free_by = Instant::now() + Duration::from_secs(2);
+    while reachable() {
+        if Instant::now() >= free_by {
+            return Err(format!(
+                "Port {CONNECTOR_PORT} is already in use. Another connector may still be running. Close it and try again."
+            ));
         }
-        let token = uuid::Uuid::new_v4().to_string();
-        crate::keychain::set_secret("mcp", &token)?;
-        let mut command = std::process::Command::new("node");
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        std::thread::sleep(Duration::from_millis(100));
+    }
+
+    let token = uuid::Uuid::new_v4().to_string();
+    crate::keychain::set_secret("mcp", &token)?;
+    let mut command = Command::new("node");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    }
+    let mut child = command
+        .arg(&server)
+        .env("JOY_MCP_TOKEN", &token)
+        .env("JOY_PROJECT", project)
+        .env("JOY_MCP_PORT", CONNECTOR_PORT.to_string())
+        .env("JOY_MCP_WRITE", if write { "1" } else { "0" })
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("The connector needs Node.js on PATH. {error}"))?;
+
+    // Keep draining stderr so a chatty connector never blocks on a full pipe.
+    let errors = Arc::new(Mutex::new(String::new()));
+    if let Some(mut stderr) = child.stderr.take() {
+        let errors = Arc::clone(&errors);
+        std::thread::spawn(move || {
+            let mut buffer = [0u8; 1024];
+            while let Ok(read) = stderr.read(&mut buffer) {
+                if read == 0 {
+                    break;
+                }
+                if let Ok(mut text) = errors.lock() {
+                    if text.len() < 16 * 1024 {
+                        text.push_str(&String::from_utf8_lossy(&buffer[..read]));
+                    }
+                }
+            }
+        });
+    }
+
+    let ready_by = Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Ok(Some(status)) = child.try_wait() {
+            std::thread::sleep(Duration::from_millis(150));
+            let detail = errors.lock().map(|text| text.clone()).unwrap_or_default();
+            return Err(connector_failed(&status.to_string(), &detail));
         }
-        command
-            .arg(server)
-            .env("JOY_MCP_TOKEN", &token)
-            .env("JOY_PROJECT", &project)
-            .env("JOY_MCP_PORT", "47321")
-            .env("JOY_MCP_WRITE", if write { "1" } else { "0" })
-            .spawn()
-            .map_err(|error| format!("The connector needs Node.js on PATH. {error}"))?;
-        Ok(ConnectorStart {
-            token,
-            note: "Listening on 127.0.0.1:47321. The token is in the keychain, not the project.".into(),
-        })
+        if reachable() {
+            break;
+        }
+        if Instant::now() >= ready_by {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("The connector did not start listening within 5 seconds.".into());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+
+    if let Ok(mut slot) = connector.0.lock() {
+        *slot = Some(child);
+    }
+    Ok(ConnectorStart {
+        token,
+        note: format!(
+            "Listening on 127.0.0.1:{CONNECTOR_PORT}. The token is in the keychain, not the project."
+        ),
+    })
+}
+
+/// Turns Node's crash output into one line the writer can act on.
+#[cfg(feature = "pioneer")]
+fn connector_failed(status: &str, stderr: &str) -> String {
+    let line = stderr
+        .lines()
+        .map(str::trim)
+        .find(|line| line.starts_with("Error") || line.contains("Error:"))
+        .or_else(|| stderr.lines().map(str::trim).rev().find(|line| !line.is_empty()));
+    match line {
+        Some(line) => format!("The connector stopped right away ({status}). {line}"),
+        None => format!("The connector stopped right away ({status})."),
+    }
+}
+
+#[cfg(all(test, feature = "pioneer"))]
+mod connector_tests {
+    use super::connector_failed;
+
+    #[test]
+    fn reports_the_node_error_line() {
+        let stderr = "node:fs:2745\n    const out = binding.lstat(base);\n\nError: EISDIR: illegal operation on a directory, lstat 'C:'\n    at Object.realpathSync (node:fs:2745:25)\n\nNode.js v24.16.0\n";
+        assert_eq!(
+            connector_failed("exit code: 1", stderr),
+            "The connector stopped right away (exit code: 1). Error: EISDIR: illegal operation on a directory, lstat 'C:'"
+        );
+    }
+
+    #[test]
+    fn falls_back_to_the_last_line() {
+        assert_eq!(
+            connector_failed("exit code: 1", "Set JOY_MCP_TOKEN and JOY_PROJECT.\n"),
+            "The connector stopped right away (exit code: 1). Set JOY_MCP_TOKEN and JOY_PROJECT."
+        );
+    }
+
+    #[test]
+    fn verbatim_paths_are_simplified() {
+        let path = std::path::Path::new(r"\\?\C:\Users\writer\Joy Pioneer\pioneer\mcp\server.mjs");
+        let simple = dunce::simplified(path);
+        if cfg!(windows) {
+            assert_eq!(
+                simple,
+                std::path::Path::new(r"C:\Users\writer\Joy Pioneer\pioneer\mcp\server.mjs")
+            );
+        }
     }
 }

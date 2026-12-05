@@ -22,8 +22,14 @@ export function startServer({ project, token, port = 47321, write = false, host 
       response.end("Missing token.");
       return;
     }
-    if (request.method !== "POST" || request.url !== "/mcp") {
+    if (request.url !== "/mcp") {
       response.writeHead(404);
+      response.end();
+      return;
+    }
+    if (request.method !== "POST") {
+      // No server-sent event stream: clients fall back to plain POST replies.
+      response.writeHead(405, { allow: "POST" });
       response.end();
       return;
     }
@@ -38,9 +44,19 @@ export function startServer({ project, token, port = 47321, write = false, host 
         response.end();
         return;
       }
+      if (!body || typeof body !== "object" || !("id" in body)) {
+        // A notification (or a reply) gets no JSON-RPC answer, only an acknowledgement.
+        response.writeHead(202);
+        response.end();
+        return;
+      }
       const result = handle(project, write, body);
+      const reply =
+        result === undefined
+          ? { jsonrpc: "2.0", id: body.id, error: { code: -32601, message: "Method not found" } }
+          : { jsonrpc: "2.0", id: body.id, result };
       response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ jsonrpc: "2.0", id: body.id ?? null, result }));
+      response.end(JSON.stringify(reply));
     });
   });
   return new Promise((resolve, reject) => {
@@ -85,7 +101,8 @@ function handle(project, write, message) {
     const text = callTool(project, write, name, args);
     return { content: [{ type: "text", text }] };
   }
-  return {};
+  if (message.method === "ping") return {};
+  return undefined;
 }
 
 function callTool(project, write, name, args) {

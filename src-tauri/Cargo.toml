@@ -22,6 +22,7 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-http = { version = "2", optional = true }
 keyring = { version = "3", optional = true, features = ["windows-native"] }
+dunce = { version = "1", optional = true }
 tauri-plugin-sql = { version = "2", features = ["sqlite"] }
 uuid = { version = "1", features = ["v4"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
@@ -29,7 +30,7 @@ tauri-plugin-updater = "2.14.1"
 
 [features]
 default = []
-pioneer = ["tauri-plugin-http", "dep:keyring"]
+pioneer = ["tauri-plugin-http", "dep:keyring", "dep:dunce"]
 
 [dev-dependencies]
 tempfile = "3"
