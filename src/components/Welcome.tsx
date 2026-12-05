@@ -2,7 +2,10 @@ import { useState } from "react";
 import { AppUpdates } from "@/components/AppUpdates";
 import { useProject } from "@/state/project";
 
-export function Welcome() {
+import { CloudProjects } from "@/mobile/CloudProjects";
+import { JoyMark } from "./JoyMark";
+import { localRoot, rememberLocation } from "@/mobile/locations";
+export function Welcome({ phone = false }: { phone?: boolean }) {
   const recent = useProject((state) => state.recent);
   const createProject = useProject((state) => state.createProject);
   const openProject = useProject((state) => state.openProject);
@@ -21,6 +24,49 @@ export function Welcome() {
     setStep("desk");
   }
 
+  if (phone)
+    return (
+      <main className="welcome">
+        <div className="welcome-card">
+          <JoyMark size={44} />
+          <h1>Joy</h1>
+          <p className="lede">Your writing desk.</p>
+          {error && <p role="alert">{error}</p>}
+          <form
+            className="stack"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                await createProject(name, await localRoot());
+                const opened = useProject.getState().opened;
+                if (opened) rememberLocation({ kind: "local", path: opened.path });
+              } catch (err) {
+                useProject.setState({ error: String(err) });
+              }
+            }}
+          >
+            <label className="field">
+              Project name
+              <input value={name} onChange={(e) => setName(e.target.value)} />
+            </label>
+            <p className="quiet">Keep on this phone only</p>
+            <button className="primary" disabled={busy}>
+              New project
+            </button>
+          </form>
+          <CloudProjects name={name} />
+          {recent.map((item) => (
+            <button
+              className="phone-hit"
+              key={item.path}
+              onClick={() => void openProject(item.path)}
+            >
+              {item.name}
+            </button>
+          ))}
+        </div>
+      </main>
+    );
   return (
     <main className="welcome">
       <div className="welcome-card">

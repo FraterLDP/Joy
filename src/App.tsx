@@ -14,7 +14,12 @@ import { useProject } from "@/state/project";
 import { applyTheme, useUi } from "@/state/ui";
 import { useWorld } from "@/state/world";
 
+import { Conflicts } from "@/mobile/Conflicts";
+import { Phone } from "./mobile/Phone";
+import { usePhone } from "./mobile/platform";
+
 export function App() {
+  const phone = usePhone();
   const hydrate = useUi((state) => state.hydrate);
   const theme = useUi((state) => state.theme);
   const railHidden = useUi((state) => state.railHidden);
@@ -87,7 +92,8 @@ export function App() {
     if (section === "brainstorm" && !features.brainstorm) setSection("composition");
   }, [features, section, setSection]);
 
-  if (!opened || !features) return <Welcome />;
+  if (!opened || !features) return <Welcome phone={phone} />;
+  if (phone) return <Phone />;
 
   return (
     <div className={focus ? "app-shell focus-lock" : "app-shell"}>
@@ -113,6 +119,7 @@ export function App() {
         />
       )}
       <div className="main-pane">
+        <Conflicts path={opened.path} />
         <FocusBar />
         {error ? (
           <p className="banner" role="alert">

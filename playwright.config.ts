@@ -16,6 +16,18 @@ export default defineConfig({
     },
     ...devices["Desktop Chrome"],
   },
+  projects: [
+    { name: "Desktop", testIgnore: "mobile.spec.ts" },
+    ...(["iPhone 15", "Pixel 7"] as const).map((name) => ({
+      name,
+      testMatch: "mobile.spec.ts",
+      use: {
+        ...devices[name],
+        defaultBrowserType: "chromium" as const,
+        browserName: "chromium" as const,
+      },
+    })),
+  ],
   webServer: {
     command: "npm run dev",
     url: "http://localhost:1420",

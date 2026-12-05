@@ -54,7 +54,7 @@ const groups: { title: string; items: { key: keyof Features; label: string; deta
     },
   ];
 
-export function SettingsView() {
+export function SettingsView({ phone = false }: { phone?: boolean }) {
   const opened = useProject((state) => state.opened);
   const updateFeatures = useProject((state) => state.updateFeatures);
   const updateGoal = useProject((state) => state.updateGoal);
@@ -124,12 +124,16 @@ export function SettingsView() {
           })}
         </section>
       ))}
-      <div ref={importRef} id="import">
-        <ImportReview />
-      </div>
-      <AiSettings />
-      <SuggestionReview />
-      <AppUpdates />
+      {!phone && (
+        <>
+          <div ref={importRef} id="import">
+            <ImportReview />
+          </div>
+          <AiSettings />
+          <SuggestionReview />
+          <AppUpdates />
+        </>
+      )}
       <section>
         <h2>This project</h2>
         <label className="field">
@@ -162,9 +166,11 @@ export function SettingsView() {
           >
             Rebuild search index
           </button>
-          <button className="ghost" type="button" onClick={() => void backup()}>
-            Back up the project
-          </button>
+          {!phone && (
+            <button className="ghost" type="button" onClick={() => void backup()}>
+              Back up the project
+            </button>
+          )}
         </div>
       </section>
     </div>

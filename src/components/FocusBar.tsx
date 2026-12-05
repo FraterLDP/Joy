@@ -7,6 +7,7 @@ import { sessionWords, useProject } from "@/state/project";
 import { useUi } from "@/state/ui";
 import { useWorld } from "@/state/world";
 
+import { usePhone } from "@/mobile/platform";
 let stopAmbience: (() => void) | null = null;
 
 function playAmbience() {
@@ -33,6 +34,7 @@ function playAmbience() {
 
 /** The bar shown while a focus sitting runs: quick capture, ambience, and End focus. */
 export function FocusBar() {
+  const phone = usePhone();
   const focus = useUi((state) => state.focus);
   const endFocus = useUi((state) => state.endFocus);
   const requestCapture = useUi((state) => state.requestCapture);
@@ -102,21 +104,23 @@ export function FocusBar() {
           onChange={(event) => setThought(event.target.value)}
         />
       </form>
-      <label className="quiet">
-        <input
-          type="checkbox"
-          checked={ambience}
-          onChange={(event) => {
-            setFocusDraft({ ambience: event.target.checked });
-            if (event.target.checked) stopAmbience = stopAmbience ?? playAmbience();
-            else {
-              stopAmbience?.();
-              stopAmbience = null;
-            }
-          }}
-        />
-        Ambience
-      </label>
+      {!phone && (
+        <label className="quiet">
+          <input
+            type="checkbox"
+            checked={ambience}
+            onChange={(event) => {
+              setFocusDraft({ ambience: event.target.checked });
+              if (event.target.checked) stopAmbience = stopAmbience ?? playAmbience();
+              else {
+                stopAmbience?.();
+                stopAmbience = null;
+              }
+            }}
+          />
+          Ambience
+        </label>
+      )}
       <button className="ghost" type="button" onClick={finish}>
         End focus
       </button>
@@ -125,7 +129,14 @@ export function FocusBar() {
 }
 
 /** The Focus button and its popover with the choices for the next sitting. */
-export function FocusControl({ variant = "primary" }: { variant?: "primary" | "ghost" }) {
+export function FocusControl({
+  variant = "primary",
+  onBegin,
+}: {
+  variant?: "primary" | "ghost";
+  onBegin?: () => void;
+}) {
+  const phone = usePhone();
   const focus = useUi((state) => state.focus);
   const startFocus = useUi((state) => state.startFocus);
   const draft = useUi((state) => state.focusDraft);
@@ -162,13 +173,14 @@ export function FocusControl({ variant = "primary" }: { variant?: "primary" | "g
             onSubmit={(event) => {
               event.preventDefault();
               startFocus({
-                mode: draft.mode,
+                mode: phone ? "drafting" : draft.mode,
                 end: draft.end,
                 target: draft.target,
                 startedWords: words,
                 startedAt: Date.now(),
               });
-              if (draft.ambience) stopAmbience = playAmbience();
+              onBegin?.();
+              if (!phone && draft.ambience) stopAmbience = playAmbience();
               setOpen(false);
             }}
           >
@@ -180,8 +192,8 @@ export function FocusControl({ variant = "primary" }: { variant?: "primary" | "g
                 onChange={(event) => setFocusDraft({ mode: event.target.value as FocusMode })}
               >
                 <option value="drafting">Drafting</option>
-                <option value="editing">Editing</option>
-                <option value="worldbuilding">Worldbuilding</option>
+                {!phone && <option value="editing">Editing</option>}
+                {!phone && <option value="worldbuilding">Worldbuilding</option>}
               </select>
             </label>
             <label className="form-row">
@@ -211,14 +223,16 @@ export function FocusControl({ variant = "primary" }: { variant?: "primary" | "g
                 />
               </label>
             ) : null}
-            <label className="quiet">
-              <input
-                type="checkbox"
-                checked={draft.ambience}
-                onChange={(event) => setFocusDraft({ ambience: event.target.checked })}
-              />
-              Ambience
-            </label>
+            {!phone && (
+              <label className="quiet">
+                <input
+                  type="checkbox"
+                  checked={draft.ambience}
+                  onChange={(event) => setFocusDraft({ ambience: event.target.checked })}
+                />
+                Ambience
+              </label>
+            )}
             <button className="primary" type="submit">
               Begin
             </button>

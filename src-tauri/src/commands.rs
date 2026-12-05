@@ -386,3 +386,18 @@ pub fn start_mcp(app: AppHandle, project: String, write: bool) -> Result<Connect
         })
     }
 }
+
+#[tauri::command]
+pub fn mobile_local_root(app:AppHandle)->Result<String,String>{
+    #[cfg(target_os="ios")]
+    let root=app.path().document_dir();
+    #[cfg(not(target_os="ios"))]
+    let root=app.path().app_data_dir().map(|dir|dir.join("projects"));
+    let root=root.map_err(|e|e.to_string())?;
+    std::fs::create_dir_all(&root).map_err(|e|e.to_string())?;
+    Ok(root.to_string_lossy().into_owned())
+}
+#[tauri::command]
+pub fn sync_markdown(path:String,id:String,body:String,expected:String)->Result<(),String>{
+ project::sync_markdown(Path::new(&path),&id,&body,&expected).map_err(|e|e.to_string())
+}

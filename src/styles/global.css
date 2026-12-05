@@ -2304,3 +2304,203 @@ textarea {
 #versions-menu {
   min-width: 19rem;
 }
+
+@media (max-width: 720px) {
+  .phone-shell {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--paper);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  }
+  .phone-shell button,
+  .welcome button,
+  .phone-shell input,
+  .phone-shell select {
+    min-height: 44px;
+  }
+  .phone-tabs {
+    display: flex;
+    flex-shrink: 0;
+    min-height: 56px;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--chrome);
+    border-top: 1px solid var(--rail-line);
+  }
+  .phone-tabs button {
+    flex: 1;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 3px;
+    font-size: 12px;
+    color: var(--muted);
+    height: 56px;
+    background: none;
+    border: 0;
+  }
+  .phone-tabs button[aria-current],
+  .book-row[data-current="true"] {
+    color: var(--wash-ink);
+    background: var(--wash);
+  }
+  .phone-panel {
+    min-height: 0;
+    flex: 1;
+    overflow: auto;
+    padding: 20px;
+  }
+  .phone-panel h1,
+  .welcome h1 {
+    font: 500 30px var(--font-serif);
+    margin-bottom: 18px;
+  }
+  .phone-panel > button,
+  .phone-hit {
+    display: block;
+    text-align: start;
+    width: 100%;
+    border-bottom: 1px solid var(--line);
+  }
+  .phone-hit span,
+  .phone-hit strong {
+    display: block;
+  }
+  .book-row {
+    display: flex;
+    align-items: center;
+    border-radius: 8px;
+  }
+  .book-row button:first-child {
+    flex: 1;
+    text-align: start;
+  }
+  .book-row button:last-child {
+    width: 44px;
+  }
+  .phone-shell .topbar {
+    height: 48px;
+    min-height: 48px;
+    padding: 0 8px;
+    gap: 6px;
+  }
+  .phone-shell .crumbs {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .phone-shell .crumbs li:not(:last-child),
+  .phone-shell .gutter {
+    display: none;
+  }
+  .phone-shell .crumbs li:last-child {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: 500 18px var(--font-serif);
+  }
+  .phone-shell .crumbs li::before {
+    display: none;
+  }
+  .phone-shell .work {
+    display: block;
+    padding: 0 20px;
+  }
+  .phone-shell .page-column {
+    padding: 24px 0 90px;
+  }
+  .phone-shell .title-input {
+    font-size: 26px;
+  }
+  .phone-shell .manuscript {
+    font-size: 18px;
+    line-height: 1.7;
+  }
+  .phone-shell .status {
+    gap: 0;
+    font-size: 11px;
+  }
+  .phone-shell .wiki,
+  .phone-shell .wiki-body {
+    display: block;
+    overflow: auto;
+  }
+  .phone-shell .wiki:has(.wiki-body) > .wiki-list,
+  .phone-shell .wiki-empty {
+    display: none;
+  }
+  .phone-shell .entry-page,
+  .phone-shell .entry-aside,
+  .phone-shell .settings {
+    padding: 18px;
+  }
+  .phone-sheet,
+  .phone-shell #goal-popover {
+    position: fixed;
+    inset: auto 0 calc(56px + env(safe-area-inset-bottom));
+    z-index: 15;
+    max-height: 70dvh;
+    overflow: auto;
+    background: var(--paper-raised);
+    padding: 20px;
+    border: 1px solid var(--field-line);
+    border-radius: 14px 14px 0 0;
+    box-shadow: var(--shadow-pop);
+  }
+  .phone-sheet > button {
+    display: block;
+  }
+  .phone-format {
+    position: fixed;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: center;
+    z-index: 10;
+    background: var(--toolbar-bg);
+    color: var(--toolbar-ink);
+  }
+  .phone-format button {
+    min-width: 44px;
+    color: inherit;
+  }
+  .phone-format [aria-pressed="true"] {
+    text-decoration: underline;
+  }
+  .phone-shell .focus-bar {
+    flex-wrap: wrap;
+  }
+  .phone-shell .pop-panel {
+    max-width: calc(100vw - 24px);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .phone-shell * {
+      animation: none;
+      transition: none;
+    }
+  }
+}
+
+.conflict-preview {
+  position: fixed;
+  inset: 5%;
+  z-index: 30;
+  overflow: auto;
+  background: var(--paper);
+  box-shadow: var(--shadow-pop);
+  padding: 20px;
+}
+@media (max-width: 720px) {
+  .phone-shell .topbar > button,
+  .phone-shell .ring-button {
+    min-width: 44px;
+  }
+  .phone-shell .status > span {
+    max-width: 94px;
+  }
+  .phone-shell .phone-tabs {
+    box-sizing: content-box;
+  }
+}

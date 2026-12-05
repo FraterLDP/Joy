@@ -1,4 +1,8 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke as rawInvoke } from "@tauri-apps/api/core";
+import { prepareLocation, afterWrite } from "@/mobile/locations";
+import { collectConflicts } from "@/data/sync/conflicts";
+import { useConflicts } from "@/mobile/Conflicts";
+import type { InvokeArgs } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import Database from "@tauri-apps/plugin-sql";
 import {
@@ -38,6 +42,18 @@ import { encodeBase64 } from "@/lib/base64";
 import * as Y from "yjs";
 import type { ProjectApi, ProjectUpdate } from "./api";
 
+async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  const result = await rawInvoke<T>(command, args as InvokeArgs);
+  if (
+    args &&
+    typeof args.path === "string" &&
+    /^(write_|create_node|rename_node|delete_|move_node|update_project|restore_|take_snapshot|snapshot_)/.test(
+      command,
+    )
+  )
+    await afterWrite(args.path);
+  return result;
+}
 const pools = new Map<string, Promise<Sql>>();
 
 function yjsForText(text: string): string {
@@ -96,6 +112,8 @@ export const tauriApi: ProjectApi = {
     return opened;
   },
   async openProject(path) {
+    await prepareLocation(path);
+    useConflicts.setState({ path, items: await collectConflicts(path) });
     const opened = await invoke<OpenedProject>("open_project", { path });
     await refreshIndex(opened.path);
     return opened;

@@ -795,6 +795,7 @@ fn walk_markdown(
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
         let path = entry.path();
+        if crate::sync::placeholder(&entry.file_name().to_string_lossy()) {continue;}
         let meta = fs::symlink_metadata(&path)?;
         if meta.file_type().is_symlink() {
             let Ok(target) = fs::canonicalize(&path) else {
@@ -848,7 +849,7 @@ fn write_at(root: &Path, rel: &str, front: &FrontMatter, body: &str) -> AppResul
     write_bytes_atomic(&path, text.as_bytes())
 }
 
-fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> AppResult<()> {
+pub(crate) fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> AppResult<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -1347,4 +1348,12 @@ mod tests {
         assert!(read_snapshot(&root, &made[1].id).is_ok());
         assert_eq!(read_scene(&root, &first).unwrap().body, "First line.");
     }
+}
+
+pub fn sync_markdown(root:&Path,id:&str,body:&str,expected:&str)->AppResult<()> {
+ let docs=scan_docs(root)?;let doc=find(&docs,id)?;let rel=canonical_rel(&docs,id)?;
+ if doc.front.kind!="scene" || fs::read(sidecar(root,&rel,id,"yjs"))?!=STANDARD.decode(expected).map_err(|_|AppError::new("Invalid scene state"))? {return Err(AppError::new("Scene changed. Reopen the project to retry the merge."))}
+ let backup=root.join(".joy/conflicts").join(crate::sync::stamp()).join("previous").join(&rel);
+ fs::create_dir_all(backup.parent().unwrap())?;fs::copy(root.join(&rel),backup)?;
+ let mut front=doc.front.clone();front.words=body.split_whitespace().count() as u32;front.updated=stamp();write_at(root,&rel,&front,body)
 }

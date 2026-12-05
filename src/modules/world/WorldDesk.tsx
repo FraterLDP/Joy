@@ -16,7 +16,10 @@ import { MapPane } from "./MapPane";
 import { ProseField } from "./ProseField";
 import { TimelinePane } from "./TimelinePane";
 
+import { usePhone } from "@/mobile/platform";
 export function WorldDesk() {
+  const phone = usePhone();
+  const entryId = useWorld((s) => s.entryId);
   const features = useProject((state) => state.opened?.manifest.features);
   const tab = useWorld((state) => state.tab);
   const error = useWorld((state) => state.error);
@@ -31,9 +34,12 @@ export function WorldDesk() {
   ];
   return (
     <section className="world-desk view">
-      <TopBar>
+      <TopBar hideFocus={phone}>
+        {phone && (entryId || tab !== "wiki") && (
+          <button onClick={() => useWorld.setState({ entryId: null, tab: "wiki" })}>← World</button>
+        )}
         <div className="segmented" role="group" aria-label="World views">
-          {tabs.map((item) => (
+          {(phone ? tabs.filter((t) => t.id === "wiki") : tabs).map((item) => (
             <button
               key={item.id}
               type="button"
@@ -49,9 +55,9 @@ export function WorldDesk() {
       </TopBar>
       {error ? <p className="banner">{error}</p> : null}
       {tab === "wiki" ? <Wiki /> : null}
-      {tab === "maps" && features.maps ? <MapPane /> : null}
-      {tab === "timelines" && features.timelines ? <TimelinePane /> : null}
-      {tab === "bonds" && features.relationships ? <GraphPane /> : null}
+      {!phone && tab === "maps" && features.maps ? <MapPane /> : null}
+      {!phone && tab === "timelines" && features.timelines ? <TimelinePane /> : null}
+      {!phone && tab === "bonds" && features.relationships ? <GraphPane /> : null}
       {tab === "preview" && features.secrets ? <Preview /> : null}
     </section>
   );
@@ -321,6 +327,7 @@ function EntryForm({
     });
   const placed = new Set(entry.fields.flatMap((field) => fieldIssues(field.key, field.label)));
   const general = issues.filter((summary) => !placed.has(summary));
+  const phone = usePhone();
   const pin = pins[0];
   return (
     <div className="wiki-body">
@@ -490,7 +497,9 @@ function EntryForm({
       </article>
       <aside className="entry-aside" aria-label="About this entry">
         <h2>On the map</h2>
-        {pin ? (
+        {phone ? (
+          <p className="quiet">Open maps on your computer.</p>
+        ) : pin ? (
           <div className="mini-map" role="img" aria-label={`Pinned on ${pin.map}`}>
             <span className="pin" style={{ left: `${pin.x * 100}%`, top: `${pin.y * 100}%` }} />
             <span className="map-name">{pin.map}</span>

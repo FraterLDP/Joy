@@ -24,6 +24,7 @@ export function CompareView({
   onBack,
   onRestore,
   mentions = [],
+  restoreLabel = "Restore this snapshot",
 }: {
   label: string;
   before: string;
@@ -31,6 +32,7 @@ export function CompareView({
   onBack: () => void;
   onRestore: () => void;
   mentions?: MentionEntry[];
+  restoreLabel?: string;
 }) {
   const diff = proseDiff(before, after);
   const changes = canonChanges(before, after, mentions);
@@ -42,7 +44,7 @@ export function CompareView({
         </button>
         <span>{label}</span>
         <button className="primary" type="button" onClick={onRestore}>
-          Restore this snapshot
+          {restoreLabel}
         </button>
       </header>
       <div className="compare-columns">

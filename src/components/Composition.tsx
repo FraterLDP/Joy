@@ -16,7 +16,7 @@ import { usePopover } from "./usePopover";
 import { SceneEditor } from "./SceneEditor";
 import { TopBar } from "./TopBar";
 
-export function Composition() {
+export function Composition({ onBook, onWorld }: { onBook?: () => void; onWorld?: () => void }) {
   const opened = useProject((state) => state.opened);
   const scene = useProject((state) => state.scene);
   const saveState = useProject((state) => state.saveState);
@@ -44,6 +44,7 @@ export function Composition() {
   const maps = useWorld((state) => state.bundle.maps);
   const saveEntry = useWorld((state) => state.saveEntry);
   const saveMap = useWorld((state) => state.saveMap);
+  const [notesOpen, setNotesOpen] = useState(false);
   const [passed, setPassed] = useState<string[]>([]);
   const offer = useMemo(() => {
     if (!scene) return null;
@@ -176,7 +177,12 @@ export function Composition() {
 
   return (
     <div className="composition view">
-      <TopBar focus="primary">
+      <TopBar focus="primary" hideFocus={!!onBook}>
+        {onBook && (
+          <button aria-label="Back to Book" onClick={onBook}>
+            ←
+          </button>
+        )}
         <ol className="crumbs" aria-label="Where you are">
           {bookNode ? <li>{bookNode.title}</li> : null}
           {chapterNode ? <li>{chapterNode.title}</li> : null}
@@ -205,7 +211,10 @@ export function Composition() {
             </span>
           </div>
         ) : null}
-        {scene && features.snapshots && !compare ? (
+        {onBook && scene && hasMargin && (
+          <button onClick={() => setNotesOpen(!notesOpen)}>Notes ({scene.notes.length})</button>
+        )}
+        {!onBook && scene && features.snapshots && !compare ? (
           <VersionsMenu
             snapshots={scene.snapshots}
             onScene={() => void takeSnapshot("Snapshot")}
@@ -250,8 +259,13 @@ export function Composition() {
               mentions={mentionList}
               onOpenMention={(id) => {
                 useWorld.getState().openEntry(id);
-                useUi.getState().setSection("world");
+                if (onWorld) onWorld();
+                else useUi.getState().setSection("world");
               }}
+              phone={!!onBook}
+              notesOpen={notesOpen}
+              onNotes={setNotesOpen}
+              projectPath={opened.path}
               showMargin={hasMargin}
               header={
                 <input
@@ -267,10 +281,12 @@ export function Composition() {
               }
               marginTop={<ContinuityPanel />}
               marginBottom={
-                <>
-                  {askMargin}
-                  {offerCard}
-                </>
+                onBook ? null : (
+                  <>
+                    {askMargin}
+                    {offerCard}
+                  </>
+                )
               }
             />
           )

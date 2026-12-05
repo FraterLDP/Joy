@@ -1,3 +1,4 @@
+import { usePhone } from "@/mobile/platform";
 import { useState } from "react";
 import { aiAvailable } from "@joy/ai";
 import { AskBox } from "@/components/AskBox";
@@ -15,6 +16,20 @@ export function ContinuityPanel() {
   const { enabled, state, open, save, mark } = useContinuity();
   const [expanded, setExpanded] = useState<boolean | null>(null);
 
+  const sceneId = useProject((s) => s.scene?.id);
+  const phone = usePhone();
+  if (phone)
+    return (
+      <>
+        {open
+          .filter((i) => sceneId && i.sceneIds.includes(sceneId))
+          .map((i) => (
+            <p key={i.key} className="banner">
+              {i.summary}
+            </p>
+          ))}
+      </>
+    );
   if (!opened || !enabled) return null;
   const isOpen = expanded ?? open.length > 0;
 

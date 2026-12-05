@@ -1,3 +1,4 @@
+import { phoneWidth } from "@/mobile/platform";
 import { create } from "zustand";
 import { starterMonths } from "@/data/calendar";
 import type {
@@ -77,7 +78,7 @@ export const useWorld = create<WorldState>((set, get) => ({
     try {
       const api = await projectApi();
       let bundle = await api.loadWorld(path);
-      if (bundle.calendars.length === 0) {
+      if (!phoneWidth() && bundle.calendars.length === 0) {
         await api.writeCalendar(path, {
           id: "starter-year",
           name: "Starter year",

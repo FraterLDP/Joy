@@ -1,0 +1,6 @@
+{
+  "identifier": "icloud",
+  "platforms": ["iOS"],
+  "windows": ["main"],
+  "permissions": ["joy-storage:allow-cloud-root", "joy-storage:allow-hydrate"]
+}

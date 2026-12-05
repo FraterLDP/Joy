@@ -19,7 +19,11 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "cargo:test": "cargo test --manifest-path src-tauri/Cargo.toml",
-    "check:classic": "node scripts/check-classic-bundle.mjs"
+    "check:classic": "node scripts/check-classic-bundle.mjs",
+    "ios:dev": "node scripts/run-tauri.mjs classic dev ios",
+    "build:ios": "node scripts/run-tauri.mjs classic build ios",
+    "android:dev": "node scripts/run-tauri.mjs classic dev android",
+    "build:android": "node scripts/run-tauri.mjs classic build android"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

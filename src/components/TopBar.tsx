@@ -5,14 +5,16 @@ import { FocusControl } from "./FocusBar";
 export function TopBar({
   children,
   focus = "ghost",
+  hideFocus = false,
 }: {
   children: ReactNode;
+  hideFocus?: boolean;
   focus?: "primary" | "ghost";
 }) {
   return (
     <header className="topbar">
       {children}
-      <FocusControl variant={focus} />
+      {!hideFocus && <FocusControl variant={focus} />}
     </header>
   );
 }

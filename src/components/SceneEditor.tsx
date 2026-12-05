@@ -36,6 +36,11 @@ const MarginNoteMark = Mark.create({
   },
 });
 
+import { prepareLocation } from "@/mobile/locations";
+import { registerFlush } from "@/mobile/flush";
+import { projectApi } from "@/persistence/api";
+import { applySidecar, joinNotes } from "@/data/sync/merge";
+import { useProject } from "@/state/project";
 export function SceneEditor({
   scene,
   notesEnabled,
@@ -47,6 +52,10 @@ export function SceneEditor({
   header,
   marginTop,
   marginBottom,
+  phone = false,
+  notesOpen = false,
+  onNotes,
+  projectPath,
   showMargin = true,
 }: {
   scene: SceneContent;
@@ -57,6 +66,10 @@ export function SceneEditor({
   marginTop?: ReactNode;
   /** Shown in the right margin after the notes (Ask the margin, gentle offers). */
   marginBottom?: ReactNode;
+  phone?: boolean;
+  notesOpen?: boolean;
+  onNotes?: (open: boolean) => void;
+  projectPath?: string;
   showMargin?: boolean;
   mentions?: MentionEntry[];
   onOpenMention?: (id: string) => void;
@@ -73,6 +86,25 @@ export function SceneEditor({
   const [sidecar] = useState(() => documentFromSidecar(scene.yjsBase64));
   const ydoc = sidecar.doc;
   const [notes, setNotes] = useState(scene.notes);
+  const [thought, setThought] = useState("");
+  const [focused, setFocused] = useState(false);
+  const [keyboard, setKeyboard] = useState(0);
+  const lastDisk = useRef(scene.yjsBase64);
+  const lastNotes = useRef(scene.notes);
+  const queue = useRef(Promise.resolve());
+  useEffect(() => {
+    if (!phone) return;
+    const vp = window.visualViewport;
+    if (!vp) return;
+    const resize = () => setKeyboard(Math.max(0, window.innerHeight - vp.height - vp.offsetTop));
+    resize();
+    vp.addEventListener("resize", resize);
+    vp.addEventListener("scroll", resize);
+    return () => {
+      vp.removeEventListener("resize", resize);
+      vp.removeEventListener("scroll", resize);
+    };
+  }, [phone]);
   const [draft, setDraft] = useState("");
   const [asking, setAsking] = useState(false);
   const notesRef = useRef(notes);
@@ -126,8 +158,12 @@ export function SceneEditor({
     ],
     editorProps: { attributes: { class: "manuscript", "aria-label": "Manuscript" } },
     onSelectionUpdate: ({ editor: current }) => placeBar(current),
-    onFocus: ({ editor: current }) => placeBar(current),
+    onFocus: ({ editor: current }) => {
+      setFocused(true);
+      placeBar(current);
+    },
     onBlur: ({ event }) => {
+      setFocused(false);
       const next = event.relatedTarget;
       if (!(next instanceof Node) || !barRef.current?.contains(next)) setBar(null);
     },
@@ -152,19 +188,36 @@ export function SceneEditor({
     },
   });
 
-  const save = async (current: Editor | null = editor) => {
-    const target = current ?? editor;
-    if (!target) return;
-    const markdown = stripNoteMarkup(target.getMarkdown());
-    const words = countWords(markdown);
-    onWords(words);
-    await onSave(
-      scene.id,
-      markdown,
-      words,
-      encodeBase64(Y.encodeStateAsUpdate(ydoc)),
-      notesRef.current,
-    );
+  const save = (current: Editor | null = editor) => {
+    const run = async () => {
+      const target = current ?? editor;
+      if (!target || target.isDestroyed) return;
+      if (projectPath) {
+        const disk = await (await projectApi()).readScene(projectPath, scene.id);
+        if (target.isDestroyed) return;
+        if (disk.yjsBase64 && disk.yjsBase64 !== lastDisk.current)
+          applySidecar(ydoc, disk.yjsBase64);
+        const additions = disk.notes.filter(
+          (note) => !lastNotes.current.some((n) => n.id === note.id),
+        );
+        if (additions.length) {
+          notesRef.current = joinNotes(notesRef.current, additions);
+          setNotes(notesRef.current);
+        }
+        lastNotes.current = disk.notes;
+      }
+      const markdown = stripNoteMarkup(target.getMarkdown());
+      const words = countWords(markdown);
+      onWords(words);
+      const saved = encodeBase64(Y.encodeStateAsUpdate(ydoc));
+      await onSave(scene.id, markdown, words, saved, notesRef.current);
+      lastDisk.current = saved;
+      lastNotes.current = notesRef.current;
+    };
+    queue.current = queue.current
+      .then(run)
+      .catch((err) => useProject.setState({ saveState: "dirty", error: String(err) }));
+    return queue.current;
   };
   useEffect(() => {
     saveRef.current = save;
@@ -198,8 +251,17 @@ export function SceneEditor({
         void save();
       }
     };
+    const visible = () => {
+      void (async () => {
+        if (document.visibilityState === "visible" && projectPath)
+          await prepareLocation(projectPath);
+        await saveRef.current(editor);
+      })().catch((err) => useProject.setState({ error: String(err) }));
+    };
+    document.addEventListener("visibilitychange", visible);
     window.addEventListener("keydown", onKey);
     return () => {
+      document.removeEventListener("visibilitychange", visible);
       window.removeEventListener("keydown", onKey);
       window.clearTimeout(timer.current);
       void save();
@@ -208,6 +270,15 @@ export function SceneEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor]);
 
+  useEffect(
+    () =>
+      registerFlush(async () => {
+        clearTimeout(timer.current);
+        await saveRef.current(editor);
+      }),
+    [editor],
+  );
+
   const selected = editor ? !editor.state.selection.empty : false;
 
   return (
@@ -215,13 +286,17 @@ export function SceneEditor({
       <div className="page-column" ref={columnRef}>
         {header}
         <EditorContent editor={editor} />
-        {bar && selected ? (
+        {(phone && focused) || (!phone && bar && selected) ? (
           <div
             ref={barRef}
-            className="format-float"
+            className={phone ? "phone-format" : "format-float"}
             role="toolbar"
             aria-label="Formatting"
-            style={{ left: bar.left, top: bar.top }}
+            style={
+              phone
+                ? { bottom: keyboard || "calc(56px + env(safe-area-inset-bottom))" }
+                : { left: bar?.left, top: bar?.top }
+            }
             onBlur={(event) => {
               const next = event.relatedTarget;
               const inside =
@@ -242,6 +317,7 @@ export function SceneEditor({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => {
                   setAsking(true);
+                  onNotes?.(true);
                   setDraft("");
                   setBar(null);
                 }}
@@ -252,8 +328,16 @@ export function SceneEditor({
           </div>
         ) : null}
       </div>
-      {showMargin ? (
-        <aside className="margin" aria-label={notesEnabled ? "Margin notes" : "Margin"}>
+      {showMargin && (!phone || notesOpen) ? (
+        <aside
+          className={phone ? "phone-sheet" : "margin"}
+          aria-label={notesEnabled ? "Margin notes" : "Margin"}
+        >
+          {phone && (
+            <button className="texty" onClick={() => onNotes?.(false)}>
+              Close notes
+            </button>
+          )}
           {marginTop}
           {notesEnabled && asking && editor ? (
             <form
@@ -334,6 +418,27 @@ export function SceneEditor({
           {notesEnabled && notes.length === 0 && !asking ? (
             <p className="quiet">Select a sentence to leave a note in the margin.</p>
           ) : null}
+          {phone && notesEnabled && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (thought.trim()) {
+                  useUi.getState().requestCapture(thought.trim());
+                  setThought("");
+                }
+              }}
+            >
+              <label className="field">
+                Quick capture
+                <input
+                  placeholder="A stray thought"
+                  value={thought}
+                  onChange={(e) => setThought(e.target.value)}
+                />
+              </label>
+              <button disabled={!thought.trim()}>Keep thought</button>
+            </form>
+          )}
           {marginBottom}
         </aside>
       ) : null}

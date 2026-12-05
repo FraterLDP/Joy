@@ -1,3 +1,4 @@
+import { phoneWidth } from "@/mobile/platform";
 import { create } from "zustand";
 import { sessionDelta } from "@/data/words";
 import type {
@@ -27,7 +28,7 @@ interface ProjectState {
   hits: SearchHit[];
   compare: { id: string; label: string; body: string } | null;
   loadRecent: () => Promise<void>;
-  createProject: (name: string) => Promise<void>;
+  createProject: (name: string, parentDirectory?: string) => Promise<void>;
   openProject: (path?: string) => Promise<void>;
   selectScene: (id: string) => Promise<void>;
   markDirty: () => void;
@@ -97,11 +98,11 @@ export const useProject = create<ProjectState>((set, get) => ({
       set({ error: errorMessage(error) });
     }
   },
-  async createProject(name) {
+  async createProject(name, parentDirectory) {
     set({ busy: true, error: null });
     try {
       const client = await api();
-      const parent = await client.pickDirectory();
+      const parent = parentDirectory ?? (await client.pickDirectory());
       if (!parent) {
         set({ busy: false });
         return;
@@ -134,8 +135,13 @@ export const useProject = create<ProjectState>((set, get) => ({
         return;
       }
       const opened = await client.openProject(target);
+      const last = phoneWidth()
+        ? localStorage.getItem("joy-scene:" + opened.path)
+        : opened.lastSceneId;
       const sceneId =
-        opened.lastSceneId ?? opened.nodes.find((node) => node.kind === "scene")?.id ?? null;
+        (opened.nodes.some((n) => n.id === last && n.kind === "scene") ? last : null) ??
+        opened.nodes.find((node) => node.kind === "scene")?.id ??
+        null;
       const scene = sceneId ? await client.readScene(opened.path, sceneId) : null;
       set({
         opened,
@@ -170,7 +176,8 @@ export const useProject = create<ProjectState>((set, get) => ({
         liveWords: opened.nodes.find((node) => node.id === id)?.wordCount ?? 0,
         busy: false,
       });
-      await client.updateProject(opened.path, { lastSceneId: id });
+      if (phoneWidth()) localStorage.setItem("joy-scene:" + opened.path, id);
+      else await client.updateProject(opened.path, { lastSceneId: id });
     } catch (error) {
       set({ busy: false, error: errorMessage(error) });
     }
@@ -192,7 +199,8 @@ export const useProject = create<ProjectState>((set, get) => ({
         ...node,
         title: get().opened?.nodes.find((item) => item.id === id)?.title ?? node.title,
       });
-      const current = get().opened ?? opened;
+      const current = get().opened;
+      if (current?.path !== opened.path) return;
       const nodes = current.nodes.map((item) =>
         item.id === id ? { ...item, wordCount: words } : item,
       );
