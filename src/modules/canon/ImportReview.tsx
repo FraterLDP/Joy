@@ -7,7 +7,7 @@ import {
   splitManuscript,
   type ImportedChapter,
 } from "@/data/importText";
-import { fieldsFor } from "@/data/templates";
+import { fieldsFor, templatesFor } from "@/data/templates";
 import type { CanonEntry } from "@/data/worldTypes";
 import { encodeBase64 } from "@/lib/base64";
 import { projectApi } from "@/persistence/api";
@@ -21,6 +21,8 @@ export function ImportReview() {
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [note, setNote] = useState("");
   const [dismissed, setDismissed] = useState<string[]>([]);
+  const [types, setTypes] = useState<Record<string, string>>({});
+  const templates = useWorld((state) => state.bundle.templates);
   if (!opened) return null;
   const project = opened;
   const book = project.nodes.find((node) => node.kind === "book");
@@ -84,15 +86,16 @@ export function ImportReview() {
 
   async function accept(candidate: Candidate) {
     const now = new Date().toISOString();
+    const entryType = types[candidate.name] ?? "character";
     const entry: CanonEntry = {
       id: crypto.randomUUID(),
-      entryType: "character",
+      entryType,
       title: candidate.name,
       aliases: [],
       tags: [],
       secret: false,
       spoilerLevel: 0,
-      fields: fieldsFor("character", useWorld.getState().bundle.templates),
+      fields: fieldsFor(entryType, useWorld.getState().bundle.templates),
       progressions: [],
       links: [],
       body: candidate.sample,
@@ -130,7 +133,8 @@ export function ImportReview() {
       <h2>Import</h2>
       <p className="quiet">
         Bring in a manuscript or an image. Text is split on headings. Nothing is sent off this
-        computer.
+        computer. To build canon cards from chapters already in this project, open World, then Fill
+        from book.
       </p>
       <input
         type="file"
@@ -168,6 +172,19 @@ export function ImportReview() {
                   {candidate.count} · {candidate.kind}
                 </span>
                 <div className="actions">
+                  <select
+                    aria-label={`Type for ${candidate.name}`}
+                    value={types[candidate.name] ?? "character"}
+                    onChange={(event) =>
+                      setTypes((current) => ({ ...current, [candidate.name]: event.target.value }))
+                    }
+                  >
+                    {templatesFor(templates).map((template) => (
+                      <option key={template.slug} value={template.slug}>
+                        {template.name}
+                      </option>
+                    ))}
+                  </select>
                   <button className="ghost" type="button" onClick={() => void accept(candidate)}>
                     Accept
                   </button>
@@ -188,7 +205,12 @@ export function ImportReview() {
           </ul>
         </>
       ) : null}
-      {dismissed.length > 0 ? <p className="quiet">{dismissed.length} names set aside.</p> : null}
+      {dismissed.length > 0 ? (
+        <p className="quiet">
+          {dismissed.length} {dismissed.length === 1 ? "name" : "names"} set aside. Restore them
+          under World, Fill from book.
+        </p>
+      ) : null}
     </section>
   );
 }
