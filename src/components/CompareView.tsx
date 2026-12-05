@@ -53,7 +53,7 @@ export function CompareView({
           <Pieces pieces={diff.left} />
         </article>
         <article>
-          <h2>Current</h2>
+          <h2>{restoreLabel === "Keep this one" ? "Archived version" : "Current"}</h2>
           <Pieces pieces={diff.right} />
         </article>
       </div>

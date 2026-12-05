@@ -64,6 +64,9 @@ pub fn read_scene(path: String, id: String) -> Result<SceneContent, String> {
     project::read_scene(Path::new(&path), &id).map_err(|error| error.to_string())
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all="camelCase")]
+pub struct SceneWriteGuard{yjs_base64:Option<String>, notes:Vec<MarginNote>,body:String,archive:bool}
 #[tauri::command]
 pub fn write_scene(
     path: String,
@@ -71,8 +74,18 @@ pub fn write_scene(
     body: String,
     words: u32,
     yjs_base64: Option<String>,
-    notes: Vec<MarginNote>,
+    notes: Vec<MarginNote>,guard:Option<SceneWriteGuard>,
 ) -> Result<(), String> {
+    static WRITER:std::sync::Mutex<()>=std::sync::Mutex::new(());
+    let _lock=WRITER.lock().map_err(|_|"The scene writer is busy.".to_string())?;
+    if let Some(guard)=guard{
+        let root=Path::new(&path);
+        let current=project::read_scene(root,&id).map_err(|e|e.to_string())?;
+        if current.yjs_base64!=guard.yjs_base64 || current.notes!=guard.notes || current.body!=guard.body {
+            return Err("The scene changed while saving. Save again to merge both edits.".into())
+        }
+        if guard.archive{project::archive_scene(root,&id).map_err(|e|e.to_string())?;}
+    }
     project::write_scene(
         Path::new(&path),
         &id,

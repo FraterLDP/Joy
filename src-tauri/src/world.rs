@@ -364,8 +364,12 @@ pub fn delete_entry(root: &Path, id: &str) -> AppResult<()> {
     safe_id(id)?;
     if let Some(path) = find_canon_file(root, id)? {
         let yjs = path.with_extension("yjs");
+        #[cfg(mobile)]
+        crate::sync::preserve_retired(root,&path)?;
         fs::remove_file(path)?;
         if yjs.exists() {
+            #[cfg(mobile)]
+            crate::sync::preserve_retired(root,&yjs)?;
             fs::remove_file(yjs)?;
         }
     }

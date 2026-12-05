@@ -105,6 +105,34 @@ fn walk(root: &Path, dir: &Path, names: &mut Vec<String>, include_joy: bool) -> 
     Ok(())
 }
 
+/// Preserve a file that the writer explicitly moves or removes on the phone.
+/// Android can distinguish that operation from a provider that merely lacks a file.
+#[cfg(mobile)]
+pub fn preserve_retired(root: &Path, item: &Path) -> io::Result<()> {
+    let item = safe(root, item)?;
+    let folder = safe(
+        root,
+        &root.join(".joy/conflicts").join(stamp()).join("retired"),
+    )?;
+    fn copy(root: &Path, from: &Path, folder: &Path) -> io::Result<()> {
+        let meta = fs::symlink_metadata(from)?;
+        if meta.file_type().is_symlink() {
+            return Err(io::Error::other("Cannot move a linked project file"));
+        }
+        if meta.is_dir() {
+            for entry in fs::read_dir(from)? {
+                copy(root, &entry?.path(), folder)?
+            }
+        } else if meta.is_file() {
+            let dest = folder.join(from.strip_prefix(root).map_err(io::Error::other)?);
+            fs::create_dir_all(dest.parent().unwrap())?;
+            fs::copy(from, dest)?;
+        }
+        Ok(())
+    }
+    copy(root, &item, &folder)
+}
+
 #[tauri::command]
 pub fn sync_files(path: String) -> Result<Vec<String>, String> {
     let root = Path::new(&path);
@@ -126,6 +154,8 @@ pub fn archive_copy(path: String, copy: String, original: String) -> Result<Stri
     {
         return Err("Invalid conflict pair".into());
     }
+    #[cfg(target_os = "android")]
+    preserve_retired(root, &src).map_err(|e| e.to_string())?;
     let dest = Path::new(".joy/conflicts")
         .join(stamp())
         .join("pending")

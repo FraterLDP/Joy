@@ -13,7 +13,7 @@ import type {
   SearchHit,
 } from "@/data/types";
 import { errorMessage } from "@/lib/message";
-import { projectApi, type ProjectApi } from "@/persistence/api";
+import { projectApi, type ProjectApi, type SceneWriteGuard } from "@/persistence/api";
 import { useWorld } from "@/state/world";
 
 interface ProjectState {
@@ -39,6 +39,7 @@ interface ProjectState {
     words: number,
     yjsBase64: string | null,
     notes: MarginNote[],
+    guard?: SceneWriteGuard,
   ) => Promise<void>;
   createNode: (parentId: string | null, kind: string, title: string) => Promise<void>;
   renameNode: (id: string, title: string) => Promise<void>;
@@ -188,17 +189,26 @@ export const useProject = create<ProjectState>((set, get) => ({
   setLiveWords(words) {
     set({ liveWords: words });
   },
-  async saveScene(id, body, words, yjsBase64, notes) {
+  async saveScene(id, body, words, yjsBase64, notes, guard) {
     const opened = get().opened;
     const node = opened?.nodes.find((item) => item.id === id);
     if (!opened || !node) return;
     set({ saveState: "saving" });
     try {
       const client = await api();
-      await client.writeScene(opened.path, id, body, words, yjsBase64, notes, {
-        ...node,
-        title: get().opened?.nodes.find((item) => item.id === id)?.title ?? node.title,
-      });
+      await client.writeScene(
+        opened.path,
+        id,
+        body,
+        words,
+        yjsBase64,
+        notes,
+        {
+          ...node,
+          title: get().opened?.nodes.find((item) => item.id === id)?.title ?? node.title,
+        },
+        guard,
+      );
       const current = get().opened;
       if (current?.path !== opened.path) return;
       const nodes = current.nodes.map((item) =>
@@ -220,6 +230,7 @@ export const useProject = create<ProjectState>((set, get) => ({
       }
     } catch (error) {
       set({ saveState: "dirty", error: errorMessage(error) });
+      if (guard) throw error;
     }
   },
   async createNode(parentId, kind, title) {

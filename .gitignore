@@ -8,7 +8,9 @@ dist-ssr
 !.vscode/extensions.json
 
 src-tauri/target
-src-tauri/gen
+src-tauri/gen/*
+!src-tauri/gen/android/
+!src-tauri/gen/apple/
 
 npm-debug.log*
 .eslintcache

@@ -14,7 +14,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: aarch64-apple-ios-sim }
       - run: npm ci
-      - run: npm run cargo:test
       - name: Initialize ios project
         if: hashFiles('src-tauri/gen/apple/project.yml') == ''
         run: npm run tauri ios init -- --ci
@@ -39,6 +38,7 @@ jobs:
           app=$(find src-tauri/gen/apple -name Joy.app -type d | head -1)
           xcrun simctl install "$device" "$app"
           xcrun simctl launch "$device" app.joy.writer
+      - run: npm run cargo:test
   android:
     runs-on: ubuntu-latest
     steps:

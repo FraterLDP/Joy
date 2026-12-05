@@ -48,6 +48,7 @@ const result = spawnSync(
     env: {
       ...process.env,
       JOY_EDITION: edition,
+      JOY_MOBILE_DEV: mobile && command === "dev" ? "1" : "0",
       JOY_SIGNED_UPDATES: signedWindowsBuild ? "1" : "0",
     },
   },

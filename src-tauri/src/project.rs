@@ -359,22 +359,30 @@ pub fn delete_node(root: &Path, id: &str) -> AppResult<Vec<NodeMeta>> {
     if kind == "scene" {
         let path = inside(root, &rel)?;
         if path.exists() {
+            #[cfg(mobile)]
+            crate::sync::preserve_retired(root,&path)?;
             fs::remove_file(path)?;
         }
         for name in [format!("{id}.yjs"), format!("{id}.notes.json")] {
             let extra = path_parent(&rel).join(name);
             let extra = root.join(extra);
             if extra.exists() {
+                #[cfg(mobile)]
+                crate::sync::preserve_retired(root,&extra)?;
                 fs::remove_file(extra)?;
             }
         }
         let snaps = root.join(path_parent(&rel)).join("snapshots").join(id);
         if snaps.exists() {
+            #[cfg(mobile)]
+            crate::sync::preserve_retired(root,&snaps)?;
             fs::remove_dir_all(snaps)?;
         }
     } else {
         let dir = root.join(path_parent(&rel));
         if dir.exists() {
+            #[cfg(mobile)]
+            crate::sync::preserve_retired(root,&dir)?;
             fs::remove_dir_all(dir)?;
         }
     }
@@ -494,6 +502,8 @@ pub fn delete_snapshot(root: &Path, snapshot_id: &str) -> AppResult<()> {
     let rel = canonical_rel(&docs, snapshot_id)?;
     let path = inside(root, &rel)?;
     if path.is_file() {
+        #[cfg(mobile)]
+        crate::sync::preserve_retired(root,&path)?;
         fs::remove_file(path)?;
     }
     Ok(())
@@ -530,6 +540,8 @@ pub fn restore_snapshot(root: &Path, scene_id: &str, snapshot_id: &str) -> AppRe
     let rel = canonical_rel(&scan_docs(root)?, scene_id)?;
     let yjs = sidecar(root, &rel, scene_id, "yjs");
     if yjs.exists() {
+        #[cfg(mobile)]
+        crate::sync::preserve_retired(root,&yjs)?;
         fs::remove_file(yjs)?;
     }
     read_scene(root, scene_id)
@@ -872,6 +884,8 @@ fn move_container(root: &Path, old_rel: &str, new_rel: &str) -> AppResult<()> {
         fs::create_dir_all(parent)?;
     }
     if from.exists() {
+        #[cfg(target_os="android")]
+        crate::sync::preserve_retired(root,&from)?;
         fs::rename(from, to)?;
     }
     Ok(())
@@ -887,6 +901,8 @@ fn move_scene_files(root: &Path, old_rel: &str, new_rel: &str, scene_id: &str) -
         fs::create_dir_all(parent)?;
     }
     if from.exists() {
+        #[cfg(target_os="android")]
+        crate::sync::preserve_retired(root,&from)?;
         fs::rename(&from, &to)?;
     }
     let old_dir = root.join(path_parent(old_rel));
@@ -895,13 +911,17 @@ fn move_scene_files(root: &Path, old_rel: &str, new_rel: &str, scene_id: &str) -
     for name in [format!("{scene_id}.yjs"), format!("{scene_id}.notes.json")] {
         let source = old_dir.join(&name);
         if source.exists() {
-            fs::rename(source, new_dir.join(name))?;
+            #[cfg(target_os="android")]
+        crate::sync::preserve_retired(root,&source)?;
+        fs::rename(source, new_dir.join(name))?;
         }
     }
     let snaps = old_dir.join("snapshots").join(scene_id);
     if snaps.exists() {
         let dest_parent = new_dir.join("snapshots");
         fs::create_dir_all(&dest_parent)?;
+        #[cfg(target_os="android")]
+        crate::sync::preserve_retired(root,&snaps)?;
         fs::rename(snaps, dest_parent.join(scene_id))?;
     }
     Ok(())
@@ -939,6 +959,8 @@ fn write_notes_file(
     let path = sidecar(root, scene_rel, scene_id, "notes.json");
     if notes.is_empty() {
         if path.exists() {
+            #[cfg(mobile)]
+            crate::sync::preserve_retired(root,&path)?;
             fs::remove_file(path)?;
         }
         return Ok(());
@@ -1357,4 +1379,13 @@ pub fn sync_markdown(root:&Path,id:&str,body:&str,expected:&str)->AppResult<()> 
  let backup=root.join(".joy/conflicts").join(crate::sync::stamp()).join("previous").join(&rel);
  fs::create_dir_all(backup.parent().unwrap())?;fs::copy(root.join(&rel),backup)?;
  let mut front=doc.front.clone();front.words=body.split_whitespace().count() as u32;front.updated=stamp();write_at(root,&rel,&front,body)
+}
+
+pub fn archive_scene(root:&Path,id:&str)->AppResult<()>{
+ let docs=scan_docs(root)?;let rel=canonical_rel(&docs,id)?;
+ let archive=root.join(".joy/conflicts").join(crate::sync::stamp()).join("previous");
+ for path in [root.join(&rel),sidecar(root,&rel,id,"yjs"),sidecar(root,&rel,id,"notes.json")]{
+   if path.is_file(){let dest=archive.join(path.strip_prefix(root).map_err(|_|AppError::new("Invalid scene path"))?);fs::create_dir_all(dest.parent().unwrap())?;fs::copy(path,dest)?;}
+ }
+ Ok(())
 }

@@ -15,6 +15,13 @@ import { documentFromSidecar } from "@/data/sidecar";
 import { mentionExtension } from "@/modules/world/mentions";
 import { useUi } from "@/state/ui";
 
+import { prepareLocation } from "@/mobile/locations";
+import { markdownFromState } from "@/data/sync/conflicts";
+import { registerFlush } from "@/mobile/flush";
+import { projectApi, type SceneWriteGuard } from "@/persistence/api";
+import { applySidecar, joinNotes, mergeSidecars } from "@/data/sync/merge";
+import { useProject } from "@/state/project";
+
 const MarginNoteMark = Mark.create({
   name: "marginNote",
   inclusive: false,
@@ -36,12 +43,6 @@ const MarginNoteMark = Mark.create({
   },
 });
 
-import { prepareLocation } from "@/mobile/locations";
-import { markdownFromState } from "@/data/sync/conflicts";
-import { registerFlush } from "@/mobile/flush";
-import { projectApi } from "@/persistence/api";
-import { applySidecar, joinNotes, mergeSidecars } from "@/data/sync/merge";
-import { useProject } from "@/state/project";
 export function SceneEditor({
   scene,
   notesEnabled,
@@ -80,6 +81,7 @@ export function SceneEditor({
     words: number,
     yjsBase64: string,
     notes: MarginNote[],
+    guard?: SceneWriteGuard,
   ) => Promise<void>;
   onDirty: () => void;
   onWords: (words: number) => void;
@@ -196,22 +198,39 @@ export function SceneEditor({
     const captured = encodeBase64(Y.encodeStateAsUpdate(ydoc));
     const originalText = stripNoteMarkup(target.getMarkdown());
     const initialNotes = notesRef.current;
+    const baseState = lastDisk.current;
+    const baseNotes = lastNotes.current;
     const run = async () => {
+      let guard: SceneWriteGuard | undefined;
       let saved = captured,
         markdown = originalText,
         mergedNotes = initialNotes;
       if (projectPath) {
         const disk = await (await projectApi()).readScene(projectPath, scene.id);
-        if (disk.yjsBase64 && disk.yjsBase64 !== lastDisk.current) {
+        guard = {
+          yjsBase64: disk.yjsBase64,
+          body: disk.body,
+          notes: disk.notes,
+          archive:
+            disk.yjsBase64 !== baseState ||
+            JSON.stringify(disk.notes) !== JSON.stringify(baseNotes),
+        };
+        if (disk.yjsBase64 && disk.yjsBase64 !== baseState) {
           saved = mergeSidecars(saved, disk.yjsBase64);
           markdown = markdownFromState(saved);
           if (!target.isDestroyed) applySidecar(ydoc, disk.yjsBase64);
         }
-        const additions = disk.notes.filter(
-          (n) => !lastNotes.current.some((old) => old.id === n.id),
-        );
+        const additions = disk.notes.filter((n) => !baseNotes.some((old) => old.id === n.id));
+        const adopt = (current: MarginNote[]) =>
+          current.flatMap((note) => {
+            const old = baseNotes.find((n) => n.id === note.id);
+            if (!old || old.body !== note.body || old.quote !== note.quote) return [note];
+            const remote = disk.notes.find((n) => n.id === note.id);
+            return remote ? [remote] : [];
+          });
+        mergedNotes = adopt(initialNotes);
         if (additions.length) {
-          mergedNotes = joinNotes(initialNotes, additions);
+          mergedNotes = joinNotes(mergedNotes, additions);
           if (!target.isDestroyed) {
             notesRef.current = joinNotes(notesRef.current, additions);
             setNotes(notesRef.current);
@@ -220,9 +239,17 @@ export function SceneEditor({
       }
       const words = countWords(markdown);
       if (!target.isDestroyed) onWords(words);
-      await onSave(scene.id, markdown, words, saved, mergedNotes);
+      await onSave(scene.id, markdown, words, saved, mergedNotes, guard);
       lastDisk.current = saved;
       lastNotes.current = mergedNotes;
+      if (
+        !target.isDestroyed &&
+        notesRef.current === initialNotes &&
+        JSON.stringify(initialNotes) !== JSON.stringify(mergedNotes)
+      ) {
+        notesRef.current = mergedNotes;
+        setNotes(mergedNotes);
+      }
     };
     queue.current = queue.current
       .then(run)

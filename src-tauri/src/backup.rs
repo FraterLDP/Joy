@@ -26,7 +26,7 @@ pub fn backup_project(root: &Path, dest: &Path) -> AppResult<()> {
     }
     let mut files = Vec::new();
     let mut seen = HashSet::new();
-    collect(&root_canon, root, &mut seen, &mut files)?;
+    collect(&root_canon, &root_canon, &mut seen, &mut files)?;
     let file = File::create(dest)?;
     let mut zip = ZipWriter::new(file);
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);

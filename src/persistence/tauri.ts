@@ -135,8 +135,8 @@ export const tauriApi: ProjectApi = {
   updateProject: (path, update: ProjectUpdate) =>
     invoke<Manifest>("update_project", { path, update }),
   readScene: (path, id) => invoke<SceneContent>("read_scene", { path, id }),
-  async writeScene(path, id, body, words, yjsBase64, notes, node) {
-    await invoke("write_scene", { path, id, body, words, yjsBase64, notes });
+  async writeScene(path, id, body, words, yjsBase64, notes, node, guard) {
+    await invoke("write_scene", { path, id, body, words, yjsBase64, notes, guard });
     const db = await indexFor(path);
     await upsertDocument(db, {
       id,

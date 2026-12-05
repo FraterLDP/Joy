@@ -222,6 +222,42 @@ fn mirror(app: &AppHandle, dir: &Path) -> Result<()> {
     let mut remote = BTreeMap::new();
     local_files(&dir, Path::new(""), &mut local)?;
     remote_files(app, &tree, Path::new(""), &mut remote)?;
+    // A missing path by itself is never a deletion. Only act on Joy's explicit
+    // archival receipt, and retain a verified copy in the selected tree first.
+    let archive_root = dir.join(".joy/conflicts");
+    if archive_root.exists() {
+        for batch in fs::read_dir(&archive_root)? {
+            let batch = batch?.path();
+            let retired = batch.join("retired");
+            if !retired.is_dir() {
+                continue;
+            }
+            let mut receipts = BTreeMap::new();
+            local_files(&retired, Path::new(""), &mut receipts)?;
+            for rel in receipts.keys() {
+                if local.contains_key(rel) {
+                    continue;
+                }
+                if let Some((uri, _)) = remote.get(rel) {
+                    let bytes = app.android_fs().read(uri)?;
+                    let archive = Path::new(".joy/conflicts")
+                        .join(stamp())
+                        .join("previous")
+                        .join(rel);
+                    publish(app, &tree, &archive, None, &bytes)?;
+                    if app.android_fs().read(uri)? != bytes {
+                        return Err("Shared file changed during archive; retry.".into());
+                    }
+                    app.android_fs().remove_file(uri)?;
+                    remote.remove(rel);
+                }
+                let done = batch.join("archived").join(rel);
+                fs::create_dir_all(done.parent().unwrap())?;
+                fs::rename(retired.join(rel), done)?;
+                baseline.remove(rel);
+            }
+        }
+    }
     let keys: BTreeSet<_> = local.keys().chain(remote.keys()).cloned().collect();
     for rel in keys {
         let left = local.get(&rel).copied();

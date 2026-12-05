@@ -32,6 +32,13 @@ export interface ProjectUpdate {
   ai?: Manifest["ai"];
 }
 
+export interface SceneWriteGuard {
+  yjsBase64: string | null;
+  notes: MarginNote[];
+  body: string;
+  archive: boolean;
+}
+
 export interface ProjectApi {
   recent(): Promise<RecentProject[]>;
   pickDirectory(): Promise<string | null>;
@@ -48,6 +55,7 @@ export interface ProjectApi {
     yjsBase64: string | null,
     notes: MarginNote[],
     node: NodeMeta,
+    guard?: SceneWriteGuard,
   ): Promise<void>;
   createNode(path: string, parentId: string | null, kind: string, title: string): Promise<NodeMeta>;
   renameNode(path: string, id: string, title: string): Promise<NodeMeta>;
