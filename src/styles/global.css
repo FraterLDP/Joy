@@ -573,6 +573,77 @@ select {
   margin-top: 0.8rem;
 }
 
+.plot-desk {
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 2rem;
+}
+
+.plot-tools {
+  padding: 0.75rem 1rem 0;
+}
+
+.plot-tools input,
+.plot-tools select {
+  width: 11rem;
+  max-width: 100%;
+}
+
+.board {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.8rem 1rem;
+}
+
+.board-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(9rem, 1fr);
+  gap: 0.4rem;
+}
+
+.board-head {
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}
+
+.plot-label,
+.board-col-title {
+  padding: 0.35rem;
+}
+
+.plot-label {
+  border-left: 3px solid var(--ember);
+}
+
+.board-cell {
+  min-height: 5.5rem;
+  border: 1px dashed var(--line);
+  border-radius: 0.6rem;
+  padding: 0.3rem;
+  background: var(--paper-raised);
+}
+
+.board-cell.over {
+  background: var(--wash);
+}
+
+.plot-card {
+  display: grid;
+  width: 100%;
+  margin-bottom: 0.3rem;
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  border-radius: 0.5rem;
+  background: var(--paper);
+  padding: 0.35rem 0.45rem;
+  text-align: left;
+}
+
+.card-editor {
+  margin: 0.8rem 1rem;
+}
+
 .toggle {
   display: flex;
   align-items: center;
