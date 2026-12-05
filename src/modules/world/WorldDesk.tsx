@@ -61,6 +61,7 @@ const TYPE_COLORS: Record<string, string> = {
   character: "#2048ff",
   place: "#16a34a",
   faction: "#ea580c",
+  deity: "#b45309",
   item: "#ca8a04",
   creature: "#0d9488",
   culture: "#db2777",

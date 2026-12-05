@@ -17,6 +17,9 @@ struct Stored {
     body: String,
 }
 
+/// The first book of a new project. Matches the binder, which names the next one "Book 2".
+pub const FIRST_BOOK_TITLE: &str = "Book 1";
+
 pub fn create_project(parent: &Path, name: &str) -> AppResult<OpenedProject> {
     let name = clean_name(name)?;
     if !parent.is_dir() {
@@ -57,7 +60,9 @@ pub fn create_project(parent: &Path, name: &str) -> AppResult<OpenedProject> {
 
     let docs = vec![
         blank(&series_id, "series", &name, None, 0, &now),
-        blank(&book_id, "book", &name, Some(series_id.clone()), 0, &now),
+        // The series carries the project name; the first book gets its own so the
+        // binder does not list the same name twice.
+        blank(&book_id, "book", FIRST_BOOK_TITLE, Some(series_id.clone()), 0, &now),
         blank(
             &chapter_id,
             "chapter",
@@ -1035,6 +1040,15 @@ mod tests {
         let project = create_project(dir.path(), "Lantern Glass").unwrap();
         assert!(project.path.ends_with("Lantern Glass"));
         assert_eq!(project.nodes.len(), 4);
+        let title_of = |kind: &str| {
+            project
+                .nodes
+                .iter()
+                .find(|node| node.kind == kind)
+                .map(|node| node.title.clone())
+        };
+        assert_eq!(title_of("series").as_deref(), Some("Lantern Glass"));
+        assert_eq!(title_of("book").as_deref(), Some(FIRST_BOOK_TITLE));
         assert!(project.manifest.features.margin_notes);
         assert!(!project.manifest.features.ai);
         let id = scene_id(&project);
