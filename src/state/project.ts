@@ -3,6 +3,7 @@ import { sessionDelta } from "@/data/words";
 import type {
   Features,
   Manifest,
+  ProjectAi,
   MarginNote,
   NodeMeta,
   OpenedProject,
@@ -35,7 +36,7 @@ interface ProjectState {
     id: string,
     body: string,
     words: number,
-    yjsBase64: string,
+    yjsBase64: string | null,
     notes: MarginNote[],
   ) => Promise<void>;
   createNode: (parentId: string | null, kind: string, title: string) => Promise<void>;
@@ -43,6 +44,7 @@ interface ProjectState {
   moveNode: (id: string, parentId: string | null, orderedIds: string[]) => Promise<void>;
   deleteNode: (id: string) => Promise<void>;
   updateFeatures: (features: Features) => Promise<void>;
+  updateAi: (ai: ProjectAi) => Promise<void>;
   updateGoal: (words: number) => Promise<void>;
   renameProject: (name: string) => Promise<void>;
   search: (query: string) => Promise<void>;
@@ -265,6 +267,9 @@ export const useProject = create<ProjectState>((set, get) => ({
   async updateFeatures(features) {
     await patchManifest(set, get, { features });
   },
+  async updateAi(ai) {
+    await patchManifest(set, get, { ai });
+  },
   async updateGoal(words) {
     await patchManifest(set, get, { sessionGoalWords: words });
   },
@@ -372,7 +377,7 @@ export const useProject = create<ProjectState>((set, get) => ({
 async function patchManifest(
   set: (partial: Partial<ProjectState>) => void,
   get: () => ProjectState,
-  update: { features?: Features; sessionGoalWords?: number; name?: string },
+  update: { features?: Features; sessionGoalWords?: number; name?: string; ai?: ProjectAi },
 ) {
   const opened = get().opened;
   if (!opened) return;

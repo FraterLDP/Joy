@@ -42,6 +42,65 @@ impl Default for Features {
     }
 }
 
+fn preview_on() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AiContext {
+    #[serde(default)]
+    pub book_ids: Option<Vec<String>>,
+    #[serde(default)]
+    pub chapter_ids: Option<Vec<String>>,
+    #[serde(default)]
+    pub entry_ids: Option<Vec<String>>,
+}
+
+impl Default for AiContext {
+    fn default() -> Self {
+        Self {
+            book_ids: None,
+            chapter_ids: None,
+            entry_ids: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectAi {
+    #[serde(default)]
+    pub sanctuary: bool,
+    #[serde(default = "ai_off")]
+    pub privacy: String,
+    #[serde(default = "preview_on")]
+    pub preview: bool,
+    #[serde(default)]
+    pub host: String,
+    #[serde(default)]
+    pub model: String,
+    #[serde(default)]
+    pub context: AiContext,
+}
+
+fn ai_off() -> String {
+    "off".into()
+}
+
+impl Default for ProjectAi {
+    fn default() -> Self {
+        Self {
+            sanctuary: false,
+            privacy: ai_off(),
+            preview: true,
+            host: String::new(),
+            model: String::new(),
+            context: AiContext::default(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Manifest {
@@ -52,6 +111,8 @@ pub struct Manifest {
     pub updated: String,
     pub features: Features,
     pub session_goal_words: u32,
+    #[serde(default)]
+    pub ai: ProjectAi,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -200,6 +261,8 @@ pub struct ProjectUpdate {
     pub features: Option<Features>,
     pub session_goal_words: Option<u32>,
     pub last_scene_id: Option<String>,
+    #[serde(default)]
+    pub ai: Option<ProjectAi>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

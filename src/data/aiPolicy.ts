@@ -1,0 +1,110 @@
+export type PrivacyLevel = "off" | "vault" | "connected";
+export type AiHost = "" | "ollama" | "lmstudio" | "anthropic" | "openai";
+
+export interface AiCitation {
+  id: string;
+  title: string;
+}
+
+export interface AiPacket {
+  purpose: string;
+  prompt: string;
+  sentText: string;
+  citations: AiCitation[];
+}
+
+export interface AiGateInput {
+  edition: "classic" | "pioneer";
+  sanctuary: boolean;
+  privacy: PrivacyLevel;
+  preview: boolean;
+  confirmed: boolean;
+}
+
+export type AiGate =
+  { action: "block"; reason: string } | { action: "preview" } | { action: "send" };
+
+export interface ContextChoice {
+  bookIds: string[] | null;
+  chapterIds: string[] | null;
+  entryIds: string[] | null;
+}
+
+export interface PacketSource {
+  purpose: string;
+  question: string;
+  entries: { id: string; title: string; entryType: string; body: string }[];
+  scenes: { id: string; title: string; body: string }[];
+}
+
+export function gateAi(input: AiGateInput): AiGate {
+  if (input.edition === "classic") {
+    return { action: "block", reason: "This build has no AI. Nothing is sent." };
+  }
+  if (input.sanctuary) {
+    return { action: "block", reason: "Sanctuary seals this project. AI stays off." };
+  }
+  if (input.privacy === "off") {
+    return { action: "block", reason: "AI is off for this project." };
+  }
+  if (input.preview && !input.confirmed) return { action: "preview" };
+  return { action: "send" };
+}
+
+export function shouldSend(gate: AiGate): boolean {
+  return gate.action === "send";
+}
+
+export function selectById<T extends { id: string }>(items: T[], ids: string[] | null): T[] {
+  if (ids === null) return items;
+  const allowed = new Set(ids);
+  return items.filter((item) => allowed.has(item.id));
+}
+
+export function buildPacket(source: PacketSource): AiPacket {
+  const entries = source.entries.map(
+    (entry) => `Entry: ${entry.title} (${entry.entryType}, ${entry.id})\n${entry.body}`,
+  );
+  const scenes = source.scenes.map((scene) => `Scene: ${scene.title} (${scene.id})\n${scene.body}`);
+  return {
+    purpose: source.purpose,
+    prompt: source.question,
+    sentText: [...entries, ...scenes].join("\n\n"),
+    citations: [
+      ...source.entries.map((entry) => ({ id: entry.id, title: entry.title })),
+      ...source.scenes.map((scene) => ({ id: scene.id, title: scene.title })),
+    ],
+  };
+}
+
+export interface SavedAi {
+  sanctuary: boolean;
+  privacy: PrivacyLevel;
+  preview: boolean;
+  host: AiHost;
+  model: string;
+  context: ContextChoice;
+}
+
+export interface AskInput extends PacketSource {
+  edition: "classic" | "pioneer";
+  sanctuary: boolean;
+  privacy: PrivacyLevel;
+  preview: boolean;
+  confirmed: boolean;
+}
+
+export function prepareAsk(input: AskInput): { gate: AiGate; packet: AiPacket } {
+  return { gate: gateAi(input), packet: buildPacket(input) };
+}
+
+export function savedAi(ai: SavedAi): SavedAi {
+  return {
+    sanctuary: ai.sanctuary,
+    privacy: ai.privacy,
+    preview: ai.preview,
+    host: ai.host,
+    model: ai.model,
+    context: ai.context,
+  };
+}

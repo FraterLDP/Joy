@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import { aiAvailable } from "@joy/ai";
+import { AskBox } from "@/components/AskBox";
 import { repeatedNewNames } from "@/data/focus";
+import { defaultProjectAi } from "@/data/types";
 import { fieldsFor } from "@/data/templates";
 import { sessionWords, useProject } from "@/state/project";
 import { useUi } from "@/state/ui";
@@ -142,23 +145,43 @@ export function Composition() {
                 }))}
               />
             ) : (
-              <SceneEditor
-                key={scene.id}
-                scene={scene}
-                notesEnabled={features.marginNotes}
-                onDirty={markDirty}
-                onWords={setLiveWords}
-                onSave={saveScene}
-                mentions={entries.map((entry) => ({
-                  id: entry.id,
-                  name: entry.title,
-                  aliases: entry.aliases,
-                }))}
-                onOpenMention={(id) => {
-                  useWorld.getState().openEntry(id);
-                  useUi.getState().setSection("world");
-                }}
-              />
+              <>
+                <SceneEditor
+                  key={scene.id}
+                  scene={scene}
+                  notesEnabled={features.marginNotes}
+                  onDirty={markDirty}
+                  onWords={setLiveWords}
+                  onSave={saveScene}
+                  mentions={entries.map((entry) => ({
+                    id: entry.id,
+                    name: entry.title,
+                    aliases: entry.aliases,
+                  }))}
+                  onOpenMention={(id) => {
+                    useWorld.getState().openEntry(id);
+                    useUi.getState().setSection("world");
+                  }}
+                />
+                {aiAvailable() ? (
+                  <AskBox
+                    label="Ask the margin"
+                    purpose="Margin note"
+                    question="Leave a short note about this scene. Do not rewrite the prose."
+                    ai={opened.manifest.ai ?? defaultProjectAi()}
+                    source={{
+                      entries: entries.map((entry) => ({
+                        id: entry.id,
+                        title: entry.title,
+                        entryType: entry.entryType,
+                        body: entry.body,
+                      })),
+                      scenes: [{ id: scene.id, title: sceneTitle, body: scene.body }],
+                    }}
+                    onAnswer={(text) => useUi.getState().requestCapture(text)}
+                  />
+                ) : null}
+              </>
             )}
           </>
         ) : (

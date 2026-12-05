@@ -15,8 +15,8 @@ export default defineConfig({
       "@": path.resolve(root, "src"),
       "@joy/ai":
         edition === "pioneer"
-          ? path.resolve(root, "src/pioneer/ai/index.ts")
-          : path.resolve(root, "src/ai/stub.ts"),
+          ? path.resolve(root, "src/pioneer/ai/index.tsx")
+          : path.resolve(root, "src/ai/stub.tsx"),
     },
   },
   define: {
@@ -40,6 +40,6 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "pioneer/**/*.test.ts"],
   },
 });
