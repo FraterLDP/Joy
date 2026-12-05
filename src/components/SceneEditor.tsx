@@ -4,7 +4,7 @@ import { Placeholder } from "@tiptap/extension-placeholder";
 import { Markdown } from "@tiptap/markdown";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as Y from "yjs";
 import type { MentionEntry } from "@/data/mentions";
 import { stripNoteMarkup } from "@/data/notes";
@@ -44,9 +44,20 @@ export function SceneEditor({
   onWords,
   mentions = [],
   onOpenMention,
+  header,
+  marginTop,
+  marginBottom,
+  showMargin = true,
 }: {
   scene: SceneContent;
   notesEnabled: boolean;
+  /** Shown above the page, inside the page column (the scene title). */
+  header?: ReactNode;
+  /** Shown in the right margin before the notes (continuity flags). */
+  marginTop?: ReactNode;
+  /** Shown in the right margin after the notes (Ask the margin, gentle offers). */
+  marginBottom?: ReactNode;
+  showMargin?: boolean;
   mentions?: MentionEntry[];
   onOpenMention?: (id: string) => void;
   onSave: (
@@ -65,6 +76,23 @@ export function SceneEditor({
   const [draft, setDraft] = useState("");
   const [asking, setAsking] = useState(false);
   const notesRef = useRef(notes);
+  const columnRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const [bar, setBar] = useState<{ left: number; top: number } | null>(null);
+  const placeBar = (current: Editor) => {
+    const column = columnRef.current;
+    const { from, to, empty } = current.state.selection;
+    if (empty || !column) {
+      setBar(null);
+      return;
+    }
+    const start = current.view.coordsAtPos(from);
+    const end = current.view.coordsAtPos(to);
+    const box = column.getBoundingClientRect();
+    const middle = start.top === end.top ? (start.left + end.right) / 2 : start.left + 90;
+    const left = Math.min(Math.max(middle - box.left, 150), Math.max(150, box.width - 150));
+    setBar({ left, top: start.top - box.top - 8 });
+  };
   const seeded = useRef(false);
   const capture = useUi((state) => state.capture);
   const mentionBox = useRef({ entries: mentions, open: onOpenMention });
@@ -97,6 +125,12 @@ export function SceneEditor({
       ),
     ],
     editorProps: { attributes: { class: "manuscript", "aria-label": "Manuscript" } },
+    onSelectionUpdate: ({ editor: current }) => placeBar(current),
+    onFocus: ({ editor: current }) => placeBar(current),
+    onBlur: ({ event }) => {
+      const next = event.relatedTarget;
+      if (!(next instanceof Node) || !barRef.current?.contains(next)) setBar(null);
+    },
     onCreate: ({ editor: created }) => {
       if (
         !seeded.current &&
@@ -178,34 +212,52 @@ export function SceneEditor({
 
   return (
     <>
-      <div className="page-column">
-        <div className="format-bar" role="toolbar" aria-label="Formatting">
-          <FormatButton editor={editor} name="bold" label="Bold" />
-          <FormatButton editor={editor} name="italic" label="Italic" />
-          <FormatButton editor={editor} name="heading" label="Heading" />
-          <FormatButton editor={editor} name="blockquote" label="Quote" />
-          {notesEnabled ? (
-            <button
-              type="button"
-              disabled={!selected}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => {
-                setAsking(true);
-                setDraft("");
-              }}
-            >
-              Margin note
-            </button>
-          ) : null}
-        </div>
+      <div className="page-column" ref={columnRef}>
+        {header}
         <EditorContent editor={editor} />
+        {bar && selected ? (
+          <div
+            ref={barRef}
+            className="format-float"
+            role="toolbar"
+            aria-label="Formatting"
+            style={{ left: bar.left, top: bar.top }}
+            onBlur={(event) => {
+              const next = event.relatedTarget;
+              const inside =
+                next instanceof Node &&
+                (barRef.current?.contains(next) || editor?.view.dom.contains(next));
+              if (!inside) setBar(null);
+            }}
+          >
+            <FormatButton editor={editor} name="bold" label="Bold" short="B" />
+            <FormatButton editor={editor} name="italic" label="Italic" short="I" />
+            <FormatButton editor={editor} name="heading" label="Heading" short="H" />
+            <FormatButton editor={editor} name="blockquote" label="Quote" short="“ ”" />
+            {notesEnabled ? (
+              <button
+                className="note-button"
+                type="button"
+                disabled={!selected}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  setAsking(true);
+                  setDraft("");
+                  setBar(null);
+                }}
+              >
+                Margin note
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
-      {notesEnabled ? (
-        <aside className="margin" aria-label="Margin notes">
-          <p className="kind">Margin</p>
-          {asking && editor ? (
+      {showMargin ? (
+        <aside className="margin" aria-label={notesEnabled ? "Margin notes" : "Margin"}>
+          {marginTop}
+          {notesEnabled && asking && editor ? (
             <form
-              className="note-card"
+              className="note-item"
               onSubmit={(event) => {
                 event.preventDefault();
                 const quote = editor.state.doc.textBetween(
@@ -231,7 +283,11 @@ export function SceneEditor({
             >
               <label className="field">
                 <span>Note</span>
-                <textarea value={draft} onChange={(event) => setDraft(event.target.value)} />
+                <textarea
+                  autoFocus
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value)}
+                />
               </label>
               <div className="actions">
                 <button className="primary" type="submit">
@@ -243,39 +299,42 @@ export function SceneEditor({
               </div>
             </form>
           ) : null}
-          {notes.map((note) => (
-            <article className="note-card" key={note.id}>
-              <p className="quiet">“{note.quote}”</p>
-              <textarea
-                value={note.body}
-                aria-label="Margin note"
-                onChange={(event) => {
-                  const next = notes.map((item) =>
-                    item.id === note.id ? { ...item, body: event.target.value } : item,
-                  );
-                  setNotes(next);
-                  notesRef.current = next;
-                  schedule();
-                }}
-              />
-              <button
-                className="texty"
-                type="button"
-                onClick={() => {
-                  if (editor) clearNoteMark(editor, note.id);
-                  const next = notes.filter((item) => item.id !== note.id);
-                  setNotes(next);
-                  notesRef.current = next;
-                  void save();
-                }}
-              >
-                Remove note
-              </button>
-            </article>
-          ))}
-          {notes.length === 0 && !asking ? (
+          {notesEnabled
+            ? notes.map((note) => (
+                <article className="note-item" key={note.id}>
+                  <p className="quote">“{note.quote}”</p>
+                  <textarea
+                    value={note.body}
+                    aria-label="Margin note"
+                    onChange={(event) => {
+                      const next = notes.map((item) =>
+                        item.id === note.id ? { ...item, body: event.target.value } : item,
+                      );
+                      setNotes(next);
+                      notesRef.current = next;
+                      schedule();
+                    }}
+                  />
+                  <button
+                    className="texty"
+                    type="button"
+                    onClick={() => {
+                      if (editor) clearNoteMark(editor, note.id);
+                      const next = notes.filter((item) => item.id !== note.id);
+                      setNotes(next);
+                      notesRef.current = next;
+                      void save();
+                    }}
+                  >
+                    Remove note
+                  </button>
+                </article>
+              ))
+            : null}
+          {notesEnabled && notes.length === 0 && !asking ? (
             <p className="quiet">Select a sentence to leave a note in the margin.</p>
           ) : null}
+          {marginBottom}
         </aside>
       ) : null}
     </>
@@ -286,15 +345,19 @@ function FormatButton({
   editor,
   name,
   label,
+  short,
 }: {
   editor: Editor | null;
   name: "bold" | "italic" | "heading" | "blockquote";
   label: string;
+  short: string;
 }) {
   const active = editor?.isActive(name) ?? false;
   return (
     <button
       type="button"
+      aria-label={label}
+      title={label}
       aria-pressed={active}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => {
@@ -306,7 +369,18 @@ function FormatButton({
         else chain.toggleBlockquote().run();
       }}
     >
-      {label}
+      <span
+        aria-hidden="true"
+        style={
+          name === "italic"
+            ? { fontStyle: "italic" }
+            : name === "bold"
+              ? { fontWeight: 700 }
+              : undefined
+        }
+      >
+        {short}
+      </span>
     </button>
   );
 }

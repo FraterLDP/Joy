@@ -24,6 +24,11 @@ async function skipWizard(page: Page) {
   });
 }
 
+// Snapshots, focus choices, and new entries now sit behind a button in the top bar.
+async function openMenu(page: Page, name: "Versions" | "Focus" | "New entry") {
+  await page.getByRole("button", { name, exact: true }).click();
+}
+
 async function openDesk(page: Page) {
   await skipWizard(page);
   await page.goto("/");
@@ -55,13 +60,15 @@ test("settings lists connector suggestions before any are accepted", async ({ pa
 
 test("a scene snapshot stays until the writer removes it", async ({ page }) => {
   await openDesk(page);
+  await openMenu(page, "Versions");
   await page.getByRole("button", { name: "Snapshot scene" }).click();
-  await expect(page.getByText("Versions")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Snapshot ·/ })).toBeVisible();
   await page.getByRole("button", { name: /Snapshot ·/ }).click();
   await expect(page.getByRole("heading", { name: "Snapshot" })).toBeVisible();
   await page.getByRole("button", { name: "Back to the page" }).click();
+  await openMenu(page, "Versions");
   await page.getByRole("button", { name: "Remove" }).click();
-  await expect(page.getByText("Versions")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Snapshot ·/ })).toHaveCount(0);
 });
 
 test("creates a project, autosaves a scene, and keeps the words", async ({ page }) => {
@@ -76,6 +83,7 @@ test("creates a project, autosaves a scene, and keeps the words", async ({ page 
 test("adds a canon entry, a map pin, a timeline event, and a beat sheet", async ({ page }) => {
   await openDesk(page);
   await page.getByRole("button", { name: "World", exact: true }).click();
+  await openMenu(page, "New entry");
   await page.getByRole("button", { name: "Character", exact: true }).click();
   const name = page.getByLabel("Entry name");
   await name.fill("Ada Voss");
@@ -107,12 +115,14 @@ test("continuity warning hides the suggestion and proactive shows it", async ({ 
   await page.keyboard.insertText("Harbour kept the light.");
   await expect(page.getByText("Saved")).toBeVisible();
   await page.getByRole("button", { name: "World", exact: true }).click();
+  await openMenu(page, "New entry");
   await page.getByRole("button", { name: "Place", exact: true }).click();
   const name = page.getByLabel("Entry name");
   await name.fill("Harbor");
   await name.blur();
   await page.getByRole("button", { name: "Composition", exact: true }).click();
-  await page.getByText("Import and continuity").click();
+  // Continuity now lives in the right margin and opens by itself when there is a flag.
+  await expect(page.getByText("Continuity", { exact: true })).toBeVisible();
   await expect(page.getByText(/Harbour in Scene 1 is one letter from Harbor/)).toBeVisible();
   await expect(page.getByText("Add the other spelling as an alias")).toHaveCount(0);
   await page.getByLabel("Continuity mode").selectOption("proactive");
@@ -121,7 +131,8 @@ test("continuity warning hides the suggestion and proactive shows it", async ({ 
 
 test("imports a markdown file and a docx file", async ({ page }) => {
   await openDesk(page);
-  await page.getByText("Import and continuity").click();
+  // Import now lives in Settings.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   const input = page.getByLabel("Import a file");
   await input.setInputFiles({
     name: "sample.md",
@@ -156,11 +167,13 @@ test("imports a markdown file and a docx file", async ({ page }) => {
 test("focus mode ends on the button, words, pages, and a timer", async ({ page }) => {
   await openDesk(page);
 
+  await openMenu(page, "Focus");
   await page.getByRole("button", { name: "Begin" }).click();
   await page.getByRole("button", { name: "End focus" }).click();
   await expect(page.getByRole("dialog")).toContainText("words this sitting");
   await page.getByRole("button", { name: "Keep writing" }).click();
 
+  await openMenu(page, "Focus");
   await page.getByLabel("End focus by").selectOption("words");
   await page.getByLabel("Focus target").fill("1");
   await page.getByRole("button", { name: "Begin" }).click();
@@ -169,6 +182,7 @@ test("focus mode ends on the button, words, pages, and a timer", async ({ page }
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.getByRole("button", { name: "Keep writing" }).click();
 
+  await openMenu(page, "Focus");
   await page.getByLabel("End focus by").selectOption("pages");
   await page.getByLabel("Focus target").fill("1");
   await page.getByRole("button", { name: "Begin" }).click();
@@ -199,6 +213,7 @@ test("a long scene still accepts a keystroke and saves", async ({ page }) => {
 test("a one-minute focus timer ends without waiting a minute", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-12-05T18:00:00Z") });
   await openDesk(page);
+  await openMenu(page, "Focus");
   await page.getByLabel("End focus by").selectOption("timer");
   await page.getByLabel("Focus target").fill("1");
   await page.getByRole("button", { name: "Begin" }).click();

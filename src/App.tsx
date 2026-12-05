@@ -2,9 +2,10 @@ import { useEffect } from "react";
 import { FocusBar } from "@/components/FocusBar";
 import { FocusReport } from "@/components/FocusReport";
 import { OpeningScreen } from "@/components/OpeningScreen";
-import { Rail } from "@/components/Rail";
 import { Composition } from "@/components/Composition";
 import { SettingsView } from "@/components/SettingsView";
+import { SEARCH_ID, Sidebar } from "@/components/Sidebar";
+import { Desk } from "@/components/TopBar";
 import { Welcome } from "@/components/Welcome";
 import { BrainstormPanel } from "@/modules/brainstorm/BrainstormPanel";
 import { PlotView } from "@/modules/plot/PlotView";
@@ -32,6 +33,11 @@ export function App() {
   }, [projectPath]);
 
   useEffect(() => {
+    // The first-run wizard's Import choice opens the import panel, which lives in Settings.
+    if (projectPath && sessionStorage.getItem("joy-open-import") === "1") setSection("settings");
+  }, [projectPath, setSection]);
+
+  useEffect(() => {
     hydrate();
     void loadRecent();
   }, [hydrate, loadRecent]);
@@ -54,6 +60,21 @@ export function App() {
         event.preventDefault();
         setSection("settings");
       }
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        const focusSearch = () => {
+          const search = document.getElementById(SEARCH_ID);
+          if (!(search instanceof HTMLInputElement)) return false;
+          search.focus();
+          search.select();
+          return true;
+        };
+        // When the sidebar is hidden, show it first and focus once it has drawn.
+        if (!focusSearch()) {
+          if (useUi.getState().railHidden) toggleRail();
+          window.requestAnimationFrame(() => void focusSearch());
+        }
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -71,11 +92,17 @@ export function App() {
   return (
     <div className={focus ? "app-shell focus-lock" : "app-shell"}>
       {railHidden ? (
-        <button className="rail-reveal" type="button" onClick={toggleRail}>
+        <button
+          className="rail-reveal"
+          type="button"
+          aria-label="Show the sidebar"
+          title="Show the sidebar"
+          onClick={toggleRail}
+        >
           Show
         </button>
       ) : (
-        <Rail
+        <Sidebar
           section={section}
           features={features}
           locked={(id) =>
@@ -95,8 +122,16 @@ export function App() {
         {section === "composition" ? <Composition /> : null}
         {section === "plot" ? <PlotView /> : null}
         {section === "world" ? <WorldView /> : null}
-        {section === "brainstorm" ? <BrainstormPanel /> : null}
-        {section === "settings" ? <SettingsView /> : null}
+        {section === "brainstorm" ? (
+          <Desk title="Brainstorm">
+            <BrainstormPanel />
+          </Desk>
+        ) : null}
+        {section === "settings" ? (
+          <Desk title="Settings">
+            <SettingsView />
+          </Desk>
+        ) : null}
       </div>
       <OpeningScreen />
       <FocusReport />

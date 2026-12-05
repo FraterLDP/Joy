@@ -392,13 +392,19 @@ function LeafletMap({
       leafletMap = view;
       view.fitBounds(bounds);
       if (imageUrl) L.imageOverlay(imageUrl, bounds).addTo(view);
-      else L.rectangle(bounds, { color: "#d7c4a4", weight: 0, fillOpacity: 1 }).addTo(view);
+      else
+        L.rectangle(bounds, {
+          className: "map-blank",
+          color: "#eef1ff",
+          weight: 0,
+          fillOpacity: 1,
+        }).addTo(view);
       const visible = new Set(map.layers.filter((layer) => layer.visible).map((layer) => layer.id));
       for (const region of map.regions) {
         if (region.layerId && !visible.has(region.layerId)) continue;
         L.polygon(
           region.points.map(([x, y]) => L.latLng((1 - y) * HEIGHT, x * WIDTH)),
-          { color: "#8d4e34", weight: 1, fillOpacity: 0.2 },
+          { className: "map-region", color: "#2048ff", weight: 1, fillOpacity: 0.2 },
         )
           .bindTooltip(region.label)
           .addTo(view);
@@ -407,7 +413,8 @@ function LeafletMap({
         if (pin.layerId && !visible.has(pin.layerId)) continue;
         const marker = L.circleMarker(L.latLng((1 - pin.y) * HEIGHT, pin.x * WIDTH), {
           radius: pin.id === focusPinId ? 10 : 6,
-          color: "#8d4e34",
+          className: "map-pin",
+          color: "#2048ff",
           fillOpacity: 0.9,
         })
           .bindTooltip(pin.label)

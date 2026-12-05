@@ -24,7 +24,6 @@ export function BrainstormPanel() {
   if (!aiAvailable()) {
     return (
       <section className="placeholder" data-build={moduleMarker()}>
-        <p className="kind">Brainstorm</p>
         <h1>A place to think beside the page.</h1>
         <p className="lede">
           This space is for questions. It does not write the manuscript. Nothing is inserted unless
@@ -66,7 +65,6 @@ export function BrainstormPanel() {
 
   return (
     <section className="placeholder" data-build={moduleMarker()}>
-      <p className="kind">Brainstorm</p>
       <h1>Questions beside the page.</h1>
       <p className="lede">
         Answers stay here. Copy what you want. Nothing is written into the manuscript.

@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
-function Icon({ children }: { children: ReactNode }) {
+function Icon({ children, size = 18 }: { children: ReactNode; size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
       {children}
     </svg>
   );
@@ -11,7 +11,7 @@ function Icon({ children }: { children: ReactNode }) {
 const common = {
   fill: "none",
   stroke: "currentColor",
-  strokeWidth: 1.6,
+  strokeWidth: 1.7,
   strokeLinecap: "round" as const,
   strokeLinejoin: "round" as const,
 };
@@ -69,6 +69,50 @@ export function IconSettings() {
         {...common}
         d="M12 4.5v2.2M12 17.3V19.5M4.5 12h2.2M17.3 12H19.5M6.7 6.7l1.6 1.6M15.7 15.7l1.6 1.6M17.3 6.7l-1.6 1.6M8.3 15.7l-1.6 1.6"
       />
+    </Icon>
+  );
+}
+
+export function IconSearch() {
+  return (
+    <Icon size={15}>
+      <circle {...common} cx="11" cy="11" r="6.5" />
+      <path {...common} d="m20 20-4-4" />
+    </Icon>
+  );
+}
+
+export function IconClock() {
+  return (
+    <Icon size={15}>
+      <circle {...common} cx="12" cy="12" r="8.5" />
+      <path {...common} d="M12 7v5l3 2" />
+    </Icon>
+  );
+}
+
+export function IconFocus() {
+  return (
+    <Icon size={15}>
+      <path {...common} d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4" />
+      <circle {...common} cx="12" cy="12" r="2.5" />
+    </Icon>
+  );
+}
+
+export function IconSidebar() {
+  return (
+    <Icon size={17}>
+      <rect {...common} x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+      <path {...common} d="M9.5 4.5v15" />
+    </Icon>
+  );
+}
+
+export function IconPlus() {
+  return (
+    <Icon size={15}>
+      <path {...common} d="M12 5v14M5 12h14" />
     </Icon>
   );
 }

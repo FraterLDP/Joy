@@ -1,8 +1,16 @@
 import { create } from "zustand";
-import type { FocusSession } from "@/data/focus";
+import type { FocusEnd, FocusMode, FocusSession } from "@/data/focus";
 
 export type ThemeChoice = "system" | "light" | "dark";
 export type Section = "composition" | "plot" | "world" | "brainstorm" | "settings";
+
+/** The focus choices made before pressing Begin. Kept for the session, not saved. */
+export interface FocusDraft {
+  mode: FocusMode;
+  end: FocusEnd;
+  target: number;
+  ambience: boolean;
+}
 
 interface UiState {
   theme: ThemeChoice;
@@ -12,6 +20,7 @@ interface UiState {
   opening: boolean;
   report: { words: number; names: string[] } | null;
   capture: string | null;
+  focusDraft: FocusDraft;
   hydrate: () => void;
   setTheme: (theme: ThemeChoice) => void;
   toggleRail: () => void;
@@ -23,6 +32,7 @@ interface UiState {
   dismissOpening: () => void;
   requestCapture: (text: string) => void;
   takeCapture: () => string | null;
+  setFocusDraft: (draft: Partial<FocusDraft>) => void;
 }
 
 const KEY = "joy-ui";
@@ -39,6 +49,7 @@ export const useUi = create<UiState>((set, get) => ({
   opening: false,
   report: null,
   capture: null,
+  focusDraft: { mode: "drafting", end: "manual", target: 500, ambience: false },
   hydrate() {
     try {
       const raw = localStorage.getItem(KEY);
@@ -90,6 +101,9 @@ export const useUi = create<UiState>((set, get) => ({
     const text = get().capture;
     set({ capture: null });
     return text;
+  },
+  setFocusDraft(draft) {
+    set({ focusDraft: { ...get().focusDraft, ...draft } });
   },
 }));
 

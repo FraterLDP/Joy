@@ -1,7 +1,9 @@
+import { useEffect, useRef } from "react";
 import { AiSettings } from "@joy/ai";
 import { AppUpdates } from "@/components/AppUpdates";
 import { SuggestionReview } from "@/components/SuggestionReview";
 import type { Features } from "@/data/types";
+import { ImportReview } from "@/modules/canon/ImportReview";
 import { useProject } from "@/state/project";
 import { useUi, type ThemeChoice } from "@/state/ui";
 
@@ -62,6 +64,14 @@ export function SettingsView() {
   const busy = useProject((state) => state.busy);
   const theme = useUi((state) => state.theme);
   const setTheme = useUi((state) => state.setTheme);
+  const importRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // The first-run wizard's Import choice lands here, at the import panel.
+    if (sessionStorage.getItem("joy-open-import") !== "1") return;
+    sessionStorage.removeItem("joy-open-import");
+    importRef.current?.scrollIntoView({ block: "start" });
+    importRef.current?.querySelector<HTMLInputElement>('input[type="file"]')?.focus();
+  }, []);
   if (!opened) return null;
   const features = opened.manifest.features;
 
@@ -102,6 +112,7 @@ export function SettingsView() {
                 <button
                   type="button"
                   role="switch"
+                  aria-label={item.label}
                   aria-checked={features[item.key]}
                   disabled={locked}
                   onClick={() => toggle(item.key)}
@@ -113,6 +124,9 @@ export function SettingsView() {
           })}
         </section>
       ))}
+      <div ref={importRef} id="import">
+        <ImportReview />
+      </div>
       <AiSettings />
       <SuggestionReview />
       <AppUpdates />
