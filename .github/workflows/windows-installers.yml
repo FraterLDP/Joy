@@ -27,6 +27,8 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           JOY_EDITION: classic
+        with:
+          includeUpdaterJson: false
       - uses: actions/upload-artifact@v4
         with:
           name: joy-classic-msi
@@ -53,6 +55,7 @@ jobs:
         env:
           JOY_EDITION: pioneer
         with:
+          includeUpdaterJson: false
           args: --features pioneer --config src-tauri/tauri.pioneer.conf.json
       - uses: actions/upload-artifact@v4
         with:
