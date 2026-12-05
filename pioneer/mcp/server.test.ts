@@ -68,4 +68,34 @@ describe("local connector", () => {
     expect(readFileSync(path.join(root, "scenes", "one.md"), "utf8")).not.toContain("Which lamp?");
     writing.close();
   });
+
+  it("acknowledges notifications and refuses unknown methods", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "joy-mcp-"));
+    const server = await startServer({ project: root, token: "desk-token", port: 0 });
+    const address = server.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    const post = (body: unknown) =>
+      fetch(`http://127.0.0.1:${port}/mcp`, {
+        method: "POST",
+        headers: { authorization: "Bearer desk-token", "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    const notified = await post({ jsonrpc: "2.0", method: "notifications/initialized" });
+    expect(notified.status).toBe(202);
+    expect(await notified.text()).toBe("");
+
+    const ping = await call(port, "desk-token", "ping");
+    expect(ping.body.result).toEqual({});
+
+    const unknown = await call(port, "desk-token", "resources/list");
+    expect(unknown.body.error.code).toBe(-32601);
+    expect(unknown.body.result).toBeUndefined();
+
+    const stream = await fetch(`http://127.0.0.1:${port}/mcp`, {
+      headers: { authorization: "Bearer desk-token" },
+    });
+    expect(stream.status).toBe(405);
+    server.close();
+  });
 });

@@ -106,7 +106,26 @@ function PioneerSettings() {
   const [models, setModels] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const [token, setToken] = useState("");
+  const [link, setLink] = useState<ConnectorState>({ state: "idle", message: "" });
+  const [copied, setCopied] = useState(false);
   if (!opened) return null;
+
+  function start(project: string, write: boolean) {
+    setLink({ state: "starting", message: "Starting the connector…" });
+    setCopied(false);
+    void startConnector(project, write)
+      .then((started) => {
+        setToken(started.token);
+        setLink({ state: "running", message: started.note });
+      })
+      .catch((error: unknown) => {
+        setToken("");
+        setLink({
+          state: "failed",
+          message: error instanceof Error ? error.message : String(error),
+        });
+      });
+  }
 
   function save(next: SavedAi) {
     void updateAi(savedAi(next));
@@ -297,22 +316,66 @@ function PioneerSettings() {
       <button
         className="ghost"
         type="button"
+        disabled={link.state === "starting"}
+        aria-busy={link.state === "starting"}
         onClick={() =>
-          void startConnector(
-            opened.path,
-            localStorage.getItem("joy-mcp-write") === "1" && !ai.sanctuary,
-          ).then((started) => {
-            setToken(started.token);
-            setNote(started.note);
-          })
+          start(opened.path, localStorage.getItem("joy-mcp-write") === "1" && !ai.sanctuary)
         }
       >
-        Start connector
+        {link.state === "starting"
+          ? "Starting…"
+          : link.state === "running"
+            ? "Restart connector"
+            : "Start connector"}
       </button>
+      {link.state !== "idle" ? (
+        <div
+          className="connector-status"
+          data-state={link.state}
+          role={link.state === "failed" ? "alert" : "status"}
+        >
+          <p>
+            <strong>
+              {link.state === "starting"
+                ? "Starting"
+                : link.state === "running"
+                  ? "Connector running"
+                  : "The connector did not start"}
+            </strong>
+            {link.message ? ` ${link.message}` : null}
+          </p>
+          {link.state === "running" ? (
+            <>
+              <p className="connector-token">
+                <span>New token</span>
+                <code>{token}</code>
+                <button
+                  className="ghost"
+                  type="button"
+                  onClick={() =>
+                    void navigator.clipboard.writeText(token).then(() => setCopied(true))
+                  }
+                >
+                  {copied ? "Copied" : "Copy token"}
+                </button>
+              </p>
+              <p className="quiet">
+                Each start makes a new token. Update it in every app that connects, or restart only
+                when you need to.
+              </p>
+            </>
+          ) : null}
+        </div>
+      ) : null}
       <pre className="snapshot-card">{connector}</pre>
       {note ? <p>{note}</p> : null}
     </section>
   );
+}
+
+interface ConnectorState {
+  state: "idle" | "starting" | "running" | "failed";
+  message: string;
 }
 
 function emptyAi(): SavedAi {
@@ -354,8 +417,7 @@ async function startConnector(
     const { invoke } = await import("@tauri-apps/api/core");
     return invoke("start_mcp", { project, write });
   }
-  return {
-    token: "browser-preview-has-no-connector",
-    note: "The desktop app starts the connector. From the project folder: node pioneer/mcp/server.mjs",
-  };
+  throw new Error(
+    "The browser preview cannot start it. The desktop app does, or from the project folder: node pioneer/mcp/server.mjs",
+  );
 }
