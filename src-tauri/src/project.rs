@@ -215,10 +215,7 @@ pub fn write_scene(
             .decode(encoded.trim())
             .map_err(|_| AppError::new("The editor state could not be saved."))?;
         let path = sidecar(root, &rel, id, "yjs");
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        fs::write(path, bytes)?;
+        write_bytes_atomic(&path, &bytes)?;
     }
     write_notes_file(root, &rel, id, notes)?;
     touch_manifest(root)?;
@@ -780,9 +777,18 @@ fn write_at(root: &Path, rel: &str, front: &FrontMatter, body: &str) -> AppResul
         fs::create_dir_all(parent)?;
     }
     let text = compose(front, body)?;
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, text)?;
-    fs::rename(tmp, path)?;
+    write_bytes_atomic(&path, text.as_bytes())
+}
+
+fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> AppResult<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut temporary = path.as_os_str().to_owned();
+    temporary.push(".partial");
+    let temporary = PathBuf::from(temporary);
+    fs::write(&temporary, bytes)?;
+    fs::rename(&temporary, path)?;
     Ok(())
 }
 
@@ -873,8 +879,7 @@ fn write_notes_file(
     let file = NotesFile {
         notes: notes.to_vec(),
     };
-    fs::write(path, serde_json::to_string_pretty(&file)?)?;
-    Ok(())
+    write_bytes_atomic(&path, serde_json::to_string_pretty(&file)?.as_bytes())
 }
 
 fn read_manifest(root: &Path) -> AppResult<Manifest> {
@@ -1122,5 +1127,129 @@ mod tests {
         let exported = read_book(&root, &book).unwrap();
         assert_eq!(exported.chapters.len(), 1);
         assert_eq!(exported.chapters[0].scenes[0].body, "Opening line.");
+    }
+
+    #[test]
+    fn reopens_a_project_without_losing_the_scene() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = create_project(dir.path(), "Reopen").unwrap();
+        let root = PathBuf::from(&project.path);
+        let scene = scene_id(&project);
+        write_scene(&root, &scene, "The lamp stayed lit.", 4, Some(&STANDARD.encode(b"ok")), &[])
+            .unwrap();
+        drop(project);
+        let opened = open_project(&root).unwrap();
+        let again = read_scene(&root, &scene_id(&opened)).unwrap();
+        assert_eq!(again.body, "The lamp stayed lit.");
+        assert!(again.yjs_base64.is_some());
+    }
+
+    #[test]
+    fn a_torn_sidecar_does_not_replace_the_manuscript() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = create_project(dir.path(), "Crash").unwrap();
+        let root = PathBuf::from(&project.path);
+        let scene = scene_id(&project);
+        write_scene(
+            &root,
+            &scene,
+            "The sentence that must survive.",
+            6,
+            Some(&STANDARD.encode(b"whole-sidecar")),
+            &[],
+        )
+        .unwrap();
+        let opened = open_project(&root).unwrap();
+        let rel = opened
+            .nodes
+            .iter()
+            .find(|node| node.id == scene)
+            .unwrap()
+            .path
+            .clone();
+        let yjs = root.join(Path::new(&rel).with_file_name(format!("{scene}.yjs")));
+        fs::write(&yjs, b"torn").unwrap();
+        let mut partial = yjs.clone().into_os_string();
+        partial.push(".partial");
+        fs::write(partial, b"not renamed").unwrap();
+        let read = read_scene(&root, &scene).unwrap();
+        assert_eq!(read.body, "The sentence that must survive.");
+        let reopened = open_project(&root).unwrap();
+        assert!(reopened.nodes.iter().any(|node| node.id == scene));
+    }
+
+    #[test]
+    fn stress_a_long_manuscript() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = create_project(dir.path(), "Stress").unwrap();
+        let root = PathBuf::from(&project.path);
+        let book = project
+            .nodes
+            .iter()
+            .find(|node| node.kind == "book")
+            .unwrap()
+            .id
+            .clone();
+        let first_scene = scene_id(&project);
+        let prose = "stone ".repeat(3_000);
+        let started = std::time::Instant::now();
+        write_scene(&root, &first_scene, &prose, 3_000, None, &[]).unwrap();
+        let one_save = started.elapsed();
+        for index in 2..=40 {
+            let chapter = create_node(
+                &root,
+                Some(book.clone()),
+                "chapter",
+                &format!("Chapter {index}"),
+            )
+            .unwrap();
+            let scene = create_node(&root, Some(chapter.id), "scene", &format!("Scene {index}")).unwrap();
+            write_scene(&root, &scene.id, &prose, 3_000, None, &[]).unwrap();
+        }
+        for index in 0..300 {
+            crate::world::write_entry(
+                &root,
+                &crate::world::CanonEntry {
+                    id: format!("person-{index}"),
+                    entry_type: "character".into(),
+                    title: format!("Person {index}"),
+                    aliases: Vec::new(),
+                    tags: Vec::new(),
+                    secret: false,
+                    spoiler_level: 0,
+                    fields: Vec::new(),
+                    progressions: Vec::new(),
+                    links: Vec::new(),
+                    body: String::new(),
+                    created: "2026-12-05T00:00:00Z".into(),
+                    updated: "2026-12-05T00:00:00Z".into(),
+                },
+                None,
+            )
+            .unwrap();
+        }
+        let reopen_started = std::time::Instant::now();
+        let opened = open_project(&root).unwrap();
+        let reopen = reopen_started.elapsed();
+        let words: u32 = opened
+            .nodes
+            .iter()
+            .filter(|node| node.kind == "scene")
+            .map(|node| node.word_count)
+            .sum();
+        assert_eq!(words, 120_000);
+        assert_eq!(
+            opened.nodes.iter().filter(|node| node.kind == "chapter").count(),
+            40
+        );
+        let bundle = crate::world::load_world(&root).unwrap();
+        assert_eq!(bundle.entries.len(), 300);
+        eprintln!(
+            "stress one save {} ms, reopen {} ms",
+            one_save.as_millis(),
+            reopen.as_millis()
+        );
+        assert!(one_save.as_millis() < 500, "one save took {} ms", one_save.as_millis());
+        assert!(reopen.as_millis() < 3_000, "reopen took {} ms", reopen.as_millis());
     }
 }
