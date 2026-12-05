@@ -20,6 +20,7 @@ import type {
   SceneContent,
   SnapshotMeta,
 } from "@/data/types";
+import type { ContinuityState } from "@/data/continuityState";
 import type { BeatTemplate, PlotBoard } from "@/data/plot";
 import type {
   CanonEntry,
@@ -167,6 +168,10 @@ export const tauriApi: ProjectApi = {
   loadPlotTemplates: (path) => invoke<BeatTemplate[]>("load_plot_templates", { path }),
   writePlotTemplates: (path, templates: BeatTemplate[]) =>
     invoke("write_plot_templates", { path, templates }),
+  loadContinuity: (path) => invoke<ContinuityState>("load_continuity", { path }),
+  writeContinuity: (path, state: ContinuityState) => invoke("write_continuity", { path, state }),
+  writeAsset: (path, fileName, bytesBase64) =>
+    invoke<string>("write_asset", { path, fileName, bytesBase64 }),
   async search(path, query) {
     const db = await indexFor(path);
     return searchIndex(db, query);

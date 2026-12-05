@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { booksForEntry } from "@/data/continuity";
 import { mentionedIn, type MentionEntry } from "@/data/mentions";
 import { readerView } from "@/data/secrets";
 import { fieldsFor, slugify, templatesFor } from "@/data/templates";
@@ -48,6 +49,7 @@ export function WorldDesk() {
 }
 
 function Wiki() {
+  const nodes = useProject((state) => state.opened?.nodes ?? []);
   const entries = useWorld((state) => state.bundle.entries);
   const templates = useWorld((state) => state.bundle.templates);
   const prose = useWorld((state) => state.prose);
@@ -162,6 +164,22 @@ function Wiki() {
           entry={entry}
           mentions={mentions.filter((item) => item.id !== entry.id)}
           backlinks={mentionedIn(entry.id, prose, mentions)}
+          books={booksForEntry(
+            entry.id,
+            prose
+              .filter((doc) => doc.kind === "scene")
+              .map((doc) => {
+                const scene = nodes.find((node) => node.id === doc.id);
+                const chapter = nodes.find((node) => node.id === scene?.parentId);
+                const book = nodes.find((node) => node.id === chapter?.parentId);
+                return {
+                  bookTitle: book?.title ?? "This series",
+                  title: doc.title,
+                  body: doc.body,
+                };
+              }),
+            mentions,
+          )}
           others={entries.filter((item) => item.id !== entry.id)}
           onSave={saveEntry}
           onDelete={() => void removeEntry(entry.id)}
@@ -179,6 +197,7 @@ function EntryForm({
   entry,
   mentions,
   backlinks,
+  books,
   others,
   onSave,
   onDelete,
@@ -186,6 +205,7 @@ function EntryForm({
   entry: CanonEntry;
   mentions: MentionEntry[];
   backlinks: { id: string; title: string; kind: string }[];
+  books: string[];
   others: CanonEntry[];
   onSave: (entry: CanonEntry) => Promise<void>;
   onDelete: () => void;
@@ -289,6 +309,10 @@ function EntryForm({
         mentions={mentions}
         onChange={(body) => void onSave({ ...entry, body })}
       />
+      <p className="kind">In the series bible</p>
+      <p className="quiet">
+        {books.length ? `Mentioned in ${books.join(", ")}.` : "Not mentioned in a scene yet."}
+      </p>
       <p className="kind">Mentioned in</p>
       {backlinks.length === 0 ? <p className="quiet">No other page uses this name yet.</p> : null}
       <ul className="recent">

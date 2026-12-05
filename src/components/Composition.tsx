@@ -1,6 +1,8 @@
 import { sessionWords, useProject } from "@/state/project";
 import { useUi } from "@/state/ui";
 import { useWorld } from "@/state/world";
+import { ContinuityPanel } from "@/modules/canon/ContinuityPanel";
+import { ImportReview } from "@/modules/canon/ImportReview";
 import { Binder } from "./Binder";
 import { CompareView } from "./CompareView";
 import { SceneEditor } from "./SceneEditor";
@@ -102,6 +104,11 @@ export function Composition() {
                 after={scene.body}
                 onBack={closeCompare}
                 onRestore={() => void restoreSnapshot(compare.id)}
+                mentions={entries.map((entry) => ({
+                  id: entry.id,
+                  name: entry.title,
+                  aliases: entry.aliases,
+                }))}
               />
             ) : (
               <SceneEditor
@@ -129,6 +136,11 @@ export function Composition() {
             <p className="lede">Or add one from the binder. The page will be empty until you do.</p>
           </div>
         )}
+        <details className="import-panel">
+          <summary>Import and continuity</summary>
+          <ImportReview />
+          <ContinuityPanel />
+        </details>
       </div>
     </div>
   );

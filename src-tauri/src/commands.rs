@@ -4,6 +4,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use tauri::{AppHandle, Manager};
 
 use crate::backup;
+use crate::continuity;
 use crate::model::*;
 use crate::plot;
 use crate::project;
@@ -261,8 +262,31 @@ pub fn load_plot_templates(path: String) -> Result<Vec<plot::BeatTemplate>, Stri
 }
 
 #[tauri::command]
-pub fn write_plot_templates(path: String, templates: Vec<plot::BeatTemplate>) -> Result<(), String> {
+pub fn write_plot_templates(
+    path: String,
+    templates: Vec<plot::BeatTemplate>,
+) -> Result<(), String> {
     plot::write_plot_templates(Path::new(&path), &templates).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn load_continuity(path: String) -> Result<continuity::ContinuityState, String> {
+    continuity::load_continuity(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_continuity(path: String, state: continuity::ContinuityState) -> Result<(), String> {
+    continuity::write_continuity(Path::new(&path), &state).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_asset(
+    path: String,
+    file_name: String,
+    bytes_base64: String,
+) -> Result<String, String> {
+    continuity::write_asset(Path::new(&path), &file_name, &bytes_base64)
+        .map_err(|error| error.to_string())
 }
 
 #[derive(serde::Serialize)]

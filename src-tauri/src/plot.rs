@@ -163,7 +163,10 @@ mod tests {
             &[BeatTemplate {
                 id: "mine".into(),
                 name: "Mine".into(),
-                beats: vec![Beat { name: "Spark".into(), detail: "The first want.".into() }],
+                beats: vec![Beat {
+                    name: "Spark".into(),
+                    detail: "The first want.".into(),
+                }],
             }],
         )
         .unwrap();
