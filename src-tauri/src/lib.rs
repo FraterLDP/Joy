@@ -1,5 +1,6 @@
 mod backup;
 mod commands;
+mod continuity;
 mod error;
 mod frontmatter;
 mod model;
@@ -62,6 +63,9 @@ pub fn run() {
             commands::write_board,
             commands::load_plot_templates,
             commands::write_plot_templates,
+            commands::load_continuity,
+            commands::write_continuity,
+            commands::write_asset,
         ])
         .run(tauri::generate_context!())
         .expect("Joy failed to start");

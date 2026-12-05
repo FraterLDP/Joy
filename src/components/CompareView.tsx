@@ -1,3 +1,5 @@
+import { canonChanges } from "@/data/continuity";
+import type { MentionEntry } from "@/data/mentions";
 import { proseDiff, type DiffPiece } from "@/data/proseDiff";
 
 function Pieces({ pieces }: { pieces: DiffPiece[] }) {
@@ -21,14 +23,17 @@ export function CompareView({
   after,
   onBack,
   onRestore,
+  mentions = [],
 }: {
   label: string;
   before: string;
   after: string;
   onBack: () => void;
   onRestore: () => void;
+  mentions?: MentionEntry[];
 }) {
   const diff = proseDiff(before, after);
+  const changes = canonChanges(before, after, mentions);
   return (
     <section className="compare">
       <header className="compare-head">
@@ -50,6 +55,15 @@ export function CompareView({
           <Pieces pieces={diff.right} />
         </article>
       </div>
+      {changes.added.length || changes.removed.length ? (
+        <p>
+          Canon changes: {changes.added.length ? `now mentions ${changes.added.join(", ")}` : ""}
+          {changes.added.length && changes.removed.length ? ". " : ""}
+          {changes.removed.length ? `no longer mentions ${changes.removed.join(", ")}` : ""}.
+        </p>
+      ) : (
+        <p className="quiet">No canon names changed between these versions.</p>
+      )}
     </section>
   );
 }

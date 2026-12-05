@@ -1,8 +1,10 @@
+import { emptyContinuity, type ContinuityState } from "@/data/continuityState";
 import { emptyBoard, type BeatTemplate, type PlotBoard } from "@/data/plot";
 import { memoryWorldMethods } from "./memoryWorld";
 
 const plotBoards = new Map<string, PlotBoard>();
 const plotTemplates = new Map<string, BeatTemplate[]>();
+const continuityMemory = new Map<string, ContinuityState>();
 import { zipStored } from "@/data/zipStore";
 import { applyMove } from "@/data/tree";
 import {
@@ -349,6 +351,18 @@ export const memoryApi: ProjectApi = {
   },
   async writePlotTemplates(path: string, templates: BeatTemplate[]) {
     plotTemplates.set(path, structuredClone(templates));
+  },
+  async loadContinuity(path: string) {
+    return structuredClone(continuityMemory.get(path) ?? emptyContinuity());
+  },
+  async writeContinuity(path: string, state: ContinuityState) {
+    continuityMemory.set(path, structuredClone(state));
+  },
+  async writeAsset(path: string, fileName: string, bytesBase64: string) {
+    const stored = `${fileName.replace(/[^\w.]+/g, "-")}-${bytesBase64.length}`;
+    const current = continuityMemory.get(path) ?? emptyContinuity();
+    continuityMemory.set(path, current);
+    return stored;
   },
   async listProse(path) {
     const project = requireProject(path);
