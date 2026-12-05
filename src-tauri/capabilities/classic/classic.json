@@ -1,0 +1,7 @@
+{
+  "$schema": "../../gen/schemas/desktop-schema.json",
+  "identifier": "classic",
+  "description": "Classic Joy: files, dialogs, and the project search index. No network permission.",
+  "windows": ["main"],
+  "permissions": ["core:default", "dialog:default", "sql:default", "sql:allow-execute"]
+}

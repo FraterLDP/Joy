@@ -76,14 +76,14 @@ Export a book as Markdown or DOCX from the book menu in the binder. Back up the 
 
 ## Scripts
 
-| Script | What it does |
-| --- | --- |
-| `npm run dev` | Vite only, in-memory project |
-| `npm run tauri:dev` | Classic desktop app |
-| `npm run tauri:dev:pioneer` | Pioneer desktop app |
-| `npm test` | Vitest |
-| `npm run lint` | ESLint and Prettier check |
-| `npm run format` | Prettier write |
-| `npm run cargo:test` | Rust tests |
-| `npm run build:classic` | Classic installer |
-| `npm run build:pioneer` | Pioneer installer |
+| Script                      | What it does                 |
+| --------------------------- | ---------------------------- |
+| `npm run dev`               | Vite only, in-memory project |
+| `npm run tauri:dev`         | Classic desktop app          |
+| `npm run tauri:dev:pioneer` | Pioneer desktop app          |
+| `npm test`                  | Vitest                       |
+| `npm run lint`              | ESLint and Prettier check    |
+| `npm run format`            | Prettier write               |
+| `npm run cargo:test`        | Rust tests                   |
+| `npm run build:classic`     | Classic installer            |
+| `npm run build:pioneer`     | Pioneer installer            |

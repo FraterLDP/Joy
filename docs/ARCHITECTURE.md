@@ -27,17 +27,17 @@ The webview can still call `fetch` on its own. Capabilities do not block that. T
 
 ## Modules
 
-| Area | Where it lives | Role |
-| --- | --- | --- |
-| Shell, themes, rail | `src/components`, `src/styles` | Window chrome. No project rules. |
-| Composition | `src/components/editor`, `src/components/binder` | Manuscript, binder, notes, snapshots. |
-| Plot, World | `src/modules/plot`, `src/modules/world` | Phase 1 screens are quiet placeholders. Their toggles already persist. |
-| Brainstorm | `src/modules/brainstorm` | Guide for connecting a model. It does not import a provider in the classic build. |
-| AI boundary | `src/ai/stub.ts` and `src/pioneer/ai` | Vite aliases `@joy/ai` to the stub in classic and to the pioneer module otherwise. |
-| Data helpers | `src/data` | Word count, tree edits, diff, Markdown and DOCX assembly, index SQL. Pure functions, tested in Vitest. |
-| Persistence port | `src/persistence` | `ProjectApi`. Tauri implements it with commands. A memory implementation exists for the browser dev server and for UI checks. It is not a second product mode. |
-| Project files | `src-tauri/src/project.rs` and neighbors | Create, open, scan, write, move, snapshot, zip. |
-| Search index | `src/data/searchIndex.ts` via the SQL plugin | Schema, rebuild, and query. Tested against Node's built-in SQLite, which speaks the same file format. |
+| Area                | Where it lives                                   | Role                                                                                                                                                           |
+| ------------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shell, themes, rail | `src/components`, `src/styles`                   | Window chrome. No project rules.                                                                                                                               |
+| Composition         | `src/components/editor`, `src/components/binder` | Manuscript, binder, notes, snapshots.                                                                                                                          |
+| Plot, World         | `src/modules/plot`, `src/modules/world`          | Phase 1 screens are quiet placeholders. Their toggles already persist.                                                                                         |
+| Brainstorm          | `src/modules/brainstorm`                         | Guide for connecting a model. It does not import a provider in the classic build.                                                                              |
+| AI boundary         | `src/ai/stub.ts` and `src/pioneer/ai`            | Vite aliases `@joy/ai` to the stub in classic and to the pioneer module otherwise.                                                                             |
+| Data helpers        | `src/data`                                       | Word count, tree edits, diff, Markdown and DOCX assembly, index SQL. Pure functions, tested in Vitest.                                                         |
+| Persistence port    | `src/persistence`                                | `ProjectApi`. Tauri implements it with commands. A memory implementation exists for the browser dev server and for UI checks. It is not a second product mode. |
+| Project files       | `src-tauri/src/project.rs` and neighbors         | Create, open, scan, write, move, snapshot, zip.                                                                                                                |
+| Search index        | `src/data/searchIndex.ts` via the SQL plugin     | Schema, rebuild, and query. Tested against Node's built-in SQLite, which speaks the same file format.                                                          |
 
 Phase 2 canon, maps, timelines, and graphs should land as new folders under `src/modules/world` and new file types under `canon/`, `maps/`, and `timelines/`. Phase 4 rules should be pure functions in `src/data/continuity` with the same test style as the index. Phase 6 providers should implement the interface in `src/pioneer/ai` and must not be imported from classic code.
 
@@ -129,14 +129,14 @@ Search turns the writer's words into a quoted FTS5 prefix query. It does not pas
 
 ## Editions
 
-| | Classic | Pioneer |
-| --- | --- | --- |
-| Script | `npm run tauri:dev` / `npm run build:classic` | `npm run tauri:dev:pioneer` / `npm run build:pioneer` |
-| `JOY_EDITION` | `classic` | `pioneer` |
-| `@joy/ai` alias | `src/ai/stub.ts` | `src/pioneer/ai/index.ts` |
-| Capabilities | `capabilities/classic` | `capabilities/pioneer` |
-| HTTP plugin | not linked | linked, granted, unused in Phase 1 |
-| App id | `app.joy.writer` | `app.joy.writer.pioneer` |
+|                 | Classic                                       | Pioneer                                               |
+| --------------- | --------------------------------------------- | ----------------------------------------------------- |
+| Script          | `npm run tauri:dev` / `npm run build:classic` | `npm run tauri:dev:pioneer` / `npm run build:pioneer` |
+| `JOY_EDITION`   | `classic`                                     | `pioneer`                                             |
+| `@joy/ai` alias | `src/ai/stub.ts`                              | `src/pioneer/ai/index.ts`                             |
+| Capabilities    | `capabilities/classic`                        | `capabilities/pioneer`                                |
+| HTTP plugin     | not linked                                    | linked, granted, unused in Phase 1                    |
+| App id          | `app.joy.writer`                              | `app.joy.writer.pioneer`                              |
 
 `src-tauri/build.rs` points Tauri at one capabilities directory from `JOY_EDITION`. The other directory is not compiled in, so a classic build never grants a permission that only exists on a pioneer plugin.
 
