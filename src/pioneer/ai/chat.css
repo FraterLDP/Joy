@@ -1,0 +1,205 @@
+.joy-chat {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.brainstorm-chat {
+  height: 100%;
+  width: min(100%, 760px);
+  margin: 0 auto;
+  padding: 28px clamp(16px, 5vw, 52px);
+}
+
+.brainstorm-chat h1,
+.chat-header h2 {
+  margin: 0;
+}
+
+.composition:has(.writing-chat) {
+  position: relative;
+}
+
+.writing-chat {
+  position: absolute;
+  z-index: 8;
+  top: 49px;
+  right: 0;
+  bottom: 0;
+  width: min(100vw, 430px);
+  display: flex;
+  flex-direction: column;
+  padding: 18px;
+  gap: 16px;
+  background: var(--paper);
+  border-left: 1px solid var(--field-line);
+  box-shadow: -12px 0 34px #20203312;
+  animation: chat-appear 160ms ease-out;
+}
+
+@keyframes chat-appear {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .writing-chat {
+    animation: none;
+  }
+}
+
+.chat-header,
+.chat-controls {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.chat-header {
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.chat-header h2 {
+  font-size: 1.1rem;
+}
+
+.chat-controls .field {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.chat-canon {
+  align-self: center;
+  white-space: nowrap;
+}
+
+.chat-thread {
+  flex: 1;
+  min-height: 32px;
+  overflow: auto;
+}
+
+.chat-turn {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.chat-turn h3,
+.chat-preview h3 {
+  font-size: 0.83rem;
+  margin: 0;
+  font-weight: 650;
+}
+
+.chat-turn p {
+  margin: 6px 0 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.joy-chat blockquote {
+  margin: 4px 0 8px;
+  padding-left: 10px;
+  border-left: 2px solid var(--field-line);
+  max-height: 96px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-composer {
+  flex: none;
+  padding-top: 12px;
+  border-top: 1px solid var(--field-line);
+}
+
+.chat-composer .field {
+  margin: 0 0 8px;
+}
+
+.chat-composer textarea {
+  min-height: 68px;
+  resize: vertical;
+}
+
+.chat-estimate {
+  margin: 0 0 8px;
+}
+
+.chat-retry {
+  align-self: start;
+}
+
+.chat-state {
+  padding: 16px;
+}
+
+.chat-state a {
+  color: var(--ember);
+  text-decoration: underline;
+}
+
+.chat-preview {
+  max-height: 90dvh;
+  overflow: auto;
+}
+
+.chat-preview pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-modal {
+  width: min(680px, calc(100vw - 32px));
+  max-height: 90dvh;
+  margin: auto;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--field-line);
+  border-radius: 12px;
+  box-shadow: var(--shadow-pop);
+}
+
+.chat-modal::backdrop {
+  background: color-mix(in srgb, var(--chrome) 70%, transparent);
+  backdrop-filter: blur(2px);
+}
+
+.chat-modal .welcome-card {
+  width: 100%;
+  text-align: left;
+}
+
+.chat-composer .primary,
+.chat-modal .primary {
+  background: var(--ember);
+  color: var(--ember-ink);
+}
+
+@media (min-width: 1050px) {
+  .composition:has(> .writing-chat) .work {
+    margin-right: 430px;
+    grid-template-columns: minmax(20px, 0.25fr) minmax(0, 5fr) minmax(132px, 1.7fr);
+  }
+
+  .composition:has(> .writing-chat) .work.no-margin {
+    grid-template-columns: minmax(20px, 0.25fr) minmax(0, 5fr) minmax(20px, 0.25fr);
+  }
+
+  .composition:has(> .writing-chat) .gutter > * {
+    display: none;
+  }
+
+  .composition:has(> .writing-chat) .margin {
+    padding-inline: 14px;
+  }
+}

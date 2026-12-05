@@ -1,3 +1,5 @@
+#[cfg(feature = "pioneer")]
+mod chat;
 mod backup;
 mod keychain;
 mod commands;
@@ -33,6 +35,10 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(feature = "pioneer")]
+            chat::list_chats,
+            #[cfg(feature = "pioneer")]
+            chat::chat_file,
             commands::recent_projects,
             commands::create_project,
             commands::open_project,

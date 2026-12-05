@@ -29,6 +29,8 @@ export interface ProjectAi {
   preview: boolean;
   host: "" | "ollama" | "lmstudio" | "anthropic" | "openai";
   model: string;
+  allowChatInFocus?: boolean;
+  dontSaveChatHistory?: boolean;
   context: AiContextChoice;
 }
 

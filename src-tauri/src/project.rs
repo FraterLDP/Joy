@@ -848,7 +848,7 @@ fn write_at(root: &Path, rel: &str, front: &FrontMatter, body: &str) -> AppResul
     write_bytes_atomic(&path, text.as_bytes())
 }
 
-fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> AppResult<()> {
+pub(crate) fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> AppResult<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -950,7 +950,7 @@ fn write_notes_file(
     write_bytes_atomic(&path, serde_json::to_string_pretty(&file)?.as_bytes())
 }
 
-fn read_manifest(root: &Path) -> AppResult<Manifest> {
+pub(crate) fn read_manifest(root: &Path) -> AppResult<Manifest> {
     let text = fs::read_to_string(root.join("joy.project.json"))?;
     let manifest: Manifest = serde_json::from_str(&text)?;
     if manifest.format_version != FORMAT_VERSION {

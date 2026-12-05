@@ -1,5 +1,9 @@
 export {
   AiSettings,
+  ChatDesk,
+  WritingChat,
+  WritingChatButton,
+  AskSelection,
   aiAvailable,
   currentKey,
   holdKey,
