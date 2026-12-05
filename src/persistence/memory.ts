@@ -97,6 +97,26 @@ function download(name: string, bytes: Uint8Array, type: string) {
   URL.revokeObjectURL(url);
 }
 
+function snapshotGroup(path: string, sceneIds: string[], label: string): SnapshotMeta[] {
+  const project = requireProject(path);
+  const group = id();
+  const made: SnapshotMeta[] = [];
+  for (const sceneId of sceneIds) {
+    const body = project.bodies.get(sceneId)?.body ?? "";
+    const meta: SnapshotMeta = {
+      id: id(),
+      sceneId,
+      label: label.trim() || "Snapshot",
+      wordCount: project.nodes.find((item) => item.id === sceneId)?.wordCount ?? 0,
+      created: stamp(),
+      group,
+    };
+    project.snapshots.set(meta.id, { meta, body });
+    made.push(meta);
+  }
+  return made;
+}
+
 function opened(path: string, project: MemoryProject): OpenedProject {
   return {
     path,
@@ -251,6 +271,23 @@ export const memoryApi: ProjectApi = {
     };
     project.snapshots.set(meta.id, { meta, body });
     return meta;
+  },
+  async snapshotChapter(path, chapterId, label) {
+    const project = requireProject(path);
+    const scenes = project.nodes
+      .filter((item) => item.kind === "scene" && item.parentId === chapterId)
+      .map((item) => item.id);
+    return snapshotGroup(path, scenes, label);
+  },
+  async snapshotProject(path, label) {
+    const project = requireProject(path);
+    const scenes = project.nodes.filter((item) => item.kind === "scene").map((item) => item.id);
+    return snapshotGroup(path, scenes, label);
+  },
+  async deleteSnapshot(path, snapshotId) {
+    const project = requireProject(path);
+    if (!project.snapshots.has(snapshotId)) throw new Error("That snapshot is gone.");
+    project.snapshots.delete(snapshotId);
   },
   async readSnapshot(path, snapshotId) {
     const project = requireProject(path);
