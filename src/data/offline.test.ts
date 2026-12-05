@@ -21,7 +21,7 @@ const NETWORK = [
   /XMLHttpRequest/,
   /new\s+WebSocket\b/,
   /navigator\.sendBeacon/,
-  /https?:\/\/(?!www\.w3\.org\/2000\/svg)/,
+  /https?:\/\/(?!www\.w3\.org\/|www\.idpf\.org\/|purl\.org\/dc\/)/,
 ];
 
 describe("classic offline", () => {

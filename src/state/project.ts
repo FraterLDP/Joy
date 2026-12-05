@@ -58,7 +58,11 @@ interface ProjectState {
   closeCompare: () => void;
   restoreSnapshot: (snapshotId: string) => Promise<void>;
   backup: () => Promise<void>;
-  exportBook: (bookId: string, format: "md" | "docx") => Promise<void>;
+  exportBook: (
+    bookId: string,
+    format: "md" | "docx" | "epub" | "pdf",
+    options?: import("@/data/exportBook").ManuscriptOptions,
+  ) => Promise<void>;
 }
 
 async function api(): Promise<ProjectApi> {
@@ -389,24 +393,27 @@ export const useProject = create<ProjectState>((set, get) => ({
       set({ error: errorMessage(error) });
     }
   },
-  async exportBook(bookId, format) {
+  async exportBook(bookId, format, options) {
     const opened = get().opened;
     if (!opened) return;
     try {
       const client = await api();
       const book = await client.readBook(opened.path, bookId);
       const safe = book.title.replace(/[\\/]+/g, " ").trim() || "book";
-      if (format === "md") {
-        const { bookToMarkdown } = await import("@/data/exportBook");
-        const dest = await client.pickSave(`${safe}.md`);
-        if (!dest) return;
-        await client.writeExportFile(dest, new TextEncoder().encode(bookToMarkdown(book)));
-      } else {
-        const { bookToDocx } = await import("@/data/exportBook");
-        const dest = await client.pickSave(`${safe}.docx`);
-        if (!dest) return;
-        await client.writeExportFile(dest, await bookToDocx(book));
-      }
+      const { bookToDocx, bookToEpub, bookToMarkdown, bookToPdf, defaultManuscript } =
+        await import("@/data/exportBook");
+      const chosen = options ?? defaultManuscript;
+      const bytes =
+        format === "md"
+          ? new TextEncoder().encode(bookToMarkdown(book, chosen))
+          : format === "docx"
+            ? await bookToDocx(book, chosen)
+            : format === "epub"
+              ? bookToEpub(book, chosen)
+              : bookToPdf(book, chosen);
+      const dest = await client.pickSave(`${safe}.${format}`);
+      if (!dest) return;
+      await client.writeExportFile(dest, bytes);
       set({ error: null });
     } catch (error) {
       set({ error: errorMessage(error) });

@@ -153,7 +153,7 @@ export function Binder() {
                         : `Book ${count}`;
                   void createNode(node.id, kind, title);
                 }}
-                onExport={(format) => void exportBook(node.id, format)}
+                onExport={(format, options) => void exportBook(node.id, format, options)}
                 onAskDelete={() => setConfirmId(node.id)}
                 onDelete={() => {
                   setConfirmId(null);
@@ -191,7 +191,15 @@ function TreeRow({
   onSelect: () => void;
   onRename: (title: string) => void;
   onAdd: () => void;
-  onExport: (format: "md" | "docx") => void;
+  onExport: (
+    format: "md" | "docx" | "epub" | "pdf",
+    options: {
+      penName: string;
+      sceneBreaks: boolean;
+      chapterHeadings: boolean;
+      frontMatter: boolean;
+    },
+  ) => void;
   onAskDelete: () => void;
   onDelete: () => void;
 }) {
@@ -201,6 +209,10 @@ function TreeRow({
     });
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(node.title);
+  const [penName, setPenName] = useState("");
+  const [sceneBreaks, setSceneBreaks] = useState(true);
+  const [chapterHeadings, setChapterHeadings] = useState(true);
+  const [frontMatter, setFrontMatter] = useState(true);
   const canAdd = childKind[node.kind] !== undefined;
   return (
     <div
@@ -269,12 +281,51 @@ function TreeRow({
           ) : null}
           {node.kind === "book" ? (
             <>
-              <button type="button" onClick={(event) => closeMenu(event, () => onExport("md"))}>
-                Export Markdown
-              </button>
-              <button type="button" onClick={(event) => closeMenu(event, () => onExport("docx"))}>
-                Export DOCX
-              </button>
+              <label className="field">
+                Pen name
+                <input
+                  aria-label="Pen name"
+                  value={penName}
+                  onChange={(event) => setPenName(event.target.value)}
+                />
+              </label>
+              <label className="quiet">
+                <input
+                  type="checkbox"
+                  checked={sceneBreaks}
+                  onChange={(event) => setSceneBreaks(event.target.checked)}
+                />{" "}
+                Scene breaks
+              </label>
+              <label className="quiet">
+                <input
+                  type="checkbox"
+                  checked={chapterHeadings}
+                  onChange={(event) => setChapterHeadings(event.target.checked)}
+                />{" "}
+                Chapter headings
+              </label>
+              <label className="quiet">
+                <input
+                  type="checkbox"
+                  checked={frontMatter}
+                  onChange={(event) => setFrontMatter(event.target.checked)}
+                />{" "}
+                Title page
+              </label>
+              {(["md", "docx", "epub", "pdf"] as const).map((format) => (
+                <button
+                  key={format}
+                  type="button"
+                  onClick={(event) =>
+                    closeMenu(event, () =>
+                      onExport(format, { penName, sceneBreaks, chapterHeadings, frontMatter }),
+                    )
+                  }
+                >
+                  Export {format === "md" ? "Markdown" : format.toUpperCase()}
+                </button>
+              ))}
             </>
           ) : null}
           <button
