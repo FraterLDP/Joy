@@ -7,6 +7,7 @@ import {
   type AskInput,
   type PrivacyLevel,
   type SavedAi,
+  type SendOptions,
 } from "@/data/aiPolicy";
 import { isTauri } from "@/persistence/api";
 import { useProject } from "@/state/project";
@@ -64,10 +65,7 @@ export function prepareAsk(input: Omit<AskInput, "edition">) {
   return prepare({ ...input, edition: "pioneer" });
 }
 
-export async function sendPacket(
-  packet: AiPacket,
-  options: { host: AiHost; model: string; apiKey: string | null },
-): Promise<string> {
+export async function sendPacket(packet: AiPacket, options: SendOptions): Promise<string> {
   return completeChat(packet, options, fetch);
 }
 
