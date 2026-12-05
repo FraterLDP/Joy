@@ -20,7 +20,7 @@ export function OpeningScreen() {
         <p>
           {people.length ? people.map((person) => person.title).join(", ") : "No characters yet."}
         </p>
-        <p className="lede">{line || "The page is still blank."}</p>
+        <p className="last-line">{line || "The page is still blank."}</p>
         <button className="primary" type="button" onClick={dismiss}>
           Continue
         </button>

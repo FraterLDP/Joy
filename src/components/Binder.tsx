@@ -31,19 +31,16 @@ const childLabel: Record<string, string> = {
   chapter: "scene",
 };
 
-export function Binder() {
+/** The book tree in the sidebar on the writing screen. */
+export function BinderTree() {
   const nodes = useProject((state) => state.opened?.nodes ?? []);
   const activeId = useProject((state) => state.scene?.id ?? null);
-  const hits = useProject((state) => state.hits);
   const selectScene = useProject((state) => state.selectScene);
   const createNode = useProject((state) => state.createNode);
   const renameNode = useProject((state) => state.renameNode);
   const moveNode = useProject((state) => state.moveNode);
   const deleteNode = useProject((state) => state.deleteNode);
-  const search = useProject((state) => state.search);
-  const clearSearch = useProject((state) => state.clearSearch);
   const exportBook = useProject((state) => state.exportBook);
-  const [query, setQuery] = useState("");
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const open = useMemo(() => {
@@ -68,9 +65,9 @@ export function Binder() {
   }
 
   return (
-    <aside className="binder">
-      <div className="binder-head">
-        <p className="kind">Binder</p>
+    <div className="binder-tree">
+      <div className="sidebar-label">
+        <span>Binder</span>
         <button
           className="texty"
           type="button"
@@ -79,92 +76,59 @@ export function Binder() {
           Add series
         </button>
       </div>
-      <label className="search">
-        <span className="quiet">Search</span>
-        <input
-          value={query}
-          placeholder="Search the project"
-          onChange={(event) => {
-            const value = event.target.value;
-            setQuery(value);
-            if (value.trim()) void search(value);
-            else clearSearch();
-          }}
-        />
-      </label>
-      {query.trim() ? (
-        <ul className="recent">
-          {hits.length === 0 ? <li className="quiet">Nothing matched.</li> : null}
-          {hits.map((hit) => (
-            <li key={hit.id}>
-              <button
-                type="button"
-                onClick={() => hit.kind === "scene" && void selectScene(hit.id)}
-              >
-                <strong>{hit.title}</strong>
-                <div className="quiet">{hit.snippet}</div>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-          <SortableContext
-            items={rows.map((node) => node.id)}
-            strategy={verticalListSortingStrategy}
-          >
-            {rows.map((node) => (
-              <TreeRow
-                key={node.id}
-                node={node}
-                depth={depth(nodes, node)}
-                active={node.id === activeId}
-                open={open.has(node.id)}
-                confirming={confirmId === node.id}
-                onOpen={() =>
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+        <SortableContext items={rows.map((node) => node.id)} strategy={verticalListSortingStrategy}>
+          {rows.map((node) => (
+            <TreeRow
+              key={node.id}
+              node={node}
+              depth={depth(nodes, node)}
+              active={node.id === activeId}
+              open={open.has(node.id)}
+              confirming={confirmId === node.id}
+              onOpen={() =>
+                setClosed((current) => {
+                  const next = new Set(current);
+                  if (next.has(node.id)) next.delete(node.id);
+                  else next.add(node.id);
+                  return next;
+                })
+              }
+              onSelect={() => {
+                if (node.kind === "scene") void selectScene(node.id);
+                else
                   setClosed((current) => {
                     const next = new Set(current);
-                    if (next.has(node.id)) next.delete(node.id);
-                    else next.add(node.id);
+                    next.delete(node.id);
                     return next;
-                  })
-                }
-                onSelect={() => {
-                  if (node.kind === "scene") void selectScene(node.id);
-                  else
-                    setClosed((current) => {
-                      const next = new Set(current);
-                      next.delete(node.id);
-                      return next;
-                    });
-                }}
-                onRename={(title) => void renameNode(node.id, title)}
-                onAdd={() => {
-                  const kind = childKind[node.kind];
-                  if (!kind) return;
-                  const count =
-                    nodes.filter((item) => item.kind === kind && item.parentId === node.id).length +
-                    1;
-                  const title =
-                    kind === "chapter"
-                      ? `Chapter ${count}`
-                      : kind === "scene"
-                        ? `Scene ${count}`
-                        : `Book ${count}`;
-                  void createNode(node.id, kind, title);
-                }}
-                onExport={(format, options) => void exportBook(node.id, format, options)}
-                onAskDelete={() => setConfirmId(node.id)}
-                onDelete={() => {
-                  setConfirmId(null);
-                  void deleteNode(node.id);
-                }}
-              />
-            ))}
-          </SortableContext>
-        </DndContext>
-      )}
-    </aside>
+                  });
+              }}
+              onRename={(title) => void renameNode(node.id, title)}
+              onAdd={() => {
+                const kind = childKind[node.kind];
+                if (!kind) return;
+                const count =
+                  nodes.filter((item) => item.kind === kind && item.parentId === node.id).length +
+                  1;
+                const title =
+                  kind === "chapter"
+                    ? `Chapter ${count}`
+                    : kind === "scene"
+                      ? `Scene ${count}`
+                      : `Book ${count}`;
+                void createNode(node.id, kind, title);
+              }}
+              onExport={(format, options) => void exportBook(node.id, format, options)}
+              onAskDelete={() => setConfirmId(node.id)}
+              onDelete={() => {
+                setConfirmId(null);
+                void deleteNode(node.id);
+              }}
+            />
+          ))}
+        </SortableContext>
+      </DndContext>
+    </div>
   );
 }
 
@@ -217,20 +181,18 @@ function TreeRow({
   return (
     <div
       ref={setNodeRef}
-      className={active ? "tree-row active" : "tree-row"}
+      className={`tree-row kind-${node.kind}${active ? " active" : ""}`}
       style={{
         transform: CSS.Transform.toString(transform),
         transition,
-        marginLeft: `${depth * 0.75}rem`,
+        paddingLeft: `${Math.max(0, depth - 1) * 12}px`,
       }}
     >
       {node.kind === "scene" ? (
-        <span className="quiet" aria-hidden="true">
-          ·
-        </span>
+        <span className="dot" aria-hidden="true" />
       ) : (
         <button
-          className="texty"
+          className="twisty"
           type="button"
           aria-label={open ? "Collapse" : "Expand"}
           onClick={onOpen}
@@ -255,87 +217,91 @@ function TreeRow({
         <button
           className="label"
           type="button"
+          title={node.title}
+          aria-current={active ? "true" : undefined}
           onClick={onSelect}
           onDoubleClick={() => setEditing(true)}
         >
           {node.title}
         </button>
       )}
-      <button
-        className="grip"
-        type="button"
-        aria-label={`Reorder ${node.title}`}
-        ref={setActivatorNodeRef}
-        {...attributes}
-        {...listeners}
-      >
-        ⋮⋮
-      </button>
-      <details className="export">
-        <summary aria-label={`Actions for ${node.title}`}>···</summary>
-        <div>
-          {canAdd ? (
-            <button type="button" onClick={(event) => closeMenu(event, onAdd)}>
-              Add {childLabel[node.kind]}
+      <div className="tree-tools">
+        <button
+          className="grip"
+          type="button"
+          aria-label={`Reorder ${node.title}`}
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
+        >
+          ⋮⋮
+        </button>
+        <details className="export">
+          <summary aria-label={`Actions for ${node.title}`}>···</summary>
+          <div>
+            {canAdd ? (
+              <button type="button" onClick={(event) => closeMenu(event, onAdd)}>
+                Add {childLabel[node.kind]}
+              </button>
+            ) : null}
+            {node.kind === "book" ? (
+              <>
+                <label className="field">
+                  Pen name
+                  <input
+                    aria-label="Pen name"
+                    value={penName}
+                    onChange={(event) => setPenName(event.target.value)}
+                  />
+                </label>
+                <label className="quiet">
+                  <input
+                    type="checkbox"
+                    checked={sceneBreaks}
+                    onChange={(event) => setSceneBreaks(event.target.checked)}
+                  />{" "}
+                  Scene breaks
+                </label>
+                <label className="quiet">
+                  <input
+                    type="checkbox"
+                    checked={chapterHeadings}
+                    onChange={(event) => setChapterHeadings(event.target.checked)}
+                  />{" "}
+                  Chapter headings
+                </label>
+                <label className="quiet">
+                  <input
+                    type="checkbox"
+                    checked={frontMatter}
+                    onChange={(event) => setFrontMatter(event.target.checked)}
+                  />{" "}
+                  Title page
+                </label>
+                {(["md", "docx", "epub", "pdf"] as const).map((format) => (
+                  <button
+                    key={format}
+                    type="button"
+                    onClick={(event) =>
+                      closeMenu(event, () =>
+                        onExport(format, { penName, sceneBreaks, chapterHeadings, frontMatter }),
+                      )
+                    }
+                  >
+                    Export {format === "md" ? "Markdown" : format.toUpperCase()}
+                  </button>
+                ))}
+              </>
+            ) : null}
+            <button
+              type="button"
+              onClick={(event) => closeMenu(event, confirming ? onDelete : onAskDelete)}
+            >
+              {confirming ? "Confirm delete" : "Delete"}
             </button>
-          ) : null}
-          {node.kind === "book" ? (
-            <>
-              <label className="field">
-                Pen name
-                <input
-                  aria-label="Pen name"
-                  value={penName}
-                  onChange={(event) => setPenName(event.target.value)}
-                />
-              </label>
-              <label className="quiet">
-                <input
-                  type="checkbox"
-                  checked={sceneBreaks}
-                  onChange={(event) => setSceneBreaks(event.target.checked)}
-                />{" "}
-                Scene breaks
-              </label>
-              <label className="quiet">
-                <input
-                  type="checkbox"
-                  checked={chapterHeadings}
-                  onChange={(event) => setChapterHeadings(event.target.checked)}
-                />{" "}
-                Chapter headings
-              </label>
-              <label className="quiet">
-                <input
-                  type="checkbox"
-                  checked={frontMatter}
-                  onChange={(event) => setFrontMatter(event.target.checked)}
-                />{" "}
-                Title page
-              </label>
-              {(["md", "docx", "epub", "pdf"] as const).map((format) => (
-                <button
-                  key={format}
-                  type="button"
-                  onClick={(event) =>
-                    closeMenu(event, () =>
-                      onExport(format, { penName, sceneBreaks, chapterHeadings, frontMatter }),
-                    )
-                  }
-                >
-                  Export {format === "md" ? "Markdown" : format.toUpperCase()}
-                </button>
-              ))}
-            </>
-          ) : null}
-          <button
-            type="button"
-            onClick={(event) => closeMenu(event, confirming ? onDelete : onAskDelete)}
-          >
-            {confirming ? "Confirm delete" : "Delete"}
-          </button>
-        </div>
-      </details>
+          </div>
+        </details>
+      </div>
     </div>
   );
 }

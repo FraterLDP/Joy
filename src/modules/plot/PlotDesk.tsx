@@ -1,3 +1,4 @@
+import { TopBar } from "@/components/TopBar";
 import {
   DndContext,
   PointerSensor,
@@ -89,29 +90,21 @@ export function PlotDesk() {
   const card = board.cards.find((item) => item.id === selected) ?? null;
 
   return (
-    <section className="plot-desk">
-      <header className="world-tabs">
-        <button
-          type="button"
-          className={view === "board" ? "primary" : "ghost"}
-          onClick={() => setView("board")}
-        >
-          Board
-        </button>
-        <button
-          type="button"
-          className={view === "outline" ? "primary" : "ghost"}
-          onClick={() => setView("outline")}
-        >
-          Outline
-        </button>
-        <button
-          type="button"
-          className={view === "series" ? "primary" : "ghost"}
-          onClick={() => setView("series")}
-        >
-          Series
-        </button>
+    <section className="plot-desk view">
+      <TopBar>
+        <div className="segmented" role="group" aria-label="Plot view">
+          {(
+            [
+              ["board", "Board"],
+              ["outline", "Outline"],
+              ["series", "Series"],
+            ] as const
+          ).map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
         <select
           aria-label="Book"
           value={activeBook ?? ""}
@@ -123,189 +116,198 @@ export function PlotDesk() {
             </option>
           ))}
         </select>
-      </header>
-      {view === "board" ? (
-        <>
-          <div className="actions plot-tools">
-            <input
-              placeholder="Character"
-              value={character}
-              onChange={(event) => setCharacter(event.target.value)}
-            />
-            <input
-              placeholder="Place"
-              value={place}
-              onChange={(event) => setPlace(event.target.value)}
-            />
-            <input placeholder="Tag" value={tag} onChange={(event) => setTag(event.target.value)} />
-            <select
-              aria-label="Beat template"
-              defaultValue=""
-              onChange={(event) => {
-                const template = templates.find((item) => item.id === event.target.value);
-                if (!template) return;
-                const ids = template.beats.map(() => crypto.randomUUID());
-                const line = board.plotlines[0];
-                if (!line) return;
-                const cards = [
-                  ...board.cards,
-                  ...cardsFromTemplate(
-                    template,
-                    line.id,
-                    chapters.map((chapter) => chapter.id),
-                    ids,
-                  ),
-                ];
-                void save({ ...board, cards });
-                event.target.value = "";
-              }}
-            >
-              <option value="">Apply a beat sheet</option>
-              {templates.map((template) => (
-                <option key={template.id} value={template.id}>
-                  {template.name}
-                </option>
-              ))}
-            </select>
-            <input
-              aria-label="New beat sheet name"
-              placeholder="Beat sheet name"
-              value={sheetName}
-              onChange={(event) => setSheetName(event.target.value)}
-            />
-            <input
-              aria-label="Beats separated by commas"
-              placeholder="Beats, separated by commas"
-              value={sheetBeats}
-              onChange={(event) => setSheetBeats(event.target.value)}
-            />
-            <button
-              className="ghost"
-              type="button"
-              onClick={() => {
-                const name = sheetName.trim();
-                const beats = sheetBeats
-                  .split(",")
-                  .map((part) => part.trim())
-                  .filter(Boolean)
-                  .map((part) => ({ name: part, detail: part }));
-                if (!name || beats.length === 0) return;
-                const template: BeatTemplate = { id: crypto.randomUUID(), name, beats };
-                const next = [...custom, template];
-                setCustom(next);
-                setSheetName("");
-                setSheetBeats("");
-                if (path) void projectApi().then((api) => api.writePlotTemplates(path, next));
-              }}
-            >
-              Save a beat sheet
-            </button>
-            <button
-              className="ghost"
-              type="button"
-              onClick={() =>
-                void save({
-                  ...board,
-                  plotlines: [
-                    ...board.plotlines,
-                    {
-                      id: crypto.randomUUID(),
-                      name: "Plot line",
-                      color: PLOT_COLORS[board.plotlines.length % PLOT_COLORS.length] ?? "#8d4e34",
-                    },
-                  ],
-                })
-              }
-            >
-              Add a plot line
-            </button>
-          </div>
-          <DndContext sensors={sensors} onDragEnd={onDragEnd}>
-            <div className="board">
-              <div className="board-row board-head">
-                <div />
-                {chapters.map((chapter) => (
-                  <div key={chapter.id} className="board-col-title">
-                    {chapter.title}
+        <span className="spacer" />
+      </TopBar>
+      <div className="view-body">
+        {view === "board" ? (
+          <>
+            <div className="actions plot-tools">
+              <input
+                placeholder="Character"
+                value={character}
+                onChange={(event) => setCharacter(event.target.value)}
+              />
+              <input
+                placeholder="Place"
+                value={place}
+                onChange={(event) => setPlace(event.target.value)}
+              />
+              <input
+                placeholder="Tag"
+                value={tag}
+                onChange={(event) => setTag(event.target.value)}
+              />
+              <select
+                aria-label="Beat template"
+                defaultValue=""
+                onChange={(event) => {
+                  const template = templates.find((item) => item.id === event.target.value);
+                  if (!template) return;
+                  const ids = template.beats.map(() => crypto.randomUUID());
+                  const line = board.plotlines[0];
+                  if (!line) return;
+                  const cards = [
+                    ...board.cards,
+                    ...cardsFromTemplate(
+                      template,
+                      line.id,
+                      chapters.map((chapter) => chapter.id),
+                      ids,
+                    ),
+                  ];
+                  void save({ ...board, cards });
+                  event.target.value = "";
+                }}
+              >
+                <option value="">Apply a beat sheet</option>
+                {templates.map((template) => (
+                  <option key={template.id} value={template.id}>
+                    {template.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                aria-label="New beat sheet name"
+                placeholder="Beat sheet name"
+                value={sheetName}
+                onChange={(event) => setSheetName(event.target.value)}
+              />
+              <input
+                aria-label="Beats separated by commas"
+                placeholder="Beats, separated by commas"
+                value={sheetBeats}
+                onChange={(event) => setSheetBeats(event.target.value)}
+              />
+              <button
+                className="ghost"
+                type="button"
+                onClick={() => {
+                  const name = sheetName.trim();
+                  const beats = sheetBeats
+                    .split(",")
+                    .map((part) => part.trim())
+                    .filter(Boolean)
+                    .map((part) => ({ name: part, detail: part }));
+                  if (!name || beats.length === 0) return;
+                  const template: BeatTemplate = { id: crypto.randomUUID(), name, beats };
+                  const next = [...custom, template];
+                  setCustom(next);
+                  setSheetName("");
+                  setSheetBeats("");
+                  if (path) void projectApi().then((api) => api.writePlotTemplates(path, next));
+                }}
+              >
+                Save a beat sheet
+              </button>
+              <button
+                className="ghost"
+                type="button"
+                onClick={() =>
+                  void save({
+                    ...board,
+                    plotlines: [
+                      ...board.plotlines,
+                      {
+                        id: crypto.randomUUID(),
+                        name: "Plot line",
+                        color:
+                          PLOT_COLORS[board.plotlines.length % PLOT_COLORS.length] ?? "#8d4e34",
+                      },
+                    ],
+                  })
+                }
+              >
+                Add a plot line
+              </button>
+            </div>
+            <DndContext sensors={sensors} onDragEnd={onDragEnd}>
+              <div className="board">
+                <div className="board-row board-head">
+                  <div />
+                  {chapters.map((chapter) => (
+                    <div key={chapter.id} className="board-col-title">
+                      {chapter.title}
+                    </div>
+                  ))}
+                  <div className="board-col-title">Unplaced</div>
+                </div>
+                {board.plotlines.map((line) => (
+                  <div className="board-row" key={line.id}>
+                    <div className="plot-label" style={{ borderColor: line.color }}>
+                      {line.name}
+                    </div>
+                    {[...chapters.map((chapter) => chapter.id), "none"].map((chapterId) => (
+                      <BoardCell
+                        key={`${line.id}-${chapterId}`}
+                        id={`${line.id}::${chapterId}`}
+                        cards={visible.filter(
+                          (item) =>
+                            item.plotlineId === line.id &&
+                            (chapterId === "none"
+                              ? item.chapterId === null
+                              : item.chapterId === chapterId),
+                        )}
+                        onOpen={setSelected}
+                      />
+                    ))}
                   </div>
                 ))}
-                <div className="board-col-title">Unplaced</div>
               </div>
-              {board.plotlines.map((line) => (
-                <div className="board-row" key={line.id}>
-                  <div className="plot-label" style={{ borderColor: line.color }}>
-                    {line.name}
-                  </div>
-                  {[...chapters.map((chapter) => chapter.id), "none"].map((chapterId) => (
-                    <BoardCell
-                      key={`${line.id}-${chapterId}`}
-                      id={`${line.id}::${chapterId}`}
-                      cards={visible.filter(
-                        (item) =>
-                          item.plotlineId === line.id &&
-                          (chapterId === "none"
-                            ? item.chapterId === null
-                            : item.chapterId === chapterId),
-                      )}
-                      onOpen={setSelected}
-                    />
-                  ))}
-                </div>
-              ))}
-            </div>
-          </DndContext>
-          {card ? (
-            <CardEditor
-              card={card}
-              scenes={nodes.filter(
-                (node) =>
-                  node.kind === "scene" && chapters.some((chapter) => chapter.id === node.parentId),
-              )}
-              onChange={(next) =>
-                void save({
-                  ...board,
-                  cards: board.cards.map((item) => (item.id === next.id ? next : item)),
-                })
-              }
-              onClose={() => setSelected(null)}
-            />
-          ) : null}
-        </>
-      ) : null}
-      {view === "outline" ? (
-        <div className="world-main">
-          {outlineFromBoard(
-            chapters.map((chapter) => ({ id: chapter.id, title: chapter.title })),
-            board,
-          ).map((chapter) => (
-            <section key={chapter.chapterTitle}>
-              <h2>{chapter.chapterTitle}</h2>
-              {chapter.items.map((item) => (
-                <p key={`${chapter.chapterTitle}-${item.title}`}>
-                  <strong>{item.title}.</strong> {item.plotline}. {item.goal} {item.conflict}
-                </p>
-              ))}
-            </section>
-          ))}
-        </div>
-      ) : null}
-      {view === "series" ? (
-        <div className="world-main">
-          {seriesRows(
-            books.map((book) => ({ id: book.id, title: book.title })),
-            nodes
-              .filter((node) => node.kind === "chapter")
-              .map((node) => ({ id: node.id, parentId: node.parentId })),
-            board.cards,
-          ).map((row) => (
-            <p key={row.bookId}>
-              <strong>{row.title}.</strong> {row.chapters}{" "}
-              {row.chapters === 1 ? "chapter" : "chapters"}, {row.cards}{" "}
-              {row.cards === 1 ? "card" : "cards"}, {row.settled} settled.
-            </p>
-          ))}
-        </div>
-      ) : null}
+            </DndContext>
+            {card ? (
+              <CardEditor
+                card={card}
+                scenes={nodes.filter(
+                  (node) =>
+                    node.kind === "scene" &&
+                    chapters.some((chapter) => chapter.id === node.parentId),
+                )}
+                onChange={(next) =>
+                  void save({
+                    ...board,
+                    cards: board.cards.map((item) => (item.id === next.id ? next : item)),
+                  })
+                }
+                onClose={() => setSelected(null)}
+              />
+            ) : null}
+          </>
+        ) : null}
+        {view === "outline" ? (
+          <div className="world-main">
+            {outlineFromBoard(
+              chapters.map((chapter) => ({ id: chapter.id, title: chapter.title })),
+              board,
+            ).map((chapter) => (
+              <section key={chapter.chapterTitle}>
+                <h2>{chapter.chapterTitle}</h2>
+                {chapter.items.map((item) => (
+                  <p key={`${chapter.chapterTitle}-${item.title}`}>
+                    <strong>{item.title}.</strong> {item.plotline}. {item.goal} {item.conflict}
+                  </p>
+                ))}
+              </section>
+            ))}
+          </div>
+        ) : null}
+        {view === "series" ? (
+          <div className="world-main">
+            {seriesRows(
+              books.map((book) => ({ id: book.id, title: book.title })),
+              nodes
+                .filter((node) => node.kind === "chapter")
+                .map((node) => ({ id: node.id, parentId: node.parentId })),
+              board.cards,
+            ).map((row) => (
+              <p key={row.bookId}>
+                <strong>{row.title}.</strong> {row.chapters}{" "}
+                {row.chapters === 1 ? "chapter" : "chapters"}, {row.cards}{" "}
+                {row.cards === 1 ? "card" : "cards"}, {row.settled} settled.
+              </p>
+            ))}
+          </div>
+        ) : null}
+      </div>
     </section>
   );
 }
