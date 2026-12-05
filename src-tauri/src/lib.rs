@@ -25,7 +25,8 @@ pub fn run() {
     #[cfg(feature = "pioneer")]
     let builder = builder.plugin(tauri_plugin_http::init());
 
-    builder
+    let app = builder
+        .manage(commands::Connector::default())
         .setup(|app| {
             let dir = app.path().app_config_dir()?;
             std::fs::create_dir_all(dir)?;
@@ -80,6 +81,12 @@ pub fn run() {
             commands::load_suggestions,
             commands::write_suggestions,
         ])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("Joy failed to start");
+
+    app.run(|handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            handle.state::<commands::Connector>().stop();
+        }
+    });
 }

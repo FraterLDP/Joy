@@ -301,10 +301,15 @@ function PioneerSettings() {
           void startConnector(
             opened.path,
             localStorage.getItem("joy-mcp-write") === "1" && !ai.sanctuary,
-          ).then((started) => {
-            setToken(started.token);
-            setNote(started.note);
-          })
+          )
+            .then((started) => {
+              setToken(started.token);
+              setNote(started.note);
+            })
+            .catch((error: unknown) => {
+              setToken("");
+              setNote(String(error));
+            })
         }
       >
         Start connector
