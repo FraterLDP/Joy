@@ -1,0 +1,17 @@
+{
+  "productName": "Joy Pioneer",
+  "identifier": "app.joy.writer.pioneer",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Joy Pioneer",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 960,
+        "minHeight": 640,
+        "backgroundColor": "#f6f1e8"
+      }
+    ]
+  }
+}

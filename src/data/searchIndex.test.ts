@@ -1,0 +1,76 @@
+import { DatabaseSync } from "node:sqlite";
+import { describe, expect, it } from "vitest";
+import { rebuildIndex, searchIndex, upsertDocument, type Sql } from "./searchIndex";
+import type { IndexDump } from "./types";
+
+function openDb(): Sql {
+  const db = new DatabaseSync(":memory:");
+  return {
+    exec(sql) {
+      db.exec(sql);
+    },
+    run(sql, params = []) {
+      db.prepare(sql).run(...params);
+    },
+    all(sql, params = []) {
+      return db.prepare(sql).all(...params) as never;
+    },
+  };
+}
+
+const dump: IndexDump = {
+  documents: [
+    {
+      id: "scene-1",
+      kind: "scene",
+      title: "Arrival",
+      parentId: "chapter-1",
+      path: "series/s/books/b/chapters/c/scenes/scene-1.md",
+      orderIndex: 0,
+      wordCount: 4,
+      updatedAt: "2026-12-05T18:00:00Z",
+      body: "The harbor was quiet.",
+    },
+  ],
+  notes: [
+    {
+      id: "note-1",
+      sceneId: "scene-1",
+      quote: "harbor",
+      body: "Which harbor?",
+      createdAt: "2026-12-05T18:00:00Z",
+    },
+  ],
+  snapshots: [],
+};
+
+describe("search index", () => {
+  it("rebuilds from files and finds a word in the scene", async () => {
+    const db = openDb();
+    await rebuildIndex(db, dump);
+    const hits = await searchIndex(db, "harbor");
+    expect(hits).toHaveLength(1);
+    expect(hits[0]?.id).toBe("scene-1");
+    expect(hits[0]?.title).toBe("Arrival");
+    expect(hits[0]?.snippet.toLowerCase()).toContain("harbor");
+  });
+
+  it("updates one scene without dropping the rest of the index", async () => {
+    const db = openDb();
+    await rebuildIndex(db, dump);
+    await upsertDocument(db, {
+      ...dump.documents[0]!,
+      body: "The market was loud.",
+      wordCount: 4,
+    });
+    expect(await searchIndex(db, "harbor")).toHaveLength(0);
+    expect(await searchIndex(db, "market")).toHaveLength(1);
+  });
+
+  it("does not pass raw search syntax through", async () => {
+    const db = openDb();
+    await rebuildIndex(db, dump);
+    expect(await searchIndex(db, "harbor OR secret")).toEqual([]);
+    expect(await searchIndex(db, "   ")).toEqual([]);
+  });
+});

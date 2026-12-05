@@ -1,0 +1,47 @@
+mod backup;
+mod commands;
+mod error;
+mod frontmatter;
+mod model;
+mod paths;
+mod project;
+
+use tauri::Manager;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_sql::Builder::default().build());
+
+    #[cfg(feature = "pioneer")]
+    let builder = builder.plugin(tauri_plugin_http::init());
+
+    builder
+        .setup(|app| {
+            let dir = app.path().app_config_dir()?;
+            std::fs::create_dir_all(dir)?;
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::recent_projects,
+            commands::create_project,
+            commands::open_project,
+            commands::update_project,
+            commands::scan_index,
+            commands::read_scene,
+            commands::write_scene,
+            commands::create_node,
+            commands::rename_node,
+            commands::move_node,
+            commands::delete_node,
+            commands::take_snapshot,
+            commands::read_snapshot,
+            commands::restore_snapshot,
+            commands::read_book,
+            commands::backup_project,
+            commands::write_export_file,
+        ])
+        .run(tauri::generate_context!())
+        .expect("Joy failed to start");
+}

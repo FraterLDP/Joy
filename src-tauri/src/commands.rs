@@ -1,0 +1,165 @@
+use std::path::Path;
+
+use base64::{Engine, engine::general_purpose::STANDARD};
+use tauri::{AppHandle, Manager};
+
+use crate::backup;
+use crate::model::*;
+use crate::project;
+
+fn recent_file(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "Joy could not find a place to remember recent projects.".to_string())?;
+    Ok(dir.join("recent-projects.json"))
+}
+
+fn remember(app: &AppHandle, opened: &OpenedProject) {
+    if let Ok(file) = recent_file(app) {
+        let _ = project::remember_recent(&file, &opened.path, &opened.manifest.name);
+    }
+}
+
+#[tauri::command]
+pub fn recent_projects(app: AppHandle) -> Result<Vec<RecentProject>, String> {
+    project::load_recent(&recent_file(&app)?).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn create_project(
+    app: AppHandle,
+    parent_dir: String,
+    name: String,
+) -> Result<OpenedProject, String> {
+    let opened = project::create_project(Path::new(&parent_dir), &name)
+        .map_err(|error| error.to_string())?;
+    remember(&app, &opened);
+    Ok(opened)
+}
+
+#[tauri::command]
+pub fn open_project(app: AppHandle, path: String) -> Result<OpenedProject, String> {
+    let opened = project::open_project(Path::new(&path)).map_err(|error| error.to_string())?;
+    remember(&app, &opened);
+    Ok(opened)
+}
+
+#[tauri::command]
+pub fn update_project(path: String, update: ProjectUpdate) -> Result<Manifest, String> {
+    project::update_project(Path::new(&path), update).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn scan_index(path: String) -> Result<IndexDump, String> {
+    project::scan_index(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn read_scene(path: String, id: String) -> Result<SceneContent, String> {
+    project::read_scene(Path::new(&path), &id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_scene(
+    path: String,
+    id: String,
+    body: String,
+    words: u32,
+    yjs_base64: Option<String>,
+    notes: Vec<MarginNote>,
+) -> Result<(), String> {
+    project::write_scene(
+        Path::new(&path),
+        &id,
+        &body,
+        words,
+        yjs_base64.as_deref(),
+        &notes,
+    )
+    .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn create_node(
+    path: String,
+    parent_id: Option<String>,
+    kind: String,
+    title: String,
+) -> Result<NodeMeta, String> {
+    project::create_node(Path::new(&path), parent_id, &kind, &title)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn rename_node(path: String, id: String, title: String) -> Result<NodeMeta, String> {
+    project::rename_node(Path::new(&path), &id, &title).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn move_node(
+    path: String,
+    id: String,
+    parent_id: Option<String>,
+    ordered_ids: Vec<String>,
+) -> Result<Vec<NodeMeta>, String> {
+    project::move_node(Path::new(&path), &id, parent_id, &ordered_ids)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn delete_node(path: String, id: String) -> Result<Vec<NodeMeta>, String> {
+    project::delete_node(Path::new(&path), &id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn take_snapshot(
+    path: String,
+    scene_id: String,
+    label: String,
+) -> Result<SnapshotMeta, String> {
+    project::take_snapshot(Path::new(&path), &scene_id, &label).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn read_snapshot(path: String, snapshot_id: String) -> Result<SnapshotFile, String> {
+    let (meta, body) = project::read_snapshot(Path::new(&path), &snapshot_id)
+        .map_err(|error| error.to_string())?;
+    Ok(SnapshotFile { meta, body })
+}
+
+#[tauri::command]
+pub fn restore_snapshot(
+    path: String,
+    scene_id: String,
+    snapshot_id: String,
+) -> Result<SceneContent, String> {
+    project::restore_snapshot(Path::new(&path), &scene_id, &snapshot_id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn read_book(path: String, book_id: String) -> Result<BookExport, String> {
+    project::read_book(Path::new(&path), &book_id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn backup_project(path: String, dest_path: String) -> Result<(), String> {
+    backup::backup_project(Path::new(&path), Path::new(&dest_path))
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_export_file(dest_path: String, bytes_base64: String) -> Result<(), String> {
+    let bytes = STANDARD
+        .decode(bytes_base64.trim())
+        .map_err(|_| "The export could not be written.".to_string())?;
+    backup::write_export_file(Path::new(&dest_path), &bytes).map_err(|error| error.to_string())
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapshotFile {
+    pub meta: SnapshotMeta,
+    pub body: String,
+}

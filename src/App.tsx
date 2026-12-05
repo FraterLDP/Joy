@@ -1,0 +1,84 @@
+import { useEffect } from "react";
+import { Rail } from "@/components/Rail";
+import { Composition } from "@/components/Composition";
+import { SettingsView } from "@/components/SettingsView";
+import { Welcome } from "@/components/Welcome";
+import { BrainstormPanel } from "@/modules/brainstorm/BrainstormPanel";
+import { PlotView } from "@/modules/plot/PlotView";
+import { WorldView } from "@/modules/world/WorldView";
+import { useProject } from "@/state/project";
+import { applyTheme, useUi } from "@/state/ui";
+
+export function App() {
+  const hydrate = useUi((state) => state.hydrate);
+  const theme = useUi((state) => state.theme);
+  const railHidden = useUi((state) => state.railHidden);
+  const section = useUi((state) => state.section);
+  const setSection = useUi((state) => state.setSection);
+  const toggleRail = useUi((state) => state.toggleRail);
+  const opened = useProject((state) => state.opened);
+  const error = useProject((state) => state.error);
+  const loadRecent = useProject((state) => state.loadRecent);
+  const features = opened?.manifest.features;
+
+  useEffect(() => {
+    hydrate();
+    void loadRecent();
+  }, [hydrate, loadRecent]);
+
+  useEffect(() => {
+    applyTheme(theme);
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => applyTheme(theme);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, [theme]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key === "\\") {
+        event.preventDefault();
+        toggleRail();
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key === ",") {
+        event.preventDefault();
+        setSection("settings");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [setSection, toggleRail]);
+
+  useEffect(() => {
+    if (!features) return;
+    if (section === "plot" && !features.plot) setSection("composition");
+    if (section === "world" && !features.world) setSection("composition");
+    if (section === "brainstorm" && !features.brainstorm) setSection("composition");
+  }, [features, section, setSection]);
+
+  if (!opened || !features) return <Welcome />;
+
+  return (
+    <div className="app-shell">
+      {railHidden ? (
+        <button className="rail-reveal" type="button" onClick={toggleRail}>
+          Show
+        </button>
+      ) : (
+        <Rail section={section} features={features} onSection={setSection} onToggle={toggleRail} />
+      )}
+      <div className="main-pane">
+        {error ? (
+          <p className="banner" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {section === "composition" ? <Composition /> : null}
+        {section === "plot" ? <PlotView /> : null}
+        {section === "world" ? <WorldView /> : null}
+        {section === "brainstorm" ? <BrainstormPanel /> : null}
+        {section === "settings" ? <SettingsView /> : null}
+      </div>
+    </div>
+  );
+}
