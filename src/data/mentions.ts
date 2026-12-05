@@ -11,32 +11,64 @@ export interface MentionHit {
   text: string;
 }
 
+const TOKEN = /[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu;
+
+interface Needle {
+  entryId: string;
+  parts: string[];
+}
+
 export function findMentions(text: string, entries: MentionEntry[]): MentionHit[] {
-  const needles: { entryId: string; name: string }[] = [];
+  const lookup = new Map<string, Needle>();
+  let max = 1;
+  const ranked: Needle[] = [];
   for (const entry of entries) {
     for (const raw of [entry.name, ...entry.aliases]) {
-      const name = raw.trim();
-      if (name.length < 2) continue;
-      needles.push({ entryId: entry.id, name });
+      const parts = raw
+        .trim()
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((part) => part.length > 0);
+      if (parts.join("").length < 2) continue;
+      ranked.push({ entryId: entry.id, parts });
+      max = Math.max(max, parts.length);
     }
   }
-  needles.sort((a, b) => b.name.length - a.name.length || a.name.localeCompare(b.name));
-  const taken: Array<[number, number]> = [];
+  ranked.sort(
+    (a, b) =>
+      b.parts.length - a.parts.length || b.parts.join(" ").length - a.parts.join(" ").length,
+  );
+  for (const needle of ranked) {
+    const key = needle.parts.join("\0");
+    if (!lookup.has(key)) lookup.set(key, needle);
+  }
+  if (lookup.size === 0) return [];
+
+  const tokens: { text: string; start: number; end: number }[] = [];
+  for (const match of text.matchAll(TOKEN)) {
+    const start = match.index ?? 0;
+    tokens.push({ text: match[0].toLowerCase(), start, end: start + match[0].length });
+  }
+
   const hits: MentionHit[] = [];
-  for (const needle of needles) {
-    const pattern = new RegExp(
-      `(?<![\\p{L}\\p{N}])${escapeRegExp(needle.name)}(?![\\p{L}\\p{N}])`,
-      "giu",
-    );
-    for (const match of text.matchAll(pattern)) {
-      const start = match.index ?? 0;
-      const end = start + match[0].length;
-      if (taken.some(([from, to]) => start < to && end > from)) continue;
-      taken.push([start, end]);
-      hits.push({ entryId: needle.entryId, start, end, text: match[0] });
+  for (let index = 0; index < tokens.length; index += 1) {
+    const room = Math.min(max, tokens.length - index);
+    for (let length = room; length >= 1; length -= 1) {
+      const key = tokens
+        .slice(index, index + length)
+        .map((token) => token.text)
+        .join("\0");
+      const needle = lookup.get(key);
+      if (!needle) continue;
+      const start = tokens[index]?.start ?? 0;
+      const end = tokens[index + length - 1]?.end ?? start;
+      const actual = text.slice(start, end).replace(/\s+/g, " ").toLowerCase();
+      if (actual !== needle.parts.join(" ")) continue;
+      hits.push({ entryId: needle.entryId, start, end, text: text.slice(start, end) });
+      index += length - 1;
+      break;
     }
   }
-  hits.sort((a, b) => a.start - b.start);
   return hits;
 }
 
@@ -52,8 +84,4 @@ export function mentionedIn(
         findMentions(`${doc.title}\n${doc.body}`, entries).some((hit) => hit.entryId === entryId),
     )
     .map((doc) => ({ id: doc.id, title: doc.title, kind: doc.kind }));
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

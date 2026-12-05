@@ -12,9 +12,18 @@ export function mentionExtension(getEntries: () => MentionEntry[], onOpen: (id: 
       return [
         new Plugin({
           key,
+          state: {
+            init(_config, state) {
+              return decorate(state.doc, getEntries());
+            },
+            apply(tr, decorations, _oldState, state) {
+              if (!tr.docChanged && !tr.getMeta("mentions-refresh")) return decorations;
+              return decorate(state.doc, getEntries());
+            },
+          },
           props: {
             decorations(state) {
-              return decorate(state.doc, getEntries());
+              return key.getState(state) ?? DecorationSet.empty;
             },
             handleClick(_view, _pos, event) {
               const target = event.target;

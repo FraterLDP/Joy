@@ -22,6 +22,7 @@ Choices the product brief left open. The shortest option that keeps data on the 
 - The Yjs document stores the scene body only. YAML front matter stays the source of truth for id, title, parent, order, and timestamps.
 - Markdown is exported from the editor on each save with margin-note markup stripped. The `.yjs` file keeps the anchors. If `.yjs` is absent, Markdown seeds the editor.
 - Autosave waits about 700ms after the last edit and also runs on scene change and on Command/Ctrl+S.
+- A scene file, its `.yjs` sidecar, and its notes are written to a temporary file and renamed into place. A crash mid-save leaves the previous file. If the sidecar is unreadable, the editor opens the Markdown.
 - Dragging reorders siblings, and it can move a scene to another chapter or a chapter to another book. A book stays inside its series. The drop updates `order` for the affected siblings and moves directories when the parent changes.
 - Snapshots are immutable Markdown files. Restore writes a snapshot of the current body first, then loads the chosen one into the editor.
 - Session progress counts the change in word count across scenes touched since the app opened. It is not stored, and reaching the goal only fills the meter and changes the label. There is no streak, badge, or sound.

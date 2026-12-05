@@ -15,6 +15,7 @@
     "build:classic": "JOY_EDITION=classic tauri build",
     "build:pioneer": "JOY_EDITION=pioneer tauri build --features pioneer --config src-tauri/tauri.pioneer.conf.json",
     "test": "vitest run",
+    "e2e": "playwright test",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "cargo:test": "cargo test --manifest-path src-tauri/Cargo.toml",
@@ -50,6 +51,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.2",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/cli": "^2.13.0",
     "@types/node": "^24.10.1",

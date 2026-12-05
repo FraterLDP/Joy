@@ -13,3 +13,6 @@ src-tauri/gen
 npm-debug.log*
 .eslintcache
 coverage
+test-results
+playwright-report
+blob-report

@@ -12,6 +12,7 @@ import type {
 } from "@/data/types";
 import { errorMessage } from "@/lib/message";
 import { projectApi, type ProjectApi } from "@/persistence/api";
+import { useWorld } from "@/state/world";
 
 interface ProjectState {
   opened: OpenedProject | null;
@@ -192,6 +193,14 @@ export const useProject = create<ProjectState>((set, get) => ({
         scene: scene?.id === id ? { ...scene, body, yjsBase64, notes } : scene,
         saveState: "saved",
       });
+      const world = useWorld.getState();
+      if (world.path === opened.path) {
+        const title = get().opened?.nodes.find((item) => item.id === id)?.title ?? node.title;
+        const prose = world.prose.some((item) => item.id === id)
+          ? world.prose.map((item) => (item.id === id ? { ...item, title, body } : item))
+          : [...world.prose, { id, title, kind: "scene", body }];
+        useWorld.setState({ prose });
+      }
     } catch (error) {
       set({ saveState: "dirty", error: errorMessage(error) });
     }

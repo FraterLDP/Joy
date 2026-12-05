@@ -10,7 +10,8 @@ import type { MentionEntry } from "@/data/mentions";
 import { stripNoteMarkup } from "@/data/notes";
 import type { MarginNote, SceneContent } from "@/data/types";
 import { countWords } from "@/data/words";
-import { decodeBase64, encodeBase64 } from "@/lib/base64";
+import { encodeBase64 } from "@/lib/base64";
+import { documentFromSidecar } from "@/data/sidecar";
 import { mentionExtension } from "@/modules/world/mentions";
 import { useUi } from "@/state/ui";
 
@@ -58,11 +59,8 @@ export function SceneEditor({
   onDirty: () => void;
   onWords: (words: number) => void;
 }) {
-  const [ydoc] = useState(() => {
-    const doc = new Y.Doc();
-    if (scene.yjsBase64) Y.applyUpdate(doc, decodeBase64(scene.yjsBase64));
-    return doc;
-  });
+  const [sidecar] = useState(() => documentFromSidecar(scene.yjsBase64));
+  const ydoc = sidecar.doc;
   const [notes, setNotes] = useState(scene.notes);
   const [draft, setDraft] = useState("");
   const [asking, setAsking] = useState(false);
@@ -102,7 +100,7 @@ export function SceneEditor({
     onCreate: ({ editor: created }) => {
       if (
         !seeded.current &&
-        !scene.yjsBase64 &&
+        !sidecar.trusted &&
         scene.body.trim() &&
         created.getText().trim() === ""
       ) {
