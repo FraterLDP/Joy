@@ -1,3 +1,4 @@
+import { memoryWorldMethods } from "./memoryWorld";
 import { zipStored } from "@/data/zipStore";
 import { applyMove } from "@/data/tree";
 import {
@@ -317,5 +318,32 @@ export const memoryApi: ProjectApi = {
   },
   async rebuildIndex() {
     return undefined;
+  },
+  loadWorld: (path) => memoryWorldMethods.loadWorld(path),
+  writeEntry: (path, entry) => memoryWorldMethods.writeEntry(path, entry),
+  deleteEntry: (path, id) => memoryWorldMethods.deleteEntry(path, id),
+  writeTemplates: (path, templates) => memoryWorldMethods.writeTemplates(path, templates),
+  writeMap: (path, map) => memoryWorldMethods.writeMap(path, map),
+  deleteMap: (path, id) => memoryWorldMethods.deleteMap(path, id),
+  writeMapImage: (path, id, fileName, bytesBase64) =>
+    memoryWorldMethods.writeMapImage(path, id, fileName, bytesBase64),
+  readMapImage: (path, id) => memoryWorldMethods.readMapImage(path, id),
+  writeCalendar: (path, calendar) => memoryWorldMethods.writeCalendar(path, calendar),
+  deleteCalendar: (path, id) => memoryWorldMethods.deleteCalendar(path, id),
+  writeTimeline: (path, timeline) => memoryWorldMethods.writeTimeline(path, timeline),
+  deleteTimeline: (path, id) => memoryWorldMethods.deleteTimeline(path, id),
+  writeGraph: (path, graph) => memoryWorldMethods.writeGraph(path, graph),
+  deleteGraph: (path, id) => memoryWorldMethods.deleteGraph(path, id),
+  async listProse(path) {
+    const project = requireProject(path);
+    const scenes = project.nodes
+      .filter((node) => node.kind === "scene" || node.kind === "chapter" || node.kind === "book")
+      .map((node) => ({
+        id: node.id,
+        title: node.title,
+        kind: node.kind,
+        body: project.bodies.get(node.id)?.body ?? "",
+      }));
+    return memoryWorldMethods.listProse(path, scenes);
   },
 };

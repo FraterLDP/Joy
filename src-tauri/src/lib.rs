@@ -5,6 +5,7 @@ mod frontmatter;
 mod model;
 mod paths;
 mod project;
+mod world;
 
 use tauri::Manager;
 
@@ -41,6 +42,21 @@ pub fn run() {
             commands::read_book,
             commands::backup_project,
             commands::write_export_file,
+            commands::load_world,
+            commands::write_entry,
+            commands::delete_entry,
+            commands::write_templates,
+            commands::write_map,
+            commands::delete_map,
+            commands::write_map_image,
+            commands::read_map_image,
+            commands::write_calendar,
+            commands::delete_calendar,
+            commands::write_timeline,
+            commands::delete_timeline,
+            commands::write_graph,
+            commands::delete_graph,
+            commands::list_prose,
         ])
         .run(tauri::generate_context!())
         .expect("Joy failed to start");

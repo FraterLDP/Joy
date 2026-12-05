@@ -511,6 +511,68 @@ select {
   margin: 0 0 1rem;
 }
 
+.mention {
+  border-bottom: 1px solid var(--ember);
+  cursor: pointer;
+}
+
+.world-desk {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.world-tabs,
+.world-desk .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.8rem 1rem 0;
+}
+
+.world-split {
+  display: grid;
+  grid-template-columns: 16rem minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
+}
+
+.world-list,
+.world-main {
+  min-height: 0;
+  overflow: auto;
+  padding: 0.8rem 1rem 2rem;
+}
+
+.world-list {
+  border-right: 1px solid var(--line);
+}
+
+.map-canvas,
+.graph-canvas {
+  height: 420px;
+  margin-top: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  overflow: hidden;
+  background: var(--paper-raised);
+}
+
+.graph-canvas .react-flow {
+  height: 100%;
+}
+
+.file-input {
+  display: none;
+}
+
+.pin-editor {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.8rem;
+}
+
 .toggle {
   display: flex;
   align-items: center;

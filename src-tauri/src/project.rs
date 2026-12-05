@@ -124,7 +124,7 @@ pub fn scan_index(root: &Path) -> AppResult<IndexDump> {
     let mut snapshots = Vec::new();
     for doc in &docs {
         let rel = canonical_rel(&docs, &doc.front.id).unwrap_or_default();
-        if is_tree_kind(&doc.front.kind) {
+        if is_tree_kind(&doc.front.kind) || doc.front.kind == "canon" {
             documents.push(IndexDocument {
                 id: doc.front.id.clone(),
                 kind: doc.front.kind.clone(),
@@ -917,7 +917,7 @@ fn write_ui(root: &Path, ui: &UiState) -> AppResult<()> {
     Ok(())
 }
 
-fn ensure_project(root: &Path) -> AppResult<()> {
+pub(crate) fn ensure_project(root: &Path) -> AppResult<()> {
     if !root.join("joy.project.json").is_file() {
         return Err(AppError::new("That folder is not a Joy project."));
     }

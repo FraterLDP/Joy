@@ -1,4 +1,6 @@
 import { sessionWords, useProject } from "@/state/project";
+import { useUi } from "@/state/ui";
+import { useWorld } from "@/state/world";
 import { Binder } from "./Binder";
 import { CompareView } from "./CompareView";
 import { SceneEditor } from "./SceneEditor";
@@ -20,6 +22,7 @@ export function Composition() {
   const closeCompare = useProject((state) => state.closeCompare);
   const restoreSnapshot = useProject((state) => state.restoreSnapshot);
   const updateGoal = useProject((state) => state.updateGoal);
+  const entries = useWorld((state) => state.bundle.entries);
   const sceneTitle = opened?.nodes.find((node) => node.id === scene?.id)?.title ?? "";
   const showNotes = Boolean(features?.marginNotes && scene && !compare);
   const words = sessionWords({ baselines, opened, scene, liveWords });
@@ -108,6 +111,15 @@ export function Composition() {
                 onDirty={markDirty}
                 onWords={setLiveWords}
                 onSave={saveScene}
+                mentions={entries.map((entry) => ({
+                  id: entry.id,
+                  name: entry.title,
+                  aliases: entry.aliases,
+                }))}
+                onOpenMention={(id) => {
+                  useWorld.getState().openEntry(id);
+                  useUi.getState().setSection("world");
+                }}
               />
             )}
           </>
