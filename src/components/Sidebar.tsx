@@ -4,6 +4,7 @@ import { useProject } from "@/state/project";
 import type { Section } from "@/state/ui";
 import { useWorld } from "@/state/world";
 import { BinderTree } from "./Binder";
+import { JoyMark } from "@/components/JoyMark";
 import {
   IconBrainstorm,
   IconCompose,
@@ -54,9 +55,7 @@ export function Sidebar({
   return (
     <nav className="sidebar" aria-label="Sections">
       <div className="sidebar-project" title={name}>
-        <span className="project-mark" aria-hidden="true">
-          {name.trim().charAt(0).toUpperCase() || "J"}
-        </span>
+        <JoyMark size={22} />
         <span>{name}</span>
       </div>
       <div className="sidebar-search">

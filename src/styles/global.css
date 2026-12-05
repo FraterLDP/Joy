@@ -283,17 +283,13 @@ input[type="radio"] {
   white-space: nowrap;
 }
 
-.project-mark {
-  display: grid;
-  width: 22px;
-  height: 22px;
+.joy-mark {
+  display: block;
   flex: none;
-  place-items: center;
-  border-radius: 6px;
-  background: var(--ember);
-  color: var(--ember-ink);
-  font-size: 12px;
-  font-weight: 600;
+}
+
+.opening .opening-mark {
+  margin-bottom: 1rem;
 }
 
 .sidebar-search {

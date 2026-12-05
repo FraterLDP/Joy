@@ -1,3 +1,4 @@
+import { JoyMark } from "@/components/JoyMark";
 import { lastLine } from "@/data/focus";
 import { useProject } from "@/state/project";
 import { useUi } from "@/state/ui";
@@ -15,6 +16,7 @@ export function OpeningScreen() {
   return (
     <div className="opening" role="dialog" aria-modal="true" aria-labelledby="opening-title">
       <div className="welcome-card">
+        <JoyMark size={40} className="opening-mark" />
         <p className="kind">Welcome back</p>
         <h2 id="opening-title">{maps[0]?.title ?? "No map yet"}</h2>
         <p>
