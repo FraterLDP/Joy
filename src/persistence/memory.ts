@@ -3,6 +3,9 @@ import { emptySuggestions, type SuggestionFile } from "@/data/suggestions";
 import { emptyBoard, type BeatTemplate, type PlotBoard } from "@/data/plot";
 import { memoryWorldMethods } from "./memoryWorld";
 
+/** Matches the Rust side and the binder, which names the next book "Book 2". */
+export const FIRST_BOOK_TITLE = "Book 1";
+
 const plotBoards = new Map<string, PlotBoard>();
 const plotTemplates = new Map<string, BeatTemplate[]>();
 const continuityMemory = new Map<string, ContinuityState>();
@@ -145,7 +148,9 @@ export const memoryApi: ProjectApi = {
     if (projects.has(path)) throw new Error("A folder with that name is already there.");
     const now = stamp();
     const series = node("series", trimmed, null, 0);
-    const book = node("book", trimmed, series.id, 0);
+    // The series carries the project's name; the first book gets its own, so the
+    // binder does not show the same name twice.
+    const book = node("book", FIRST_BOOK_TITLE, series.id, 0);
     const chapter = node("chapter", "Chapter 1", book.id, 0);
     const scene = node("scene", "Scene 1", chapter.id, 0);
     const project: MemoryProject = {

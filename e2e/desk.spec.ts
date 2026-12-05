@@ -164,6 +164,50 @@ test("imports a markdown file and a docx file", async ({ page }) => {
   await expect(page.getByText("Added the chapters to this book.")).toBeVisible();
 });
 
+test("imports into a new book with front matter and a chosen entry type", async ({ page }) => {
+  await openDesk(page);
+  // A new project names its first book on its own, not after the series.
+  await expect(page.locator(".binder-tree").getByTitle("Book 1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByLabel("Import a file").setInputFiles({
+    name: "Nemeton.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from(
+      [
+        "NEMETON",
+        "Copyright 2026.",
+        "**Prologue**",
+        "Brigid said the grove was old. Brigid said it twice.",
+        "Chapter Forty-Seven",
+        "If you stay, we eat. What now? There was rain.",
+      ].join("\n\n"),
+    ),
+  });
+  await expect(page.getByText("Found 2 chapters.")).toBeVisible();
+  const front = page.getByRole("checkbox", { name: /Front matter/ });
+  await expect(front).toBeChecked();
+  await front.uncheck();
+  await expect(
+    page.locator(".import-panel li").filter({ hasText: /^Chapter Forty-Seven \d+ words$/ }),
+  ).toBeVisible();
+  await expect(page.locator(".import-panel li").filter({ hasText: /^Prologue/ })).toBeVisible();
+  for (const word of ["You", "If", "What", "There", "We"]) {
+    await expect(page.getByRole("strong").filter({ hasText: new RegExp(`^${word}$`) })).toHaveCount(
+      0,
+    );
+  }
+
+  await page.getByLabel("Add to book").selectOption({ label: "New book" });
+  await expect(page.getByLabel("New book title")).toHaveValue("Nemeton");
+  await page.getByRole("button", { name: "Add to this book" }).click();
+  await expect(page.getByText("Added the chapters to this book.")).toBeVisible();
+  await expect(page.getByLabel("Add to book")).toHaveCount(0);
+
+  await page.getByLabel("Entry type for Brigid").selectOption("deity");
+  await page.getByRole("button", { name: "Accept" }).first().click();
+  await expect(page.getByRole("strong").filter({ hasText: /^Brigid$/ })).toHaveCount(0);
+});
+
 test("focus mode ends on the button, words, pages, and a timer", async ({ page }) => {
   await openDesk(page);
 
