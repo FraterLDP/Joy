@@ -1,3 +1,6 @@
+import fontkit from "@pdf-lib/fontkit";
+import { PDFDocument } from "pdf-lib";
+import manuscriptFont from "@/assets/DejaVuSansMono.woff?inline";
 import { Document, HeadingLevel, Packer, PageBreak, Paragraph, TextRun } from "docx";
 import type { BookExport } from "./types";
 
@@ -14,6 +17,17 @@ export const defaultManuscript: ManuscriptOptions = {
   chapterHeadings: true,
   frontMatter: false,
 };
+
+export function exportFileName(title: string, format: "md" | "docx" | "epub" | "pdf"): string {
+  const clean = Array.from(title, (char) =>
+    char.charCodeAt(0) < 32 || '<>:"/\\|?*'.includes(char) ? " " : char,
+  )
+    .join("")
+    .trim()
+    .replace(/[. ]+$/u, "");
+  const reserved = /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)/i.test(clean);
+  return `${reserved ? `_${clean}` : clean || "book"}.${format}`;
+}
 
 type Block =
   | { kind: "title" | "byline" | "chapter" | "scene" | "break"; text: string }
@@ -34,9 +48,8 @@ function blocks(book: BookExport, options: ManuscriptOptions): Block[] {
       } else {
         out.push({ kind: "scene", text: scene.title });
       }
-      for (const paragraph of scene.body.split(/\n{2,}/u)) {
-        const text = paragraph.replace(/\s+/g, " ").trim();
-        if (text) out.push({ kind: "prose", text });
+      for (const paragraph of scene.body.replace(/\r\n?/g, "\n").split(/\n{2,}/u)) {
+        if (paragraph.trim()) out.push({ kind: "prose", text: paragraph });
       }
     });
   }
@@ -114,7 +127,12 @@ export async function bookToDocx(
       children.push(
         new Paragraph({
           spacing: { line: 480 },
-          children: [new TextRun({ text: block.text, font: "Courier New", size: 24 })],
+          children: block.text
+            .split("\n")
+            .map(
+              (text, index) =>
+                new TextRun({ text, break: index === 0 ? 0 : 1, font: "Courier New", size: 24 }),
+            ),
         }),
       );
     }
@@ -127,18 +145,29 @@ export function bookToEpub(
   book: BookExport,
   options: ManuscriptOptions = defaultManuscript,
 ): Uint8Array {
+  const chapters: { id: string; title: string }[] = [];
   const xhtml = blocks(book, options)
     .map((block) => {
       const text = escapeXml(block.text);
-      if (block.kind === "title") return `<h1>${text}</h1>`;
+      if (block.kind === "title") return `<h1 id="start">${text}</h1>`;
       if (block.kind === "byline") return `<p class="by">by ${text}</p>`;
-      if (block.kind === "chapter") return `<h2>${text}</h2>`;
+      if (block.kind === "chapter") {
+        const id = `chapter-${chapters.length + 1}`;
+        chapters.push({ id, title: text });
+        return `<h2 id="${id}">${text}</h2>`;
+      }
       if (block.kind === "scene") return `<h3>${text}</h3>`;
       if (block.kind === "break") return `<p class="break">#</p>`;
-      return `<p>${text}</p>`;
+      return `<p>${text.replace(/\n/g, "<br/>")}</p>`;
     })
     .join("\n");
   const title = escapeXml(book.title);
+  const editionId = `urn:uuid:${crypto.randomUUID()}`;
+  const modified = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+  const entries = chapters.length ? chapters : [{ id: "start", title }];
+  const toc = entries
+    .map(({ id, title }) => `<li><a href="story.xhtml#${id}">${title}</a></li>`)
+    .join("");
   const files = [
     { name: "mimetype", data: textBytes("application/epub+zip") },
     {
@@ -150,48 +179,70 @@ export function bookToEpub(
     {
       name: "OEBPS/content.opf",
       data: textBytes(
-        `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="uid">joy-local</dc:identifier><dc:title>${title}</dc:title><dc:language>en</dc:language>${options.penName.trim() ? `<dc:creator>${escapeXml(options.penName.trim())}</dc:creator>` : ""}</metadata><manifest><item id="story" href="story.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="story"/></spine></package>`,
+        `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="uid">${editionId}</dc:identifier><dc:title>${title}</dc:title><dc:language>en</dc:language><meta property="dcterms:modified">${modified}</meta>${options.penName.trim() ? `<dc:creator>${escapeXml(options.penName.trim())}</dc:creator>` : ""}</metadata><manifest><item id="toc" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="story" href="story.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="story"/></spine></package>`,
+      ),
+    },
+    {
+      name: "OEBPS/nav.xhtml",
+      data: textBytes(
+        `<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en" xml:lang="en"><head><title>Contents</title></head><body><nav epub:type="toc" id="toc"><h1>Contents</h1><ol>${toc}</ol></nav></body></html>`,
       ),
     },
     {
       name: "OEBPS/story.xhtml",
       data: textBytes(
-        `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>${title}</title></head><body>${xhtml}</body></html>`,
+        `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head><title>${title}</title></head><body>${xhtml}</body></html>`,
       ),
     },
   ];
   return zipStored(files);
 }
 
-export function bookToPdf(
+export async function bookToPdf(
   book: BookExport,
   options: ManuscriptOptions = defaultManuscript,
-): Uint8Array {
+): Promise<Uint8Array> {
+  const document = await PDFDocument.create();
+  document.setTitle(book.title);
+  if (options.penName.trim()) document.setAuthor(options.penName.trim());
+  document.registerFontkit(fontkit);
+  const font = await document.embedFont(manuscriptFont, { subset: true });
+  const supported = new Set(font.getCharacterSet());
   const lines: string[] = [];
   for (const block of blocks(book, options)) {
-    if (block.kind === "title") lines.push(block.text, "");
-    else if (block.kind === "byline") lines.push(`by ${block.text}`, "");
-    else if (block.kind === "chapter") lines.push("", block.text, "");
-    else if (block.kind === "scene") lines.push(block.text);
-    else if (block.kind === "break") lines.push("", "#", "");
-    else lines.push(...wrap(block.text, 60), "");
+    const text = (block.kind === "byline" ? `by ${block.text}` : block.text).normalize("NFC");
+    for (const line of text.replaceAll("\t", "    ").split("\n")) {
+      const unsupported = Array.from(line).find((char) => !supported.has(char.codePointAt(0)!));
+      if (unsupported) {
+        throw new Error(
+          `The PDF font cannot display “${unsupported}”. Export as DOCX, EPUB, or Markdown to keep that character.`,
+        );
+      }
+      lines.push(...wrap(line, 64));
+    }
+    if (block.kind !== "scene") lines.push("");
   }
-  return textPdf(lines.length ? lines : [book.title]);
+  const linesPerPage = 40;
+  for (let index = 0; index < lines.length; index += linesPerPage) {
+    const page = document.addPage([612, 792]);
+    lines.slice(index, index + linesPerPage).forEach((line, row) => {
+      if (line) page.drawText(line, { x: 72, y: 720 - 16 * row, font, size: 12 });
+    });
+  }
+  return document.save();
 }
 
-function wrap(text: string, width: number): string[] {
-  const words = text.split(" ");
-  const lines: string[] = [];
-  let line = "";
-  for (const word of words) {
-    const next = line ? `${line} ${word}` : word;
-    if (next.length > width && line) {
-      lines.push(line);
-      line = word;
-    } else line = next;
+function wrap(line: string, width: number): string[] {
+  const rows: string[] = [];
+  let characters = Array.from(line);
+  while (characters.length > width) {
+    const lastSpace = characters.lastIndexOf(" ", width);
+    const end = lastSpace > 0 ? lastSpace : width;
+    rows.push(characters.slice(0, end).join(""));
+    characters = characters.slice(end + (lastSpace > 0 ? 1 : 0));
   }
-  if (line) lines.push(line);
-  return lines;
+  rows.push(characters.join(""));
+  return rows;
 }
 
 function escapeXml(value: string): string {
@@ -264,61 +315,4 @@ function crc32(data: Uint8Array): number {
     }
   }
   return (crc ^ 0xffffffff) >>> 0;
-}
-
-function textPdf(lines: string[]): Uint8Array {
-  const pageSize = 40;
-  const pages: string[][] = [];
-  for (let index = 0; index < lines.length; index += pageSize) {
-    pages.push(lines.slice(index, index + pageSize));
-  }
-  const objects: string[] = [];
-  const pageIds: number[] = [];
-  let next = 3;
-  const fontId = 3 + pages.length * 2;
-  // catalog 1, pages 2, then pairs of page+content, then font
-  for (let index = 0; index < pages.length; index += 1) {
-    pageIds.push(next);
-    next += 2;
-  }
-  const kids = pageIds.map((id) => `${id} 0 R`).join(" ");
-  objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
-  objects[2] = `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`;
-  pages.forEach((page, index) => {
-    const pageId = pageIds[index] ?? 0;
-    const contentId = pageId + 1;
-    const commands = ["BT", "/F1 12 Tf", "72 740 Td", "16 TL"];
-    page.forEach((line, lineIndex) => {
-      const text = pdfText(line);
-      commands.push(lineIndex === 0 ? `(${text}) Tj` : `T* (${text}) Tj`);
-    });
-    commands.push("ET");
-    const stream = commands.join("\n");
-    objects[pageId] =
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${contentId} 0 R /Resources << /Font << /F1 ${fontId} 0 R >> >> >>`;
-    objects[contentId] = `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;
-  });
-  objects[fontId] = "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>";
-  let body = "%PDF-1.4\n";
-  const offsets: number[] = [0];
-  for (let id = 1; id < objects.length; id += 1) {
-    if (!objects[id]) continue;
-    offsets[id] = body.length;
-    body += `${id} 0 obj\n${objects[id]}\nendobj\n`;
-  }
-  const xref = body.length;
-  let table = `xref\n0 ${objects.length}\n0000000000 65535 f \n`;
-  for (let id = 1; id < objects.length; id += 1) {
-    table += `${String(offsets[id] ?? 0).padStart(10, "0")} 00000 n \n`;
-  }
-  body += `${table}trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
-  return textBytes(body);
-}
-
-function pdfText(value: string): string {
-  return value
-    .replace(/[^\x20-\x7e]/g, "?")
-    .replace(/\\/g, "\\\\")
-    .replace(/\(/g, "\\(")
-    .replace(/\)/g, "\\)");
 }

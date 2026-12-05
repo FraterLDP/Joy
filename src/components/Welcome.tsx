@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AppUpdates } from "@/components/AppUpdates";
 import { useProject } from "@/state/project";
 
 export function Welcome() {
@@ -113,6 +114,7 @@ export function Welcome() {
             ) : null}
           </>
         ) : null}
+        <AppUpdates />
       </div>
     </main>
   );

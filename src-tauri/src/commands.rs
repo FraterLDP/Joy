@@ -343,24 +343,43 @@ pub struct ConnectorStart {
 }
 
 #[tauri::command]
-pub fn start_mcp(project: String, write: bool) -> Result<ConnectorStart, String> {
+pub fn start_mcp(app: AppHandle, project: String, write: bool) -> Result<ConnectorStart, String> {
     #[cfg(not(feature = "pioneer"))]
     {
-        let _ = (project, write);
+        let _ = (app, project, write);
         return Err("This build has no AI.".into());
     }
     #[cfg(feature = "pioneer")]
     {
+        let server = app
+            .path()
+            .resolve("pioneer/mcp/server.mjs", tauri::path::BaseDirectory::Resource)
+            .map_err(|error| error.to_string())?;
+        #[cfg(debug_assertions)]
+        let server = if server.is_file() {
+            server
+        } else {
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../pioneer/mcp/server.mjs")
+        };
+        if !server.is_file() {
+            return Err("The Pioneer connector resource is missing.".into());
+        }
         let token = uuid::Uuid::new_v4().to_string();
-        let _ = crate::keychain::set_secret("mcp", &token);
-        std::process::Command::new("node")
-            .arg("pioneer/mcp/server.mjs")
+        crate::keychain::set_secret("mcp", &token)?;
+        let mut command = std::process::Command::new("node");
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        }
+        command
+            .arg(server)
             .env("JOY_MCP_TOKEN", &token)
             .env("JOY_PROJECT", &project)
             .env("JOY_MCP_PORT", "47321")
             .env("JOY_MCP_WRITE", if write { "1" } else { "0" })
             .spawn()
-            .map_err(|error| format!("The connector did not start. {error}"))?;
+            .map_err(|error| format!("The connector needs Node.js on PATH. {error}"))?;
         Ok(ConnectorStart {
             token,
             note: "Listening on 127.0.0.1:47321. The token is in the keychain, not the project.".into(),

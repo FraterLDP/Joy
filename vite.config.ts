@@ -21,6 +21,9 @@ export default defineConfig({
   },
   define: {
     "import.meta.env.VITE_JOY_EDITION": JSON.stringify(edition),
+    "import.meta.env.VITE_JOY_SIGNED_UPDATES": JSON.stringify(
+      process.env.JOY_SIGNED_UPDATES === "1",
+    ),
   },
   clearScreen: false,
   server: {

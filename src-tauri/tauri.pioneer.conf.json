@@ -1,6 +1,9 @@
 {
   "productName": "Joy Pioneer",
   "identifier": "app.joy.writer.pioneer",
+  "bundle": {
+    "resources": { "../pioneer/mcp/server.mjs": "pioneer/mcp/server.mjs" }
+  },
   "app": {
     "windows": [
       {

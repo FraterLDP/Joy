@@ -340,9 +340,12 @@ export const memoryApi: ProjectApi = {
   },
   async writeExportFile(dest, bytes) {
     const name = dest.split("/").pop() || "export";
-    const type = name.endsWith(".docx")
-      ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-      : "text/markdown";
+    const types: Record<string, string> = {
+      docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      epub: "application/epub+zip",
+      pdf: "application/pdf",
+    };
+    const type = types[name.split(".").pop() ?? ""] ?? "text/markdown";
     download(name, bytes, type);
   },
   async search(path, query) {

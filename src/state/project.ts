@@ -399,9 +399,14 @@ export const useProject = create<ProjectState>((set, get) => ({
     try {
       const client = await api();
       const book = await client.readBook(opened.path, bookId);
-      const safe = book.title.replace(/[\\/]+/g, " ").trim() || "book";
-      const { bookToDocx, bookToEpub, bookToMarkdown, bookToPdf, defaultManuscript } =
-        await import("@/data/exportBook");
+      const {
+        bookToDocx,
+        bookToEpub,
+        bookToMarkdown,
+        bookToPdf,
+        defaultManuscript,
+        exportFileName,
+      } = await import("@/data/exportBook");
       const chosen = options ?? defaultManuscript;
       const bytes =
         format === "md"
@@ -410,8 +415,8 @@ export const useProject = create<ProjectState>((set, get) => ({
             ? await bookToDocx(book, chosen)
             : format === "epub"
               ? bookToEpub(book, chosen)
-              : bookToPdf(book, chosen);
-      const dest = await client.pickSave(`${safe}.${format}`);
+              : await bookToPdf(book, chosen);
+      const dest = await client.pickSave(exportFileName(book.title, format));
       if (!dest) return;
       await client.writeExportFile(dest, bytes);
       set({ error: null });

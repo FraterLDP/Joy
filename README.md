@@ -1,10 +1,18 @@
 # Joy
 
-Joy is a private desktop app for drafting a novel and keeping the world behind it. Your project is a folder of Markdown files on your computer. There is no account, no analytics, and no network call in the default build.
+Joy is a private desktop app for drafting a novel and keeping the world behind it. Your project is a folder of Markdown files on your computer. There is no account or analytics. Joy does not contact a server at startup.
 
-The classic build is the default. It has no AI module. The pioneer build is a separate target with room for an optional AI provider. AI is not connected in this version. It never inserts prose unless you accept it, and that path is not built yet.
+Classic has no AI module. Pioneer has optional AI that stays off until you enable it per project. Its local MCP connector requires Node.js on PATH. The writing desk itself runs without Node.js after installation.
 
-Phase 1 covers the manuscript: a quiet editor, a binder, snapshots, margin notes, goals, settings, and export. Later phases (world, plot, continuity, focus, pioneer AI) are listed in [docs/FEATURES.md](docs/FEATURES.md). The design of the files and the AI boundary is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Choices the brief left open are in [docs/DECISIONS.md](docs/DECISIONS.md).
+The writing desk includes the manuscript editor, binder, snapshots, notes, goals, world and plot tools, continuity, focus, and local export. The feature checklist is in [docs/FEATURES.md](docs/FEATURES.md). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the project format and AI boundary.
+
+## Windows download and installation
+
+Download your edition's x64 setup executable from [Releases](https://github.com/FraterLDP/Joy/releases), or use the [Windows installers workflow](https://github.com/FraterLDP/Joy/actions/workflows/windows-installers.yml) for a preview. Sign in to GitHub to download an Actions artifact, then unzip it and run the setup executable inside. Choose Classic for the offline writing desk, or Pioneer for optional AI. The two editions use separate app IDs and can be installed side by side.
+
+For a preview build, close Joy and run the newer installer for the same edition. For a signed release, select **App updates → Check for updates** on the welcome screen or in Settings. Download the update, then select **Install and restart**. Joy contacts GitHub only when you check for or download an update. Your project remains in the folder you chose when you created it.
+
+See [Windows release setup](docs/WINDOWS_RELEASE.md) for signing and publication.
 
 ## What you need
 
@@ -28,7 +36,7 @@ Classic (default), desktop shell:
 npm run tauri:dev
 ```
 
-Pioneer shell (AI module stub, HTTP plugin linked, still no requests in this version):
+Pioneer shell:
 
 ```bash
 npm run tauri:dev:pioneer
@@ -61,6 +69,8 @@ npm run build:pioneer
 
 Installers are written under `src-tauri/target/release/bundle/`. Classic uses the app id `app.joy.writer`. Pioneer uses `app.joy.writer.pioneer`, so both can be installed at once.
 
+On Windows, add `-- --bundles nsis --ci` to either build script to generate only the setup executable.
+
 After a classic web build, this fails if the pioneer AI module was bundled by mistake:
 
 ```bash
@@ -72,7 +82,7 @@ npm run check:classic
 
 Create a project from the welcome screen, or open a folder that already contains `joy.project.json`. Scenes are Markdown with YAML front matter. A `.yjs` file next to a scene holds editor state for a later sync design. `.joy/index.sqlite` is a search index and can be rebuilt from Settings.
 
-Export a book as Markdown or DOCX from the book menu in the binder. Back up the whole folder as a zip from Settings.
+Export a book as Markdown, DOCX, EPUB, or PDF from the book menu in the binder. Back up the whole folder as a zip from Settings.
 
 ## Scripts
 

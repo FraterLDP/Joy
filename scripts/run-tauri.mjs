@@ -8,13 +8,41 @@ if (!["classic", "pioneer"].includes(edition) || !["dev", "build"].includes(comm
 }
 
 const tauriArgs = [command];
+const publicKey = process.env.JOY_UPDATER_PUBLIC_KEY?.trim();
+const signedWindowsBuild = command === "build" && process.platform === "win32" && !!publicKey;
 if (edition === "pioneer") {
   tauriArgs.push("--features", "pioneer", "--config", "src-tauri/tauri.pioneer.conf.json");
+}
+if (signedWindowsBuild) {
+  if (!process.env.TAURI_SIGNING_PRIVATE_KEY) {
+    throw new Error("TAURI_SIGNING_PRIVATE_KEY is required for a signed Windows build.");
+  }
+  tauriArgs.push(
+    "--config",
+    JSON.stringify({
+      bundle: { createUpdaterArtifacts: true },
+      plugins: {
+        updater: {
+          pubkey: publicKey,
+          endpoints: [
+            `https://github.com/FraterLDP/Joy/releases/latest/download/joy-${edition}-update.json`,
+          ],
+        },
+      },
+    }),
+  );
 }
 const result = spawnSync(
   process.execPath,
   [require.resolve("@tauri-apps/cli/tauri.js"), ...tauriArgs, ...args],
-  { stdio: "inherit", env: { ...process.env, JOY_EDITION: edition } },
+  {
+    stdio: "inherit",
+    env: {
+      ...process.env,
+      JOY_EDITION: edition,
+      JOY_SIGNED_UPDATES: signedWindowsBuild ? "1" : "0",
+    },
+  },
 );
 if (result.error) throw result.error;
 process.exitCode = result.status ?? 1;
