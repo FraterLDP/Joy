@@ -4,6 +4,7 @@ import { mentionedIn, type MentionEntry } from "@/data/mentions";
 import { readerView } from "@/data/secrets";
 import { fieldsFor, slugify, templatesFor } from "@/data/templates";
 import type { CanonEntry } from "@/data/worldTypes";
+import { errorMessage } from "@/lib/message";
 import { IconPlus } from "@/components/Icons";
 import { PopoverPanel } from "@/components/Popover";
 import { usePopover } from "@/components/usePopover";
@@ -11,6 +12,7 @@ import { TopBar } from "@/components/TopBar";
 import { useContinuity } from "@/modules/canon/useContinuity";
 import { useProject } from "@/state/project";
 import { useWorld, type WorldTab } from "@/state/world";
+import { FillPane } from "./FillPane";
 import { GraphPane } from "./GraphPane";
 import { MapPane } from "./MapPane";
 import { ProseField } from "./ProseField";
@@ -24,6 +26,7 @@ export function WorldDesk() {
   if (!features) return null;
   const tabs: { id: WorldTab; label: string }[] = [
     { id: "wiki", label: "Wiki" },
+    { id: "fill", label: "Fill from book" },
     ...(features.maps ? [{ id: "maps" as const, label: "Maps" }] : []),
     ...(features.timelines ? [{ id: "timelines" as const, label: "Timelines" }] : []),
     ...(features.relationships ? [{ id: "bonds" as const, label: "Bonds" }] : []),
@@ -49,6 +52,7 @@ export function WorldDesk() {
       </TopBar>
       {error ? <p className="banner">{error}</p> : null}
       {tab === "wiki" ? <Wiki /> : null}
+      {tab === "fill" ? <FillPane /> : null}
       {tab === "maps" && features.maps ? <MapPane /> : null}
       {tab === "timelines" && features.timelines ? <TimelinePane /> : null}
       {tab === "bonds" && features.relationships ? <GraphPane /> : null}
@@ -61,6 +65,7 @@ const TYPE_COLORS: Record<string, string> = {
   character: "#2048ff",
   place: "#16a34a",
   faction: "#ea580c",
+  deity: "#b45309",
   item: "#ca8a04",
   creature: "#0d9488",
   culture: "#db2777",
@@ -186,6 +191,30 @@ function Wiki() {
   const saveEntry = useWorld((state) => state.saveEntry);
   const removeEntry = useWorld((state) => state.removeEntry);
   const { open: issues } = useContinuity();
+  const mergeEntries = useWorld((state) => state.mergeEntries);
+  const [mergeIds, setMergeIds] = useState<string[] | null>(null);
+  const [keepId, setKeepId] = useState("");
+  const [merging, setMerging] = useState(false);
+  const [mergeNote, setMergeNote] = useState("");
+  const selected = entries.filter((item) => mergeIds?.includes(item.id));
+  const keeper = selected.find((item) => item.id === keepId) ?? selected[0];
+  async function mergeSelected() {
+    if (!keeper || selected.length < 2 || merging) return;
+    setMerging(true);
+    setMergeNote("");
+    try {
+      await mergeEntries(
+        keeper.id,
+        selected.map((item) => item.id),
+      );
+      setMergeIds(null);
+      setMergeNote(`Merged ${selected.length} entries into ${keeper.title}.`);
+    } catch (error) {
+      setMergeNote(errorMessage(error));
+    } finally {
+      setMerging(false);
+    }
+  }
   const [filter, setFilter] = useState("all");
   const allTemplates = templatesFor(templates);
   const typeName = (slug: string) =>
@@ -211,6 +240,19 @@ function Wiki() {
             </option>
           ))}
         </select>
+        {mergeIds === null && entries.length > 1 ? (
+          <button
+            className="ghost"
+            type="button"
+            onClick={() => {
+              setKeepId(entryId ?? "");
+              setMergeIds(entryId ? [entryId] : []);
+              setMergeNote("");
+            }}
+          >
+            Merge entries
+          </button>
+        ) : null}
         {entries.length === 0 ? (
           <p className="quiet" style={{ padding: "4px 8px" }}>
             No entries yet. Use New entry to add a person or a place.
@@ -218,25 +260,95 @@ function Wiki() {
         ) : null}
         {entries
           .filter((item) => filter === "all" || item.entryType === filter)
-          .map((item) => (
-            <button
-              key={item.id}
-              className="entry-row"
-              type="button"
-              aria-current={item.id === entryId ? "true" : undefined}
-              onClick={() => useWorld.setState({ entryId: item.id })}
-            >
-              <span
-                className="type-dot"
-                style={{ background: typeColor(item.entryType) }}
-                aria-hidden="true"
-              />
-              <span className="name">{item.title}</span>
-              <span className="type">{typeName(item.entryType)}</span>
-            </button>
-          ))}
+          .map((item) =>
+            mergeIds ? (
+              <label key={item.id} className="entry-row">
+                <input
+                  type="checkbox"
+                  checked={mergeIds.includes(item.id)}
+                  disabled={merging}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setMergeIds((ids) =>
+                      checked
+                        ? [...(ids ?? []), item.id]
+                        : (ids ?? []).filter((id) => id !== item.id),
+                    );
+                  }}
+                />
+                <span className="name">{item.title}</span>
+                <span className="type">{typeName(item.entryType)}</span>
+              </label>
+            ) : (
+              <button
+                key={item.id}
+                className="entry-row"
+                type="button"
+                aria-current={item.id === entryId ? "true" : undefined}
+                onClick={() => useWorld.setState({ entryId: item.id })}
+              >
+                <span
+                  className="type-dot"
+                  style={{ background: typeColor(item.entryType) }}
+                  aria-hidden="true"
+                />
+                <span className="name">{item.title}</span>
+                <span className="type">{typeName(item.entryType)}</span>
+              </button>
+            ),
+          )}
+        {mergeIds === null && mergeNote ? <p role="status">{mergeNote}</p> : null}
       </aside>
-      {entry ? (
+      {mergeIds ? (
+        <section className="wiki-empty" aria-label="Merge entries">
+          <h2>Merge entries</h2>
+          <p>Select duplicates, then choose the entry whose name and type to keep.</p>
+          {selected.length > 0 ? (
+            <label className="field">
+              <span>Keep entry</span>
+              <select
+                value={keeper?.id ?? ""}
+                disabled={merging}
+                onChange={(event) => setKeepId(event.target.value)}
+              >
+                {selected.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {selected.length > 1 ? (
+            <p className="quiet">
+              The other entries will be removed after their names, content, and references are
+              combined into the entry you keep.
+            </p>
+          ) : null}
+          {mergeNote ? <p role="alert">{mergeNote}</p> : null}
+          <div className="actions">
+            <button
+              className="ghost"
+              type="button"
+              disabled={merging}
+              onClick={() => {
+                setMergeIds(null);
+                setMergeNote("");
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              className="primary"
+              type="button"
+              disabled={selected.length < 2 || merging}
+              onClick={() => void mergeSelected()}
+            >
+              {merging ? "Merging…" : `Merge ${selected.length} entries`}
+            </button>
+          </div>
+        </section>
+      ) : entry ? (
         <EntryForm
           entry={entry}
           typeName={typeName(entry.entryType)}

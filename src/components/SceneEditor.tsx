@@ -5,6 +5,7 @@ import { Markdown } from "@tiptap/markdown";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { prosemirrorJSONToYXmlFragment } from "@tiptap/y-tiptap";
 import * as Y from "yjs";
 import type { MentionEntry } from "@/data/mentions";
 import { stripNoteMarkup } from "@/data/notes";
@@ -13,7 +14,9 @@ import { countWords } from "@/data/words";
 import { encodeBase64 } from "@/lib/base64";
 import { documentFromSidecar } from "@/data/sidecar";
 import { mentionExtension } from "@/modules/world/mentions";
+import { registerEditor } from "@/state/editorBridge";
 import { useUi } from "@/state/ui";
+import { PunctuationReview } from "./PunctuationReview";
 
 const MarginNoteMark = Mark.create({
   name: "marginNote",
@@ -96,6 +99,10 @@ export function SceneEditor({
     setBar({ left, top: start.top - box.top - 8 });
   };
   const seeded = useRef(false);
+  /** Set while the scene is being changed from outside; the editor then doesn't save. */
+  const heldRef = useRef(false);
+  /** Set once the editor holds the scene's text. A save before then would write an empty page. */
+  const readyRef = useRef(false);
   const capture = useUi((state) => state.capture);
   const mentionBox = useRef({ entries: mentions, open: onOpenMention });
   const timer = useRef(0);
@@ -141,8 +148,15 @@ export function SceneEditor({
         created.getText().trim() === ""
       ) {
         seeded.current = true;
-        created.commands.setContent(scene.body, { contentType: "markdown" });
+        // Write the text into the shared document itself. Setting the editor's content
+        // here is undone moments later, when collaboration renders the (empty) document,
+        // and the autosave then wipes the scene.
+        const json = created.markdown?.parse(scene.body);
+        if (json)
+          prosemirrorJSONToYXmlFragment(created.schema, json, ydoc.getXmlFragment("default"));
+        else created.commands.setContent(scene.body, { contentType: "markdown" });
       }
+      readyRef.current = true;
       queueMicrotask(() => onWords(countWords(stripNoteMarkup(created.getMarkdown()))));
     },
     onUpdate: ({ editor: current }) => {
@@ -156,7 +170,7 @@ export function SceneEditor({
 
   const save = async (current: Editor | null = editor) => {
     const target = current ?? editor;
-    if (!target) return;
+    if (!target || heldRef.current || !readyRef.current) return;
     const markdown = stripNoteMarkup(target.getMarkdown());
     const words = countWords(markdown);
     onWords(words);
@@ -171,6 +185,20 @@ export function SceneEditor({
   useEffect(() => {
     saveRef.current = save;
   });
+  useEffect(
+    () =>
+      registerEditor({
+        sceneId: scene.id,
+        flush: async () => {
+          window.clearTimeout(timer.current);
+          await saveRef.current(null);
+        },
+        hold: (held) => {
+          heldRef.current = held;
+        },
+      }),
+    [scene.id],
+  );
 
   useEffect(() => {
     if (!editor) return;
@@ -345,6 +373,7 @@ export function SceneEditor({
           {notesEnabled && notes.length === 0 && !asking ? (
             <p className="quiet">Select a sentence to leave a note in the margin.</p>
           ) : null}
+          {editor ? <PunctuationReview editor={editor} /> : null}
           {marginBottom}
         </aside>
       ) : null}

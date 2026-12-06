@@ -1,15 +1,19 @@
 import { useEffect } from "react";
+import { AiBackground } from "@joy/ai";
 import { FocusBar } from "@/components/FocusBar";
 import { FocusReport } from "@/components/FocusReport";
 import { OpeningScreen } from "@/components/OpeningScreen";
 import { Composition } from "@/components/Composition";
 import { SettingsView } from "@/components/SettingsView";
+import { useSuggestionWatch } from "@/state/suggestionWatch";
 import { SEARCH_ID, Sidebar } from "@/components/Sidebar";
 import { Desk } from "@/components/TopBar";
 import { Welcome } from "@/components/Welcome";
 import { BrainstormPanel } from "@/modules/brainstorm/BrainstormPanel";
+import { LibraryView } from "@/modules/library/LibraryView";
 import { PlotView } from "@/modules/plot/PlotView";
 import { WorldView } from "@/modules/world/WorldView";
+import { useLibrary } from "@/state/library";
 import { useProject } from "@/state/project";
 import { applyTheme, useUi } from "@/state/ui";
 import { useWorld } from "@/state/world";
@@ -29,8 +33,12 @@ export function App() {
   const projectPath = opened?.path;
 
   useEffect(() => {
-    if (projectPath) void useWorld.getState().load(projectPath);
+    if (projectPath) {
+      void useWorld.getState().load(projectPath);
+      void useLibrary.getState().load(projectPath);
+    }
   }, [projectPath]);
+  useSuggestionWatch();
 
   useEffect(() => {
     // The first-run wizard's Import choice opens the import panel, which lives in Settings.
@@ -91,6 +99,7 @@ export function App() {
 
   return (
     <div className={focus ? "app-shell focus-lock" : "app-shell"}>
+      <AiBackground />
       {railHidden ? (
         <button
           className="rail-reveal"
@@ -122,6 +131,7 @@ export function App() {
         {section === "composition" ? <Composition /> : null}
         {section === "plot" ? <PlotView /> : null}
         {section === "world" ? <WorldView /> : null}
+        {section === "library" ? <LibraryView /> : null}
         {section === "brainstorm" ? (
           <Desk title="Brainstorm">
             <BrainstormPanel />

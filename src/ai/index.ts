@@ -1,4 +1,5 @@
 export {
+  AiBackground,
   AiSettings,
   ChatDesk,
   WritingChat,
@@ -10,6 +11,7 @@ export {
   listProviders,
   moduleMarker,
   prepareAsk,
+  rememberKey,
   sendPacket,
   type AiHost,
   type AiPacket,
