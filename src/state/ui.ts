@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { FocusSession } from "@/data/focus";
 
 export type ThemeChoice = "system" | "light" | "dark";
 export type Section = "composition" | "plot" | "world" | "brainstorm" | "settings";
@@ -7,10 +8,21 @@ interface UiState {
   theme: ThemeChoice;
   railHidden: boolean;
   section: Section;
+  focus: FocusSession | null;
+  opening: boolean;
+  report: { words: number; names: string[] } | null;
+  capture: string | null;
   hydrate: () => void;
   setTheme: (theme: ThemeChoice) => void;
   toggleRail: () => void;
   setSection: (section: Section) => void;
+  startFocus: (session: FocusSession) => void;
+  endFocus: (report: { words: number; names: string[] }) => void;
+  dismissReport: () => void;
+  showOpening: () => void;
+  dismissOpening: () => void;
+  requestCapture: (text: string) => void;
+  takeCapture: () => string | null;
 }
 
 const KEY = "joy-ui";
@@ -23,6 +35,10 @@ export const useUi = create<UiState>((set, get) => ({
   theme: "system",
   railHidden: false,
   section: "composition",
+  focus: null,
+  opening: false,
+  report: null,
+  capture: null,
   hydrate() {
     try {
       const raw = localStorage.getItem(KEY);
@@ -46,7 +62,34 @@ export const useUi = create<UiState>((set, get) => ({
     persist(get().theme, railHidden);
   },
   setSection(section) {
+    const focus = get().focus;
+    if (focus?.mode === "worldbuilding" && section !== "world") return;
+    if (focus && focus.mode !== "worldbuilding" && section !== "composition") return;
     set({ section });
+  },
+  startFocus(session) {
+    const section = session.mode === "worldbuilding" ? "world" : "composition";
+    set({ focus: session, section, report: null });
+  },
+  endFocus(report) {
+    set({ focus: null, report });
+  },
+  dismissReport() {
+    set({ report: null });
+  },
+  showOpening() {
+    set({ opening: true });
+  },
+  dismissOpening() {
+    set({ opening: false });
+  },
+  requestCapture(text) {
+    set({ capture: text });
+  },
+  takeCapture() {
+    const text = get().capture;
+    set({ capture: null });
+    return text;
   },
 }));
 

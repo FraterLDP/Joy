@@ -81,6 +81,17 @@ Choices the product brief left open. The shortest option that keeps data on the 
 - Continuity has Warning and Proactive modes. Warning lists open contradictions. Proactive adds one plain suggestion and keeps resolved or ignored decisions in that same state file.
 - A rewrite compare lists canon names that appear or disappear between a snapshot and the current scene. The same comparison runs on any two texts, including a chapter assembled from its scenes.
 
+## Focus and first run
+
+- Focus is a session, not a file. Drafting and editing stay on the manuscript. Worldbuilding stays on the world desk. The other rail sections do not switch until End Focus, or until the word, page, or timer target is met.
+- A page in a focus target is 250 words. The timer counts minutes. The End Focus button is always available.
+- Quick capture adds a margin note whose quote is "A stray thought". It does not insert prose into the scene.
+- Ending focus reports the words gained and any new name that appears at least three times. Accepting adds character cards. Declining adds nothing.
+- Ambience is two quiet sine tones generated in the browser. There are no audio files and no network request.
+- The first-run wizard stores AI off, Vault, Connected, or skip in localStorage. It does not enable a provider and does not open a connection. Import only opens the existing import panel after the project is created.
+- The opening screen appears when a recent project is opened. It shows the first map title, up to three characters, and the last non-empty line of the current scene.
+- A repeated unknown name offers a character card. A known place with no pin offers one pin on the first map, or a new map named Places if none exists. Not now dismisses that offer for the session.
+
 ## Not chosen
 
 - A single binary that downloads the AI module later. That would be a network feature in the default build.

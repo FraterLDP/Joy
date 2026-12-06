@@ -65,15 +65,15 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 
 ## Phase 5 — Focus mode, first run, opening screen
 
-- [ ] Focus mode for drafting, editing, or worldbuilding, with other areas locked until exit
-- [ ] End focus by word count, page count, timer, or an End Focus button
-- [ ] Quick-capture margin note inside focus mode
-- [ ] On exit, show what changed and offer to log new facts to the bible
-- [ ] Optional ambience from original or properly licensed audio only
-- [ ] First-run wizard: blank slate or import
-- [ ] First-run choice of AI off, Vault, or Connected, and the choice can be skipped
-- [ ] Opening screen for an existing project: the map, key characters, and the last line written
-- [ ] Gentle unlocks: offer a character card when a new name repeats, offer to pin a place when it is mentioned
+- [x] Focus mode for drafting, editing, or worldbuilding, with other areas locked until exit
+- [x] End focus by word count, page count, timer, or an End Focus button
+- [x] Quick-capture margin note inside focus mode
+- [x] On exit, show what changed and offer to log new facts to the bible
+- [x] Optional ambience from original or properly licensed audio only
+- [x] First-run wizard: blank slate or import
+- [x] First-run choice of AI off, Vault, or Connected, and the choice can be skipped
+- [x] Opening screen for an existing project: the map, key characters, and the last line written
+- [x] Gentle unlocks: offer a character card when a new name repeats, offer to pin a place when it is mentioned
 
 ## Phase 6 — Pioneer AI
 

@@ -1,4 +1,7 @@
 import { useEffect } from "react";
+import { FocusBar } from "@/components/FocusBar";
+import { FocusReport } from "@/components/FocusReport";
+import { OpeningScreen } from "@/components/OpeningScreen";
 import { Rail } from "@/components/Rail";
 import { Composition } from "@/components/Composition";
 import { SettingsView } from "@/components/SettingsView";
@@ -16,6 +19,7 @@ export function App() {
   const railHidden = useUi((state) => state.railHidden);
   const section = useUi((state) => state.section);
   const setSection = useUi((state) => state.setSection);
+  const focus = useUi((state) => state.focus);
   const toggleRail = useUi((state) => state.toggleRail);
   const opened = useProject((state) => state.opened);
   const error = useProject((state) => state.error);
@@ -65,15 +69,24 @@ export function App() {
   if (!opened || !features) return <Welcome />;
 
   return (
-    <div className="app-shell">
+    <div className={focus ? "app-shell focus-lock" : "app-shell"}>
       {railHidden ? (
         <button className="rail-reveal" type="button" onClick={toggleRail}>
           Show
         </button>
       ) : (
-        <Rail section={section} features={features} onSection={setSection} onToggle={toggleRail} />
+        <Rail
+          section={section}
+          features={features}
+          locked={(id) =>
+            focus ? (focus.mode === "worldbuilding" ? id !== "world" : id !== "composition") : false
+          }
+          onSection={setSection}
+          onToggle={toggleRail}
+        />
       )}
       <div className="main-pane">
+        <FocusBar />
         {error ? (
           <p className="banner" role="alert">
             {error}
@@ -85,6 +98,8 @@ export function App() {
         {section === "brainstorm" ? <BrainstormPanel /> : null}
         {section === "settings" ? <SettingsView /> : null}
       </div>
+      <OpeningScreen />
+      <FocusReport />
     </div>
   );
 }

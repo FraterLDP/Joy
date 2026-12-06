@@ -12,6 +12,7 @@ import type { MarginNote, SceneContent } from "@/data/types";
 import { countWords } from "@/data/words";
 import { decodeBase64, encodeBase64 } from "@/lib/base64";
 import { mentionExtension } from "@/modules/world/mentions";
+import { useUi } from "@/state/ui";
 
 const MarginNoteMark = Mark.create({
   name: "marginNote",
@@ -67,6 +68,7 @@ export function SceneEditor({
   const [asking, setAsking] = useState(false);
   const notesRef = useRef(notes);
   const seeded = useRef(false);
+  const capture = useUi((state) => state.capture);
   const mentionBox = useRef({ entries: mentions, open: onOpenMention });
   const timer = useRef(0);
   const saveRef = useRef<(editor: Editor | null) => Promise<void>>(async () => undefined);
@@ -140,6 +142,22 @@ export function SceneEditor({
     if (!editor) return;
     editor.view.dispatch(editor.state.tr.setMeta("mentions-refresh", true));
   }, [editor, mentions]);
+
+  useEffect(() => {
+    if (!capture || !editor) return;
+    const text = useUi.getState().takeCapture();
+    if (!text) return;
+    const note: MarginNote = {
+      id: crypto.randomUUID(),
+      quote: "A stray thought",
+      body: text,
+      created: new Date().toISOString(),
+    };
+    const next = [...notesRef.current, note];
+    notesRef.current = next;
+    setNotes(next);
+    void saveRef.current(editor);
+  }, [capture, editor]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
