@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - codex/joy-windows-beta
+      - build/pioneer-pr18-windows
       - main
   workflow_dispatch:
     inputs:
@@ -23,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [classic, pioneer]
+        edition: [pioneer]
     steps:
       - uses: actions/checkout@v4
       - name: Verify publication settings
