@@ -6,6 +6,7 @@ import {
   rebuildIndex,
   replaceSceneNotes,
   searchIndex,
+  serializeIndexWrite,
   upsertDocument,
   type Sql,
 } from "@/data/searchIndex";
@@ -82,9 +83,10 @@ function indexFor(projectPath: string): Promise<Sql> {
 }
 
 async function refreshIndex(projectPath: string): Promise<void> {
-  const dump = await invoke<IndexDump>("scan_index", { path: projectPath });
-  const db = await indexFor(projectPath);
-  await rebuildIndex(db, dump);
+  await serializeIndexWrite(sqliteUrl(projectPath), async () => {
+    const dump = await invoke<IndexDump>("scan_index", { path: projectPath });
+    await rebuildIndex(await indexFor(projectPath), dump);
+  });
 }
 
 export const tauriApi: ProjectApi = {
@@ -111,20 +113,24 @@ export const tauriApi: ProjectApi = {
     invoke<Manifest>("update_project", { path, update }),
   readScene: (path, id) => invoke<SceneContent>("read_scene", { path, id }),
   async writeScene(path, id, body, words, yjsBase64, notes, node) {
-    await invoke("write_scene", { path, id, body, words, yjsBase64, notes });
-    await indexScene(path, id, body, words, notes, node);
+    return serializeIndexWrite(sqliteUrl(path), async () => {
+      await invoke("write_scene", { path, id, body, words, yjsBase64, notes });
+      await indexScene(path, id, body, words, notes, node);
+    });
   },
   async replaceSceneText(path, id, body, words, notes, node, label) {
-    const scene = await invoke<SceneContent>("replace_scene_text", {
-      path,
-      id,
-      body,
-      words,
-      notes,
-      label,
+    return serializeIndexWrite(sqliteUrl(path), async () => {
+      const scene = await invoke<SceneContent>("replace_scene_text", {
+        path,
+        id,
+        body,
+        words,
+        notes,
+        label,
+      });
+      await indexScene(path, id, body, words, notes, node);
+      return scene;
     });
-    await indexScene(path, id, body, words, notes, node);
-    return scene;
   },
   createNode: (path, parentId, kind, title) =>
     invoke<NodeMeta>("create_node", { path, parentId, kind, title }),
@@ -179,21 +185,27 @@ export const tauriApi: ProjectApi = {
   listLibrary: (path) => invoke<LibraryDoc[]>("list_library", { path }),
   readLibraryDoc: (path, id) => invoke<LibraryDoc>("read_library_doc", { path, id }),
   async createLibraryDoc(path, input: LibraryDocInput) {
-    const created = await invoke<LibraryDoc>("create_library_doc", { path, input });
-    const db = await indexFor(path);
-    await upsertDocument(db, libraryIndexDocument(created));
-    return created;
+    return serializeIndexWrite(sqliteUrl(path), async () => {
+      const created = await invoke<LibraryDoc>("create_library_doc", { path, input });
+      const db = await indexFor(path);
+      await upsertDocument(db, libraryIndexDocument(created));
+      return created;
+    });
   },
   async updateLibraryDoc(path, id, update: LibraryDocUpdate) {
-    const updated = await invoke<LibraryDoc>("update_library_doc", { path, id, update });
-    const db = await indexFor(path);
-    await upsertDocument(db, libraryIndexDocument(updated));
-    return updated;
+    return serializeIndexWrite(sqliteUrl(path), async () => {
+      const updated = await invoke<LibraryDoc>("update_library_doc", { path, id, update });
+      const db = await indexFor(path);
+      await upsertDocument(db, libraryIndexDocument(updated));
+      return updated;
+    });
   },
   async deleteLibraryDoc(path, id) {
-    await invoke("delete_library_doc", { path, id });
-    const db = await indexFor(path);
-    await deleteDocument(db, id);
+    return serializeIndexWrite(sqliteUrl(path), async () => {
+      await invoke("delete_library_doc", { path, id });
+      const db = await indexFor(path);
+      await deleteDocument(db, id);
+    });
   },
   async search(path, query) {
     const db = await indexFor(path);

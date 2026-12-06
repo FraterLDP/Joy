@@ -8,6 +8,19 @@ export interface Sql {
   all<T>(sql: string, params?: SqlValue[]): T[] | Promise<T[]>;
 }
 
+const pendingWrites = new Map<string, Promise<void>>();
+
+export function serializeIndexWrite<T>(indexKey: string, write: () => Promise<T>): Promise<T> {
+  const result = (pendingWrites.get(indexKey) ?? Promise.resolve()).then(write);
+  // A failed write still rejects for its caller, but the next write can run.
+  const settled = result.then(() => undefined, () => undefined);
+  pendingWrites.set(indexKey, settled);
+  void settled.then(() => {
+    if (pendingWrites.get(indexKey) === settled) pendingWrites.delete(indexKey);
+  });
+  return result;
+}
+
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS meta (
     key TEXT PRIMARY KEY,
@@ -30,6 +43,21 @@ const SCHEMA = [
     body,
     tokenize = 'unicode61'
   )`,
+  // Inserting into this view updates both tables in one SQLite statement.
+  `CREATE VIEW IF NOT EXISTS document_index_writes AS SELECT * FROM documents`,
+  `CREATE TRIGGER IF NOT EXISTS write_document_index
+   INSTEAD OF INSERT ON document_index_writes
+   BEGIN
+     INSERT INTO documents (id, kind, title, parent_id, path, order_index, word_count, updated_at, body)
+     VALUES (new.id, new.kind, new.title, new.parent_id, new.path, new.order_index,
+             new.word_count, new.updated_at, new.body)
+     ON CONFLICT(id) DO UPDATE SET
+       kind = excluded.kind, title = excluded.title, parent_id = excluded.parent_id,
+       path = excluded.path, order_index = excluded.order_index, word_count = excluded.word_count,
+       updated_at = excluded.updated_at, body = excluded.body;
+     DELETE FROM documents_fts WHERE id = new.id;
+     INSERT INTO documents_fts (id, title, body) VALUES (new.id, new.title, new.body);
+   END`,
   `CREATE TABLE IF NOT EXISTS notes (
     id TEXT PRIMARY KEY,
     scene_id TEXT NOT NULL,
@@ -76,10 +104,8 @@ export async function upsertDocument(
   ensure = true,
 ): Promise<void> {
   if (ensure) await ensureSchema(db);
-  await db.run(`DELETE FROM documents WHERE id = ?`, [document.id]);
-  await db.run(`DELETE FROM documents_fts WHERE id = ?`, [document.id]);
   await db.run(
-    `INSERT INTO documents (id, kind, title, parent_id, path, order_index, word_count, updated_at, body)
+    `INSERT INTO document_index_writes (id, kind, title, parent_id, path, order_index, word_count, updated_at, body)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       document.id,
@@ -93,11 +119,6 @@ export async function upsertDocument(
       document.body,
     ],
   );
-  await db.run(`INSERT INTO documents_fts (id, title, body) VALUES (?, ?, ?)`, [
-    document.id,
-    document.title,
-    document.body,
-  ]);
 }
 
 export async function deleteDocument(db: Sql, id: string): Promise<void> {
