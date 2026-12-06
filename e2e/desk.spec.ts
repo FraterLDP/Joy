@@ -461,6 +461,15 @@ test("live proofreading flags spelling and punctuation, applies and undoes fixes
   await spellingFlags.filter({ hasText: "recieve" }).click();
   await spellDialog.getByRole("button", { name: "receive", exact: true }).click();
   await expect(manuscript.locator("strong")).toHaveText("receive");
+  await manuscript.click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.insertText("She carried the letter home");
+  await expect(punctuationFlags.filter({ hasText: "home" })).toBeVisible();
+  await punctuationFlags.filter({ hasText: "home" }).click();
+  await punctDialog.getByRole("button", { name: /Insert period/ }).click();
+  await expect(manuscript).toContainText("She carried the letter home.");
+  await expect(punctuationFlags).toHaveCount(0);
+
   await page.getByRole("button", { name: "End focus" }).click();
   await page.getByRole("button", { name: "Keep writing" }).click();
 

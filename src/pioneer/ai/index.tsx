@@ -359,6 +359,11 @@ function PioneerSettings() {
           />
         </label>
       )}
+      {ai.host === "gemini" ? (
+        <p className="quiet">
+          Enter the API model ID from Google AI Studio, such as gemini-3.5-flash-lite.
+        </p>
+      ) : null}
       {ai.privacy === "connected" &&
       (ai.host === "anthropic" || ai.host === "openai" || ai.host === "gemini") ? (
         <ProviderKeyField key={ai.host} host={ai.host} />

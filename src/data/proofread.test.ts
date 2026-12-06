@@ -30,7 +30,9 @@ describe("live proofreading engine", () => {
   it("reuses punctuation rules and produces non-overlapping underline ranges", () => {
     const text = "Wait ,Maeve;we left.She stayed.";
     const issues = proofreadText(text, spell, buildIgnoredSet(["Maeve"]));
-    expect(issues.map((item) => [item.kind, item.replaceFrom, item.replaceTo, item.replacement])).toEqual([
+    expect(
+      issues.map((item) => [item.kind, item.replaceFrom, item.replaceTo, item.replacement]),
+    ).toEqual([
       ["punctuation", 4, 5, ""],
       ["punctuation", 6, 6, " "],
       ["punctuation", 12, 12, " "],
@@ -48,14 +50,39 @@ describe("live proofreading engine", () => {
     const ignored = buildIgnoredSet(normalizeDictionary(["Zyrathian", "zyrathian"]), [
       { id: "p1", name: "Veldris", aliases: ["Sunken Veldris"] },
     ]);
-    expect(proofreadText("Zyrathian lifted Zyrathian’s staff near Veldris.", spell, ignored)).toEqual(
-      [],
-    );
+    expect(
+      proofreadText("Zyrathian lifted Zyrathian’s staff near Veldris.", spell, ignored),
+    ).toEqual([]);
+  });
+
+  it("offers a period at the end of sentence-like prose", () => {
+    const sentence = "She carried the letter home";
+    expect(proofreadText(sentence + " ", null, undefined, undefined, true)).toEqual([
+      expect.objectContaining({
+        kind: "punctuation",
+        word: "home",
+        replaceFrom: sentence.length,
+        replaceTo: sentence.length,
+        replacement: ".",
+      }),
+    ]);
+    for (const text of [
+      "She left",
+      sentence + ".",
+      sentence + "!",
+      sentence + "...",
+      sentence + ":",
+    ]) {
+      expect(proofreadText(text, null, undefined, undefined, true)).toEqual([]);
+    }
   });
 
   it("does not flag URLs or email addresses", () => {
     expect(
-      proofreadText("See https://example.org/zyrathian or mail writer@zyrathian.test today.", spell),
+      proofreadText(
+        "See https://example.org/zyrathian or mail writer@zyrathian.test today.",
+        spell,
+      ),
     ).toEqual([]);
   });
 });

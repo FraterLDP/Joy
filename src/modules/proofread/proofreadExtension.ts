@@ -53,7 +53,7 @@ export function proofreadExtension(options: ProofreadExtensionOptions) {
     const decorations: Decoration[] = [];
     const issues: DocProofreadIssue[] = [];
 
-    doc.descendants((node, pos) => {
+    doc.descendants((node, pos, parent) => {
       if (issues.length >= MAX_ISSUES) return false;
       if (node.type.spec.code) return false;
       if (!node.isTextblock) return true;
@@ -75,7 +75,13 @@ export function proofreadExtension(options: ProofreadExtensionOptions) {
 
       let blockIssues = blockCache.get(node);
       if (!blockIssues) {
-        blockIssues = proofreadText(text, spell, ignored, wordCache);
+        blockIssues = proofreadText(
+          text,
+          spell,
+          ignored,
+          wordCache,
+          node.type.name === "paragraph" && parent?.type.name !== "listItem",
+        );
         blockCache.set(node, blockIssues);
       }
 

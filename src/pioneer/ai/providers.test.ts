@@ -175,6 +175,46 @@ describe("model providers", () => {
     ).rejects.toThrow(/turned the key down/);
   });
 
+  it("explains a bare Gemini model name before making a request", async () => {
+    const mock = fakeFetch({});
+    await expect(
+      completeChat(packet, { host: "gemini", model: "Gemini", apiKey: "test" }, mock.fetcher),
+    ).rejects.toThrow(/Enter a Gemini API model ID/);
+    expect(mock.calls).toEqual([]);
+  });
+
+  it("explains Gemini project prerequisites separately from a rejected key", async () => {
+    const refused = async () =>
+      Response.json({ error: { status: "FAILED_PRECONDITION" } }, { status: 400 });
+    await expect(
+      completeChat(
+        packet,
+        { host: "gemini", model: "gemini-3.5-flash-lite", apiKey: "test" },
+        refused,
+      ),
+    ).rejects.toThrow(/Google AI Studio project, region, and billing/);
+  });
+
+  it("explains a Gemini billing rejection returned as HTTP 400", async () => {
+    const refused = async () =>
+      Response.json(
+        {
+          error: {
+            status: "FAILED_PRECONDITION",
+            message: "Please enable billing on your project.",
+          },
+        },
+        { status: 400 },
+      );
+    await expect(
+      completeChat(
+        packet,
+        { host: "gemini", model: "gemini-3.5-flash-lite", apiKey: "test" },
+        refused,
+      ),
+    ).rejects.toThrow(/Gemini requires billing/);
+  });
+
   it("forwards ordered history with model roles and the stop signal through Gemini", async () => {
     const mock = fakeFetch({ candidates: [{ content: { parts: [{ text: "Follow-up." }] } }] });
     const { signal } = new AbortController();
@@ -219,7 +259,8 @@ describe("model providers", () => {
         ...packet,
         sentText: `${packet.sentText}\n\nLibrary: Harbor Style Sheet (lib-1)\nUse short sentences in storm scenes.`,
       };
-      await completeChat(libraryPacket, { host, model: "test", apiKey: "test" }, mock.fetcher);
+      const model = host === "gemini" ? "gemini-3.5-flash-lite" : "test";
+      await completeChat(libraryPacket, { host, model, apiKey: "test" }, mock.fetcher);
       const rawBody = String(mock.calls[0]?.init?.body);
       expect(rawBody).toContain("Library: Harbor Style Sheet (lib-1)");
       expect(rawBody).toContain("Use short sentences in storm scenes.");

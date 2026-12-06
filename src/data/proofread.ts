@@ -66,6 +66,7 @@ export function proofreadText(
   spell: Spellchecker | null,
   ignored?: ReadonlySet<string>,
   wordCache?: Map<string, boolean>,
+  checkParagraphEnd = false,
 ): ProofreadIssue[] {
   if (!text.trim()) return [];
   const issues: ProofreadIssue[] = [];
@@ -138,6 +139,31 @@ export function proofreadText(
           reason: "Possible misspelling",
         });
       }
+    }
+  }
+
+  if (checkParagraphEnd) {
+    const paragraph = text.trimEnd();
+    const lastWord = paragraph.match(/[\p{L}\p{N}]+$/u);
+    const from = lastWord?.index;
+    if (
+      lastWord &&
+      from !== undefined &&
+      /^\s*\p{Lu}/u.test(paragraph) &&
+      (paragraph.match(WORD_RE)?.length ?? 0) >= 4 &&
+      !inSkipped(from, paragraph.length) &&
+      !issues.some((issue) => issue.to > from)
+    ) {
+      issues.push({
+        kind: "punctuation",
+        from,
+        to: paragraph.length,
+        replaceFrom: paragraph.length,
+        replaceTo: paragraph.length,
+        word: lastWord[0],
+        reason: "Possible missing sentence-ending punctuation",
+        replacement: ".",
+      });
     }
   }
 

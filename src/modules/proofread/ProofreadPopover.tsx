@@ -109,7 +109,7 @@ export function ProofreadPopover({
                 ? "Insert space"
                 : issue.replacement === ""
                   ? "Remove extra space"
-                  : `Replace with “${issue.replacement}”`}
+                  : "Insert period"}
             </span>
             {punctuationPreview ? <span className="hint">{punctuationPreview}</span> : null}
           </button>
