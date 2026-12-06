@@ -160,6 +160,7 @@ export interface SearchHit {
   title: string;
   parentId: string | null;
   snippet: string;
+  label?: string;
 }
 
 export const defaultFeatures = (): Features => ({

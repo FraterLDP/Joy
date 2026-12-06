@@ -2,12 +2,19 @@ import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import Database from "@tauri-apps/plugin-sql";
 import {
+  deleteDocument,
   rebuildIndex,
   replaceSceneNotes,
   searchIndex,
   upsertDocument,
   type Sql,
 } from "@/data/searchIndex";
+import {
+  libraryIndexDocument,
+  type LibraryDoc,
+  type LibraryDocInput,
+  type LibraryDocUpdate,
+} from "@/data/library";
 import { sqliteUrl } from "@/data/sqliteUrl";
 import type {
   BookExport,
@@ -179,6 +186,25 @@ export const tauriApi: ProjectApi = {
   writeSuggestions: (path, file: SuggestionFile) => invoke("write_suggestions", { path, file }),
   writeAsset: (path, fileName, bytesBase64) =>
     invoke<string>("write_asset", { path, fileName, bytesBase64 }),
+  listLibrary: (path) => invoke<LibraryDoc[]>("list_library", { path }),
+  readLibraryDoc: (path, id) => invoke<LibraryDoc>("read_library_doc", { path, id }),
+  async createLibraryDoc(path, input: LibraryDocInput) {
+    const created = await invoke<LibraryDoc>("create_library_doc", { path, input });
+    const db = await indexFor(path);
+    await upsertDocument(db, libraryIndexDocument(created));
+    return created;
+  },
+  async updateLibraryDoc(path, id, update: LibraryDocUpdate) {
+    const updated = await invoke<LibraryDoc>("update_library_doc", { path, id, update });
+    const db = await indexFor(path);
+    await upsertDocument(db, libraryIndexDocument(updated));
+    return updated;
+  },
+  async deleteLibraryDoc(path, id) {
+    await invoke("delete_library_doc", { path, id });
+    const db = await indexFor(path);
+    await deleteDocument(db, id);
+  },
   async search(path, query) {
     const db = await indexFor(path);
     return searchIndex(db, query);
