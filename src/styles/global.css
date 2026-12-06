@@ -2553,3 +2553,54 @@ textarea {
   user-select: all;
   word-break: break-all;
 }
+
+.ask-preview {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(36rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: var(--shadow-pop);
+}
+
+.ask-preview[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.ask-preview::backdrop {
+  background: color-mix(in srgb, var(--chrome) 70%, transparent);
+  backdrop-filter: blur(2px);
+}
+
+.ask-preview > header,
+.ask-preview > footer,
+.ask-preview-body {
+  padding: 0.75rem 1rem;
+}
+
+.ask-preview h2 {
+  font: 500 26px var(--font-serif);
+  overflow-wrap: anywhere;
+}
+
+.ask-preview-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  border-block: 1px solid var(--line);
+}
+
+.ask-preview-body .snapshot-card {
+  max-height: none;
+  overflow: visible;
+}
+
+.ask-preview > footer {
+  justify-content: flex-end;
+}

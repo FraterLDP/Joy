@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import { starterMonths } from "@/data/calendar";
+import { mergedEntryScope, planEntryMerge } from "@/data/mergeCanon";
+import { useProject } from "./project";
 import type {
   CanonEntry,
   CustomTemplate,
@@ -30,6 +32,7 @@ interface WorldState {
   setTab: (tab: WorldTab) => void;
   openEntry: (id: string) => void;
   saveEntry: (entry: CanonEntry) => Promise<void>;
+  mergeEntries: (keepId: string, selectedIds: string[]) => Promise<void>;
   removeEntry: (id: string) => Promise<void>;
   saveTemplates: (templates: CustomTemplate[]) => Promise<void>;
   saveMap: (map: StoryMap) => Promise<void>;
@@ -107,6 +110,43 @@ export const useWorld = create<WorldState>((set, get) => ({
     } catch (error) {
       set({ error: errorMessage(error) });
     }
+  },
+  async mergeEntries(keepId, selectedIds) {
+    const { path } = get();
+    const opened = useProject.getState().opened;
+    if (!path || opened?.path !== path) throw new Error("Open the project before merging entries.");
+    const api = await projectApi();
+    try {
+      const plan = planEntryMerge(await api.loadWorld(path), keepId, selectedIds);
+      const ai = useProject.getState().opened?.manifest.ai;
+      if (useProject.getState().opened?.path !== path) {
+        throw new Error("The open project changed. Start the merge again.");
+      }
+      if (ai && ai.context.entryIds !== null) {
+        const entryIds = mergedEntryScope(ai.context.entryIds, keepId, plan.removed);
+        const manifest = await api.updateProject(path, {
+          ai: { ...ai, context: { ...ai.context, entryIds } },
+        });
+        useProject.setState((state) =>
+          state.opened?.path === path ? { opened: { ...state.opened, manifest } } : {},
+        );
+      }
+      const updated = new Date().toISOString();
+      await api.writeEntry(path, { ...plan.merged, updated });
+      for (const entry of plan.linkedEntries) await api.writeEntry(path, { ...entry, updated });
+      for (const map of plan.maps) await api.writeMap(path, map);
+      for (const timeline of plan.timelines) await api.writeTimeline(path, timeline);
+      for (const graph of plan.graphs) await api.writeGraph(path, graph);
+      // Delete sources only after their content and references have been saved.
+      for (const id of plan.removed) await api.deleteEntry(path, id);
+    } finally {
+      if (get().path === path) {
+        await refresh(path, (partial) => {
+          if (get().path === path) set(partial);
+        });
+      }
+    }
+    if (get().path === path) set({ entryId: keepId });
   },
   async removeEntry(id) {
     const path = get().path;

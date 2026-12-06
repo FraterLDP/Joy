@@ -314,7 +314,11 @@ function PioneerSettings() {
         Anthropic privacy: https://www.anthropic.com/legal/privacy. OpenAI privacy:
         https://openai.com/privacy. Those pages are theirs. Joy does not open them for you.
       </p>
-      <h2>Connector</h2>
+      <h2>External app connector</h2>
+      <p className="quiet">
+        Claude Desktop and Codex can use this connector to read your project. For Brainstorm and
+        Writing chat inside Joy, choose a model host and model above.
+      </p>
       <p>
         Starts a reader on this computer only. Other apps need the token. Write access is off until
         you turn it on, and a write becomes a suggestion. Accept or reject it under Suggestions.

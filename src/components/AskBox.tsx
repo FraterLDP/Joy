@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { currentKey, prepareAsk, rememberKey, sendPacket, type AiPacket } from "@joy/ai";
 import { sceneAllowed, selectById, type PacketSource } from "@/data/aiPolicy";
 import { defaultProjectAi } from "@/data/types";
@@ -18,6 +18,7 @@ export function AskBox({
   source: Pick<PacketSource, "entries" | "scenes">;
   onAnswer?: (text: string, citations: AiPacket["citations"]) => void;
 }) {
+  const trigger = useRef<HTMLButtonElement>(null);
   const [preview, setPreview] = useState<AiPacket | null>(null);
   const [answer, setAnswer] = useState("");
   const [note, setNote] = useState("");
@@ -26,12 +27,18 @@ export function AskBox({
     const opened = useProject.getState().opened;
     const ai = opened?.manifest.ai ?? defaultProjectAi();
     const nodes = new Map(opened?.nodes.map((node) => [node.id, node]));
+    const world = useWorld.getState();
+    const privateIds = new Set(
+      world.bundle.entries.filter((entry) => entry.secret).map((entry) => entry.id),
+    );
     const prepared = prepareAsk({
       purpose,
       question,
       entries:
-        useWorld.getState().path === opened?.path
-          ? selectById(source.entries, ai.context.entryIds)
+        world.path === opened?.path
+          ? selectById(source.entries, ai.context.entryIds).filter(
+              (entry) => !privateIds.has(entry.id),
+            )
           : [],
       scenes: source.scenes.filter((scene) => sceneAllowed(nodes, scene.id, ai.context)),
       sanctuary: ai.sanctuary,
@@ -74,7 +81,7 @@ export function AskBox({
 
   return (
     <div className="ask-box">
-      <button className="ghost" type="button" onClick={() => void run(false)}>
+      <button ref={trigger} className="ghost" type="button" onClick={() => void run(false)}>
         {label}
       </button>
       {note ? <p className="quiet">{note}</p> : null}
@@ -91,35 +98,76 @@ export function AskBox({
         </div>
       ) : null}
       {preview ? (
-        <div
-          className="opening"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="ask-preview-title"
-        >
-          <div className="welcome-card">
-            <p className="kind">This will be sent</p>
-            <h2 id="ask-preview-title">{preview.purpose}</h2>
-            <p>{preview.prompt}</p>
-            <pre className="snapshot-card">
-              {preview.sentText || "No project text is attached."}
-            </pre>
-            <p className="quiet">
-              {preview.citations.length
-                ? `Cites ${preview.citations.map((item) => item.title).join(", ")}.`
-                : "Nothing from the project is attached."}
-            </p>
-            <div className="actions">
-              <button className="primary" type="button" onClick={() => void run(true)}>
-                Send
-              </button>
-              <button className="ghost" type="button" onClick={() => setPreview(null)}>
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
+        <AskPreview
+          packet={preview}
+          onSend={() => void run(true)}
+          onCancel={() => {
+            setPreview(null);
+            requestAnimationFrame(() => trigger.current?.focus());
+          }}
+        />
       ) : null}
     </div>
+  );
+}
+
+function AskPreview({
+  packet,
+  onSend,
+  onCancel,
+}: {
+  packet: AiPacket;
+  onSend: () => void;
+  onCancel: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    element.showModal();
+    cancel.current?.focus();
+    return () => element.close();
+  }, []);
+
+  return (
+    <dialog
+      ref={dialog}
+      className="ask-preview"
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault();
+        onCancel();
+      }}
+    >
+      <header>
+        <p className="kind">This will be sent</p>
+        <h2 id={titleId}>{packet.purpose}</h2>
+      </header>
+      <div className="ask-preview-body">
+        <p>{packet.prompt}</p>
+        {packet.citations.length > 0 ? (
+          <details>
+            <summary>Sources ({packet.citations.length})</summary>
+            <ul className="recent">
+              {packet.citations.map((item) => (
+                <li key={item.id}>{item.title}</li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
+        <pre className="snapshot-card">{packet.sentText || "No project text is attached."}</pre>
+      </div>
+      <footer className="actions">
+        <button ref={cancel} className="ghost" type="button" onClick={onCancel}>
+          Cancel
+        </button>
+        <button className="primary" type="button" onClick={onSend}>
+          Send
+        </button>
+      </footer>
+    </dialog>
   );
 }

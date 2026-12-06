@@ -62,6 +62,10 @@ export interface Candidate {
 
 const fold = (word: string) => word.toLowerCase().replace(/’/g, "'");
 
+export function stripNamePossessive(name: string): string {
+  return name.replace(/['’]s$/iu, "");
+}
+
 export function extractCandidates(text: string, existing: KnownName[] = []): Candidate[] {
   const counts = new Map<string, Candidate>();
   /** How often each name opened a sentence, to tell names from sentence starters. */
@@ -84,7 +88,7 @@ export function extractCandidates(text: string, existing: KnownName[] = []): Can
       index = text.indexOf(words[1] ?? "", index + (words[0]?.length ?? 0));
       words.shift();
     }
-    const name = words.join(" ");
+    const name = stripNamePossessive(words.join(" "));
     if (name.length < 2) continue;
     if (words.length === 1 && (COMMON.has(fold(name)) || TITLES.has(fold(name)))) continue;
     const start = Math.max(0, index - 20);
@@ -96,7 +100,7 @@ export function extractCandidates(text: string, existing: KnownName[] = []): Can
   for (const match of text.matchAll(
     /\b([A-Z][\p{L}'’]+)\s+(?:said|asked|whispered|called|cried|muttered)\b/gu,
   )) {
-    const name = match[1];
+    const name = stripNamePossessive(match[1] ?? "");
     if (name && !COMMON.has(fold(name)) && !TITLES.has(fold(name))) {
       add(name, "dialogue", match[0]);
     }
@@ -107,7 +111,7 @@ export function extractCandidates(text: string, existing: KnownName[] = []): Can
   for (const candidate of candidates) {
     const known = existing.find((entry) =>
       [entry.name, ...entry.aliases].some(
-        (name) => name.toLowerCase() === candidate.name.toLowerCase(),
+        (name) => fold(stripNamePossessive(name)) === fold(candidate.name),
       ),
     );
     if (known) {

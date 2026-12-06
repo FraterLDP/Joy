@@ -319,3 +319,12 @@ describe("set-aside names", () => {
     expect(entryFromProposal(found[0]!, [], "x", "now").body).toMatch(/^First seen in Chapter/);
   });
 });
+
+it("uses a base name when an AI card is labeled with a possessive", () => {
+  const { proposals } = parseProposals(
+    JSON.stringify([{ name: "Maeve’s", type: "character", fields: { role: "Scout" } }]),
+    [],
+    "Chapter One",
+  );
+  expect(proposals).toMatchObject([{ name: "Maeve", key: "maeve" }]);
+});

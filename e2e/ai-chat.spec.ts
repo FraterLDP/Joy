@@ -325,3 +325,101 @@ test("Pioneer imports into a new book and previews canon fill before saving a ca
   await page.getByRole("button", { name: "Wiki", exact: true }).click();
   await expect(page.getByRole("button", { name: /Caelen/ })).toBeVisible();
 });
+
+test("a large Suggest a fix preview keeps Cancel visible and Escape returns focus", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url() === local) requests.push(request.url());
+  });
+  await page.setViewportSize({ width: 950, height: 480 });
+  await openDesk(page);
+  await configureVault(page);
+  await writing(page);
+  await page.evaluate(async (modulePath) => {
+    const { useWorld } = (await import(modulePath)) as typeof import("../src/state/world");
+    const { bundle } = useWorld.getState();
+    const entries = Array.from({ length: 140 }, (_, index) => ({
+      id: `fixture-${index}`,
+      title: `Fictional canon entry ${index}`,
+      entryType: "character",
+      aliases: [],
+      tags: [],
+      secret: false,
+      spoilerLevel: 0,
+      fields: [],
+      progressions: [],
+      links: [],
+      body: "A long manuscript context packet. ".repeat(30),
+      created: "",
+      updated: "",
+    }));
+    useWorld.setState({ bundle: { ...bundle, entries } });
+  }, "/src/state/world.ts");
+  await page.getByText("Continuity", { exact: true }).click();
+  await page.getByLabel("Continuity mode").selectOption("proactive");
+  const trigger = page.getByRole("button", { name: "Ask for a fix" });
+  await trigger.click();
+  const preview = page.getByRole("dialog", { name: "Suggest a fix" });
+  await expect(preview.getByRole("button", { name: "Cancel" })).toBeInViewport({ ratio: 1 });
+  await expect(preview.getByRole("button", { name: "Send" })).toBeInViewport({ ratio: 1 });
+  await preview.getByText("Sources (141)", { exact: true }).click();
+  await expect(preview.getByRole("listitem")).toHaveCount(141);
+  await expect(preview.getByRole("button", { name: "Cancel" })).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(preview).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await preview.getByRole("button", { name: "Cancel" }).click();
+  await expect(preview).toHaveCount(0);
+  expect(requests).toEqual([]);
+});
+
+test("Wiki merges several entries into the selected keeper", async ({ page }) => {
+  await openDesk(page);
+  await page.getByRole("button", { name: "World", exact: true }).click();
+  await page.evaluate(async (modulePath) => {
+    const { useWorld } = (await import(modulePath)) as typeof import("../src/state/world");
+    const { saveEntry } = useWorld.getState();
+    for (const [index, title] of ["Maeve", "Maeve's", "Mave"].entries()) {
+      await saveEntry({
+        id: `fixture-${index}`,
+        title,
+        entryType: "character",
+        aliases: [],
+        tags: [],
+        fields: [],
+        progressions: [],
+        links: [],
+        secret: false,
+        spoilerLevel: 0,
+        body: title,
+        created: "",
+        updated: "",
+      });
+    }
+  }, "/src/state/world.ts");
+  const entries = page.getByRole("complementary", { name: "Entries" });
+  await entries.getByRole("button", { name: "Merge entries", exact: true }).click();
+  await entries.getByRole("checkbox", { name: /^Maeve\s*character$/i }).check();
+  await entries.getByRole("checkbox", { name: /^Maeve's\s*character$/i }).check();
+  await page.getByLabel("Keep entry").selectOption({ label: "Maeve" });
+  await page.getByRole("button", { name: "Merge 3 entries", exact: true }).click();
+  await expect(entries.getByRole("status")).toHaveText("Merged 3 entries into Maeve.");
+  await expect(entries.getByRole("button", { name: /^Maeve\s*character$/i })).toBeVisible();
+  await expect(entries.getByRole("button", { name: /^Maeve's\s*character$/i })).toHaveCount(0);
+  await expect(entries.getByRole("button", { name: /^Mave\s*character$/i })).toHaveCount(0);
+});
+
+test("Composition applies a punctuation suggestion only on request", async ({ page }) => {
+  await openDesk(page);
+  const manuscript = page.getByLabel("Manuscript");
+  await manuscript.click();
+  await page.keyboard.insertText("Wait,Maeve.");
+  await page.getByText("Review punctuation", { exact: true }).click();
+  await expect(manuscript).toHaveText("Wait,Maeve.");
+  await page.getByRole("button", { name: "Apply spacing change" }).click();
+  await expect(manuscript).toHaveText("Wait, Maeve.");
+  await expect(page.getByText(/Saved$/)).toBeVisible();
+});

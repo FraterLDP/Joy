@@ -14,6 +14,7 @@ import { encodeBase64 } from "@/lib/base64";
 import { documentFromSidecar } from "@/data/sidecar";
 import { mentionExtension } from "@/modules/world/mentions";
 import { useUi } from "@/state/ui";
+import { PunctuationReview } from "./PunctuationReview";
 
 const MarginNoteMark = Mark.create({
   name: "marginNote",
@@ -345,6 +346,7 @@ export function SceneEditor({
           {notesEnabled && notes.length === 0 && !asking ? (
             <p className="quiet">Select a sentence to leave a note in the margin.</p>
           ) : null}
+          {editor ? <PunctuationReview editor={editor} /> : null}
           {marginBottom}
         </aside>
       ) : null}

@@ -48,3 +48,14 @@ describe("extractCandidates", () => {
     expect(found).not.toContain("Lady");
   });
 });
+
+it("counts straight and curly possessives under one canonical name", () => {
+  const text = "She saw Maeve’s horse and Maeve's cloak. They joined Maeve on the road.";
+  expect(extractCandidates(text, [{ id: "m", name: "Maeve", aliases: [] }])).toMatchObject([
+    { name: "Maeve", count: 3, kind: "alias", existingId: "m" },
+  ]);
+});
+
+it("keeps apostrophes that are part of a name", () => {
+  expect(names("She met O’Connor. He greeted O’Connor again.")).toContain("O’Connor");
+});
