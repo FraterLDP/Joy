@@ -49,6 +49,20 @@ export interface ProjectApi {
     notes: MarginNote[],
     node: NodeMeta,
   ): Promise<void>;
+  /**
+   * Replaces a scene's text from outside the editor (an accepted revision). Takes a
+   * snapshot labelled `label` first and drops the editor state so the editor reloads
+   * from the new text.
+   */
+  replaceSceneText(
+    path: string,
+    id: string,
+    body: string,
+    words: number,
+    notes: MarginNote[],
+    node: NodeMeta,
+    label: string,
+  ): Promise<SceneContent>;
   createNode(path: string, parentId: string | null, kind: string, title: string): Promise<NodeMeta>;
   renameNode(path: string, id: string, title: string): Promise<NodeMeta>;
   moveNode(

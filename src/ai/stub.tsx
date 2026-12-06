@@ -62,3 +62,7 @@ export function AiSettings() {
     </section>
   );
 }
+
+export function AiBackground() {
+  return null;
+}

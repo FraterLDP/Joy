@@ -105,29 +105,19 @@ export const tauriApi: ProjectApi = {
   readScene: (path, id) => invoke<SceneContent>("read_scene", { path, id }),
   async writeScene(path, id, body, words, yjsBase64, notes, node) {
     await invoke("write_scene", { path, id, body, words, yjsBase64, notes });
-    const db = await indexFor(path);
-    await upsertDocument(db, {
+    await indexScene(path, id, body, words, notes, node);
+  },
+  async replaceSceneText(path, id, body, words, notes, node, label) {
+    const scene = await invoke<SceneContent>("replace_scene_text", {
+      path,
       id,
-      kind: "scene",
-      title: node.title,
-      parentId: node.parentId,
-      path: node.path,
-      orderIndex: node.order,
-      wordCount: words,
-      updatedAt: new Date().toISOString(),
       body,
+      words,
+      notes,
+      label,
     });
-    await replaceSceneNotes(
-      db,
-      id,
-      notes.map((note: MarginNote) => ({
-        id: note.id,
-        sceneId: id,
-        quote: note.quote,
-        body: note.body,
-        createdAt: note.created,
-      })),
-    );
+    await indexScene(path, id, body, words, notes, node);
+    return scene;
   },
   createNode: (path, parentId, kind, title) =>
     invoke<NodeMeta>("create_node", { path, parentId, kind, title }),
@@ -185,3 +175,36 @@ export const tauriApi: ProjectApi = {
   },
   rebuildIndex: refreshIndex,
 };
+
+async function indexScene(
+  path: string,
+  id: string,
+  body: string,
+  words: number,
+  notes: MarginNote[],
+  node: NodeMeta,
+) {
+  const db = await indexFor(path);
+  await upsertDocument(db, {
+    id,
+    kind: "scene",
+    title: node.title,
+    parentId: node.parentId,
+    path: node.path,
+    orderIndex: node.order,
+    wordCount: words,
+    updatedAt: new Date().toISOString(),
+    body,
+  });
+  await replaceSceneNotes(
+    db,
+    id,
+    notes.map((note: MarginNote) => ({
+      id: note.id,
+      sceneId: id,
+      quote: note.quote,
+      body: note.body,
+      createdAt: note.created,
+    })),
+  );
+}

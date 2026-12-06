@@ -1,9 +1,11 @@
 import { useEffect } from "react";
+import { AiBackground } from "@joy/ai";
 import { FocusBar } from "@/components/FocusBar";
 import { FocusReport } from "@/components/FocusReport";
 import { OpeningScreen } from "@/components/OpeningScreen";
 import { Composition } from "@/components/Composition";
 import { SettingsView } from "@/components/SettingsView";
+import { useSuggestionWatch } from "@/state/suggestionWatch";
 import { SEARCH_ID, Sidebar } from "@/components/Sidebar";
 import { Desk } from "@/components/TopBar";
 import { Welcome } from "@/components/Welcome";
@@ -31,6 +33,7 @@ export function App() {
   useEffect(() => {
     if (projectPath) void useWorld.getState().load(projectPath);
   }, [projectPath]);
+  useSuggestionWatch();
 
   useEffect(() => {
     // The first-run wizard's Import choice opens the import panel, which lives in Settings.
@@ -91,6 +94,7 @@ export function App() {
 
   return (
     <div className={focus ? "app-shell focus-lock" : "app-shell"}>
+      <AiBackground />
       {railHidden ? (
         <button
           className="rail-reveal"

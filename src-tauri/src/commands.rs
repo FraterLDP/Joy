@@ -85,6 +85,19 @@ pub fn write_scene(
 }
 
 #[tauri::command]
+pub fn replace_scene_text(
+    path: String,
+    id: String,
+    body: String,
+    words: u32,
+    notes: Vec<MarginNote>,
+    label: String,
+) -> Result<SceneContent, String> {
+    project::replace_scene_text(Path::new(&path), &id, &body, words, &notes, &label)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn create_node(
     path: String,
     parent_id: Option<String>,
@@ -380,14 +393,9 @@ pub async fn start_mcp(
 #[cfg(feature = "pioneer")]
 const CONNECTOR_PORT: u16 = 47321;
 
+/// The connector script bundled with Joy, as a plain path Node can open.
 #[cfg(feature = "pioneer")]
-fn start_connector(app: &AppHandle, project: &str, write: bool) -> Result<ConnectorStart, String> {
-    use std::io::Read;
-    use std::net::{SocketAddr, TcpStream};
-    use std::process::{Command, Stdio};
-    use std::sync::{Arc, Mutex};
-    use std::time::{Duration, Instant};
-
+fn connector_script(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     let server = app
         .path()
         .resolve("pioneer/mcp/server.mjs", tauri::path::BaseDirectory::Resource)
@@ -403,7 +411,94 @@ fn start_connector(app: &AppHandle, project: &str, write: bool) -> Result<Connec
     }
     // On Windows the resource path is a verbatim `\\?\C:\...` path, and Node
     // exits at once when its entry script is given that way.
-    let server = dunce::simplified(&server).to_path_buf();
+    Ok(dunce::simplified(&server).to_path_buf())
+}
+
+/// The file that tells the connector which project is open in Joy.
+#[cfg(feature = "pioneer")]
+fn current_project_file(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|error| error.to_string())?;
+    Ok(dunce::simplified(&dir).join("claude-desktop.json"))
+}
+
+/// Tells the connector which project is open. `None` shares nothing.
+#[tauri::command]
+pub fn claude_desktop_follow(
+    app: AppHandle,
+    project: Option<String>,
+    sealed: bool,
+) -> Result<(), String> {
+    #[cfg(not(feature = "pioneer"))]
+    {
+        let _ = (app, project, sealed);
+        Err("This build has no AI.".into())
+    }
+    #[cfg(feature = "pioneer")]
+    {
+        let file = current_project_file(&app)?;
+        let shared = if sealed { None } else { project.as_deref() };
+        crate::claude_desktop::write_current(&file, shared, sealed)
+            .map_err(|error| error.to_string())
+    }
+}
+
+#[tauri::command]
+pub fn claude_desktop_status() -> Result<crate::claude_desktop::DesktopStatus, String> {
+    #[cfg(not(feature = "pioneer"))]
+    {
+        Err("This build has no AI.".into())
+    }
+    #[cfg(feature = "pioneer")]
+    {
+        Ok(crate::claude_desktop::status(&crate::claude_desktop::config_paths()))
+    }
+}
+
+/// Adds Joy to Claude Desktop's settings. Claude Desktop starts the connector itself.
+#[tauri::command]
+pub fn claude_desktop_install(app: AppHandle, write: bool) -> Result<Vec<String>, String> {
+    #[cfg(not(feature = "pioneer"))]
+    {
+        let _ = (app, write);
+        Err("This build has no AI.".into())
+    }
+    #[cfg(feature = "pioneer")]
+    {
+        let script = connector_script(&app)?;
+        let current = current_project_file(&app)?;
+        let entry = crate::claude_desktop::server_entry(
+            &crate::claude_desktop::find_node(),
+            &script,
+            &current,
+            write,
+        );
+        crate::claude_desktop::install(&crate::claude_desktop::config_paths(), &entry)
+            .map_err(|error| error.to_string())
+    }
+}
+
+#[tauri::command]
+pub fn claude_desktop_uninstall() -> Result<(), String> {
+    #[cfg(not(feature = "pioneer"))]
+    {
+        Err("This build has no AI.".into())
+    }
+    #[cfg(feature = "pioneer")]
+    {
+        crate::claude_desktop::uninstall(&crate::claude_desktop::config_paths())
+            .map_err(|error| error.to_string())
+    }
+}
+
+#[cfg(feature = "pioneer")]
+fn start_connector(app: &AppHandle, project: &str, write: bool) -> Result<ConnectorStart, String> {
+    use std::io::Read;
+    use std::net::{SocketAddr, TcpStream};
+    use std::process::{Command, Stdio};
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    let server = connector_script(app)?;
 
     let connector = app.state::<Connector>();
     connector.stop();

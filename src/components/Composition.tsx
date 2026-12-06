@@ -14,6 +14,9 @@ import { IconClock } from "./Icons";
 import { PopoverPanel } from "./Popover";
 import { usePopover } from "./usePopover";
 import { SceneEditor } from "./SceneEditor";
+import { SceneSuggestions } from "./SuggestionCards";
+import { openSuggestions, suggestionsForScene } from "@/data/suggestions";
+import { useSuggestions } from "@/state/suggestions";
 import { TopBar } from "./TopBar";
 
 export function Composition() {
@@ -21,6 +24,8 @@ export function Composition() {
   const scene = useProject((state) => state.scene);
   const saveState = useProject((state) => state.saveState);
   const compare = useProject((state) => state.compare);
+  const sceneEpoch = useProject((state) => state.sceneEpoch);
+  const suggestionFile = useSuggestions((state) => state.file);
   const features = opened?.manifest.features;
   const baselines = useProject((state) => state.baselines);
   const liveWords = useProject((state) => state.liveWords);
@@ -171,8 +176,14 @@ export function Composition() {
         />
       </div>
     ) : null;
+  const claudeHere = scene ? suggestionsForScene(suggestionFile, scene.id).length : 0;
+  const claudeWaiting = openSuggestions(suggestionFile).length;
   const hasMargin =
-    features.marginNotes || features.continuity || Boolean(askMargin) || Boolean(offerCard);
+    features.marginNotes ||
+    features.continuity ||
+    Boolean(askMargin) ||
+    Boolean(offerCard) ||
+    claudeHere > 0;
 
   return (
     <div className="composition view">
@@ -204,6 +215,22 @@ export function Composition() {
               {saveText}
             </span>
           </div>
+        ) : null}
+        {claudeWaiting > claudeHere ? (
+          <button
+            type="button"
+            className="ghost claude-waiting"
+            onClick={() => {
+              useUi.getState().setSection("settings");
+              requestAnimationFrame(() =>
+                document.getElementById("suggestions")?.scrollIntoView({ block: "start" }),
+              );
+            }}
+          >
+            {claudeWaiting === 1
+              ? "1 suggestion from Claude"
+              : `${claudeWaiting} suggestions from Claude`}
+          </button>
         ) : null}
         {scene && features.snapshots && !compare ? (
           <VersionsMenu
@@ -241,7 +268,7 @@ export function Composition() {
             </div>
           ) : (
             <SceneEditor
-              key={scene.id}
+              key={`${scene.id}:${sceneEpoch}`}
               scene={scene}
               notesEnabled={features.marginNotes}
               onDirty={markDirty}
@@ -265,7 +292,12 @@ export function Composition() {
                   }}
                 />
               }
-              marginTop={<ContinuityPanel />}
+              marginTop={
+                <>
+                  <SceneSuggestions />
+                  <ContinuityPanel />
+                </>
+              }
               marginBottom={
                 <>
                   {askMargin}

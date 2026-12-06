@@ -2339,3 +2339,96 @@ textarea {
   user-select: all;
   word-break: break-all;
 }
+
+/* Suggestions from Claude, through the connector */
+.suggestion-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-left: 2px solid var(--ember);
+  padding: 2px 0 2px 10px;
+}
+
+.suggestion-card .kind {
+  margin: 0;
+}
+
+.suggestion-card p {
+  margin: 0;
+}
+
+.suggestion-body {
+  color: var(--prose);
+  white-space: pre-wrap;
+}
+
+.suggestion-body.long {
+  max-height: 14rem;
+  overflow: auto;
+}
+
+.suggestion-card .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.suggestion-list {
+  display: grid;
+  gap: 18px;
+  margin: 12px 0;
+}
+
+.scene-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.edit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.edit-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.edit-item.accepted,
+.edit-item.rejected {
+  opacity: 0.6;
+}
+
+.diff {
+  color: var(--prose);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.diff del + ins {
+  margin-left: 0.25em;
+}
+
+.diff del {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--ember);
+}
+
+.diff ins {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ember) 18%, transparent);
+  color: var(--prose);
+  text-decoration: none;
+}
+
+.claude-waiting {
+  font-size: 12.5px;
+}
