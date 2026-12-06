@@ -1,0 +1,69 @@
+# Builds unsigned Windows installers for Classic and Pioneer.
+# Artifacts only. No GitHub Release and no code signing.
+
+name: Windows installers
+
+on:
+  push:
+    branches:
+      - cursor/joy-phase-6-pioneer-d128
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  classic:
+    name: Classic
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          JOY_EDITION: classic
+        with:
+          includeUpdaterJson: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: joy-classic-msi
+          path: src-tauri/target/release/bundle/msi/*.msi
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: joy-classic-nsis-exe
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+
+  pioneer:
+    name: Pioneer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          JOY_EDITION: pioneer
+        with:
+          includeUpdaterJson: false
+          args: --features pioneer --config src-tauri/tauri.pioneer.conf.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: joy-pioneer-msi
+          path: src-tauri/target/release/bundle/msi/*.msi
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: joy-pioneer-nsis-exe
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error

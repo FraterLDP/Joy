@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import { aiAvailable } from "@joy/ai";
+import { AskBox } from "@/components/AskBox";
 import { findContinuityIssues, type ContinuityIssue } from "@/data/continuity";
+import { defaultProjectAi } from "@/data/types";
 import type { ContinuityState } from "@/data/continuityState";
 import { emptyContinuity } from "@/data/continuityState";
 import { projectApi } from "@/persistence/api";
@@ -97,6 +100,29 @@ export function ContinuityPanel() {
         </select>
       </header>
       {open.length === 0 ? <p className="quiet">No open contradictions.</p> : null}
+      {aiAvailable() ? (
+        <AskBox
+          label={state.mode === "proactive" ? "Ask for a fix" : "Ask about these"}
+          purpose={state.mode === "proactive" ? "Suggest a fix" : "Flag a contradiction"}
+          question={
+            state.mode === "proactive"
+              ? `Suggest a fix the writer can accept or reject. Open issues: ${open.map((issue) => issue.summary).join(" ")}`
+              : `Point at contradictions and name the canon entry. Do not rewrite the scene. Open issues: ${open.map((issue) => issue.summary).join(" ")}`
+          }
+          ai={opened.manifest.ai ?? defaultProjectAi()}
+          source={{
+            entries: entries.map((entry) => ({
+              id: entry.id,
+              title: entry.title,
+              entryType: entry.entryType,
+              body: entry.body,
+            })),
+            scenes: prose
+              .filter((doc) => doc.kind === "scene")
+              .map((doc) => ({ id: doc.id, title: doc.title, body: doc.body })),
+          }}
+        />
+      ) : null}
       <ul className="recent">
         {open.map((issue) => (
           <li key={issue.key}>

@@ -21,6 +21,7 @@ import type {
   SnapshotMeta,
 } from "@/data/types";
 import type { ContinuityState } from "@/data/continuityState";
+import type { SuggestionFile } from "@/data/suggestions";
 import type { BeatTemplate, PlotBoard } from "@/data/plot";
 import type {
   CanonEntry,
@@ -170,6 +171,8 @@ export const tauriApi: ProjectApi = {
     invoke("write_plot_templates", { path, templates }),
   loadContinuity: (path) => invoke<ContinuityState>("load_continuity", { path }),
   writeContinuity: (path, state: ContinuityState) => invoke("write_continuity", { path, state }),
+  loadSuggestions: (path) => invoke<SuggestionFile>("load_suggestions", { path }),
+  writeSuggestions: (path, file: SuggestionFile) => invoke("write_suggestions", { path, file }),
   writeAsset: (path, fileName, bytesBase64) =>
     invoke<string>("write_asset", { path, fileName, bytesBase64 }),
   async search(path, query) {

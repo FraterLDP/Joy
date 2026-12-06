@@ -1,14 +1,17 @@
 import { emptyContinuity, type ContinuityState } from "@/data/continuityState";
+import { emptySuggestions, type SuggestionFile } from "@/data/suggestions";
 import { emptyBoard, type BeatTemplate, type PlotBoard } from "@/data/plot";
 import { memoryWorldMethods } from "./memoryWorld";
 
 const plotBoards = new Map<string, PlotBoard>();
 const plotTemplates = new Map<string, BeatTemplate[]>();
 const continuityMemory = new Map<string, ContinuityState>();
+const suggestionMemory = new Map<string, SuggestionFile>();
 import { zipStored } from "@/data/zipStore";
 import { applyMove } from "@/data/tree";
 import {
   defaultFeatures,
+  defaultProjectAi,
   type BookExport,
   type Manifest,
   type MarginNote,
@@ -134,6 +137,7 @@ export const memoryApi: ProjectApi = {
         updated: now,
         features: defaultFeatures(),
         sessionGoalWords: 500,
+        ai: defaultProjectAi(),
       },
       nodes: [series, book, chapter, scene],
       bodies: new Map([[scene.id, { body: "", yjsBase64: null, notes: [] }]]),
@@ -156,6 +160,7 @@ export const memoryApi: ProjectApi = {
     if (update.sessionGoalWords) {
       project.manifest.sessionGoalWords = Math.min(100000, Math.max(1, update.sessionGoalWords));
     }
+    if (update.ai) project.manifest.ai = update.ai;
     if (update.lastSceneId !== undefined) {
       project.lastSceneId = update.lastSceneId || null;
     }
@@ -357,6 +362,12 @@ export const memoryApi: ProjectApi = {
   },
   async writeContinuity(path: string, state: ContinuityState) {
     continuityMemory.set(path, structuredClone(state));
+  },
+  async loadSuggestions(path: string) {
+    return structuredClone(suggestionMemory.get(path) ?? emptySuggestions());
+  },
+  async writeSuggestions(path: string, file: SuggestionFile) {
+    suggestionMemory.set(path, structuredClone(file));
   },
   async writeAsset(path: string, fileName: string, bytesBase64: string) {
     const stored = `${fileName.replace(/[^\w.]+/g, "-")}-${bytesBase64.length}`;

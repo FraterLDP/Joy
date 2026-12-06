@@ -10,14 +10,22 @@ try {
   process.exit(1);
 }
 
-const marker = "JOY_PIONEER_AI_MODULE";
+const forbidden = [
+  "JOY_PIONEER_AI_MODULE",
+  "api.openai.com",
+  "api.anthropic.com",
+  "127.0.0.1:11434",
+  "127.0.0.1:1234",
+];
 for (const name of files) {
   const file = path.join(assets, name);
   if (!statSync(file).isFile()) continue;
   const text = readFileSync(file, "utf8");
-  if (text.includes(marker)) {
-    console.error(`Classic bundle contains the pioneer AI marker in ${name}.`);
-    process.exit(1);
+  for (const marker of forbidden) {
+    if (text.includes(marker)) {
+      console.error(`Classic bundle contains ${marker} in ${name}.`);
+      process.exit(1);
+    }
   }
 }
 

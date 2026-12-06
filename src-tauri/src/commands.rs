@@ -8,6 +8,7 @@ use crate::continuity;
 use crate::model::*;
 use crate::plot;
 use crate::project;
+use crate::suggestions;
 use crate::world;
 
 fn recent_file(app: &AppHandle) -> Result<std::path::PathBuf, String> {
@@ -294,4 +295,56 @@ pub fn write_asset(
 pub struct SnapshotFile {
     pub meta: SnapshotMeta,
     pub body: String,
+}
+
+#[tauri::command]
+pub fn load_suggestions(path: String) -> Result<suggestions::SuggestionFile, String> {
+    suggestions::load_suggestions(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_suggestions(path: String, file: suggestions::SuggestionFile) -> Result<(), String> {
+    suggestions::write_suggestions(Path::new(&path), &file).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn keychain_set(account: String, secret: String) -> Result<(), String> {
+    crate::keychain::set_secret(&account, &secret)
+}
+
+#[tauri::command]
+pub fn keychain_get(account: String) -> Result<Option<String>, String> {
+    crate::keychain::get_secret(&account)
+}
+
+#[derive(serde::Serialize)]
+pub struct ConnectorStart {
+    pub token: String,
+    pub note: String,
+}
+
+#[tauri::command]
+pub fn start_mcp(project: String, write: bool) -> Result<ConnectorStart, String> {
+    #[cfg(not(feature = "pioneer"))]
+    {
+        let _ = (project, write);
+        return Err("This build has no AI.".into());
+    }
+    #[cfg(feature = "pioneer")]
+    {
+        let token = uuid::Uuid::new_v4().to_string();
+        let _ = crate::keychain::set_secret("mcp", &token);
+        std::process::Command::new("node")
+            .arg("pioneer/mcp/server.mjs")
+            .env("JOY_MCP_TOKEN", &token)
+            .env("JOY_PROJECT", &project)
+            .env("JOY_MCP_PORT", "47321")
+            .env("JOY_MCP_WRITE", if write { "1" } else { "0" })
+            .spawn()
+            .map_err(|error| format!("The connector did not start. {error}"))?;
+        Ok(ConnectorStart {
+            token,
+            note: "Listening on 127.0.0.1:47321. The token is in the keychain, not the project.".into(),
+        })
+    }
 }

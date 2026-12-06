@@ -93,6 +93,14 @@ Choices the product brief left open. The shortest option that keeps data on the 
 - The opening screen appears when a recent project is opened. It shows the first map title, up to three characters, and the last non-empty line of the current scene.
 - A repeated unknown name offers a character card. A known place with no pin offers one pin on the first map, or a new map named Places if none exists. Not now dismisses that offer for the session.
 
+## Pioneer AI
+
+- AI settings live in `joy.project.json` under `ai`. Missing `ai` means off, preview on, and not a sanctuary. The format version stays 1. A key never has a field there.
+- Classic does not include the pioneer module. The `@joy/ai` import is the stub, and the classic bundle check rejects provider host names.
+- Vault calls `127.0.0.1:11434` (Ollama) or `127.0.0.1:1234` (LM Studio). Connected calls the writer's own Anthropic or OpenAI account. Tests pass a fake fetch and do not open a socket to those companies.
+- The connector is a small local MCP server, not a hosted service. It binds to 127.0.0.1 and requires a bearer token. Write tools append `.joy/suggestions.json`. They do not change the scene file.
+- The system keychain is used when the desktop pioneer build is running. The browser preview keeps a key in memory for the session only.
+
 ## Not chosen
 
 - A single binary that downloads the AI module later. That would be a network feature in the default build.

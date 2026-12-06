@@ -77,14 +77,16 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 
 ## Phase 6 — Pioneer AI
 
-- [ ] Provider interface: local (Ollama or LM Studio), user-supplied API key in the OS keychain, and MCP
-- [ ] Bundled local MCP server (official TypeScript SDK, stdio) for Claude Desktop
-- [ ] Read tools: `search_canon`, `get_entry`, `get_scene`, `get_outline`, `list_continuity_issues`
-- [ ] Write tools return proposals only: `propose_canon_update`, `propose_note`
-- [ ] Brainstorm chat with project context
-- [ ] Character interviews, writer's block prompts, speech-to-text, handwriting import with a review step
-- [ ] AI-assisted extraction and continuity suggestions feeding Phase 4
-- [ ] Privacy screen in plain words for each provider, linking to that provider's own privacy settings
+- [x] Classic build has no AI client. Pioneer keeps AI off until the writer turns it on for that project
+- [x] A preview of the text and canon that would be sent, with Send and Cancel. The preview can be turned off
+- [x] Sanctuary seals a project against AI, with no override
+- [x] API keys go to the operating system keychain, not the project, logs, or exports
+- [x] Privacy switch: Off, Vault (Ollama or LM Studio on this computer), Connected (the writer's own Anthropic or OpenAI key)
+- [x] Local connector on 127.0.0.1 with a token. Read tools for chapters, canon, timelines, the beat sheet, and continuity notes. Writes are suggestions, off until allowed
+- [x] Ask the bible, continuity questions, brainstorm prompts, margin notes, and a focus wrap-up. None of them edit the manuscript
+- [x] The writer can limit which books and chapters the model sees
+- [ ] Speech-to-text and handwriting import. Not part of this pass
+- [ ] Character interviews as a separate desk. Brainstorm covers character, plot, and what-if questions
 
 ## Explicitly out of scope
 
