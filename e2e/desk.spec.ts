@@ -109,6 +109,49 @@ test("adds a canon entry, a map pin, a timeline event, and a beat sheet", async 
   await expect(page.getByText("The world as it stands")).toBeVisible();
 });
 
+test("plot board adds, edits and deletes cards, and renames and deletes plot lines", async ({
+  page,
+}) => {
+  await openDesk(page);
+  await page.getByRole("button", { name: "Plot", exact: true }).click();
+  await expect(page.getByText(/Click \+ in any square to add a card/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Add a card to Main, Chapter 1" }).click();
+  const editor = page.getByRole("form", { name: "Plot card" });
+  const title = editor.getByLabel("Title");
+  await expect(title).toBeFocused();
+  await expect(title).toHaveValue("New card");
+  await title.fill("The lamp");
+  await expect(page.getByRole("button", { name: /The lamp/ })).toBeVisible();
+  await expect(page.getByText(/Click \+ in any square to add a card/)).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Add a plot line" }).click();
+  await page.getByRole("button", { name: "Rename plot line Plot line" }).click();
+  const name = page.getByLabel("Plot line name");
+  await name.fill("Harbor");
+  await name.press("Enter");
+  await expect(page.getByRole("button", { name: "Rename plot line Harbor" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Add a card to Harbor, Unplaced" }).click();
+  await editor.getByLabel("Title").fill("Night watch");
+  await editor.getByRole("button", { name: "Close" }).click();
+
+  await page.getByRole("button", { name: "Plot line options for Harbor" }).click();
+  await page.getByRole("button", { name: "Color #3d5a73" }).click();
+  await page.getByRole("button", { name: "Delete plot line" }).click();
+  await expect(page.getByText(/Its 1 card moves to Main/)).toBeVisible();
+  await page.getByRole("button", { name: "Delete plot line" }).click();
+  await expect(page.getByRole("button", { name: "Rename plot line Harbor" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Night watch/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Plot line options for Main" })).toBeVisible();
+
+  await page.getByRole("button", { name: /The lamp/ }).click();
+  await editor.getByRole("button", { name: "Delete card" }).click();
+  await editor.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByRole("button", { name: /The lamp/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Draft cards from chapters" })).toHaveCount(0);
+});
+
 test("continuity warning hides the suggestion and proactive shows it", async ({ page }) => {
   await openDesk(page);
   await page.getByLabel("Manuscript").click();

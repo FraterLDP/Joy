@@ -216,3 +216,119 @@ export function seriesRows(
     };
   });
 }
+
+/** A blank card in one cell of the board, after the cards already there. */
+export function blankCard(
+  board: PlotBoard,
+  plotlineId: string,
+  chapterId: string | null,
+  id: string,
+): PlotCard {
+  const line = board.plotlines.find((item) => item.id === plotlineId);
+  const inCell = board.cards.filter(
+    (card) => card.plotlineId === plotlineId && card.chapterId === chapterId,
+  );
+  return {
+    id,
+    plotlineId,
+    chapterId,
+    sceneId: null,
+    title: "New card",
+    pov: "",
+    goal: "",
+    conflict: "",
+    status: "not-started",
+    color: line?.color ?? PLOT_COLORS[0] ?? "#8d4e34",
+    tags: [],
+    custom: [],
+    order: inCell.reduce((max, card) => Math.max(max, card.order + 1), 0),
+  };
+}
+
+export function addCard(board: PlotBoard, card: PlotCard): PlotBoard {
+  return { ...board, cards: [...board.cards, card] };
+}
+
+export function removeCard(board: PlotBoard, id: string): PlotBoard {
+  return { ...board, cards: board.cards.filter((card) => card.id !== id) };
+}
+
+export function updatePlotline(
+  board: PlotBoard,
+  id: string,
+  change: Partial<Pick<Plotline, "name" | "color">>,
+): PlotBoard {
+  const name = change.name?.trim();
+  return {
+    ...board,
+    plotlines: board.plotlines.map((line) =>
+      line.id === id
+        ? {
+            ...line,
+            ...(name ? { name } : {}),
+            ...(change.color ? { color: change.color } : {}),
+          }
+        : line,
+    ),
+  };
+}
+
+export function addPlotline(board: PlotBoard, id: string, name = "Plot line"): PlotBoard {
+  return {
+    ...board,
+    plotlines: [
+      ...board.plotlines,
+      {
+        id,
+        name: name.trim() || "Plot line",
+        color: PLOT_COLORS[board.plotlines.length % PLOT_COLORS.length] ?? "#8d4e34",
+      },
+    ],
+  };
+}
+
+/** Where a deleted line's cards go: the first other line. Null when it is the only line. */
+export function plotlineHeir(board: PlotBoard, id: string): Plotline | null {
+  return board.plotlines.find((line) => line.id !== id) ?? null;
+}
+
+/**
+ * Delete a plot line. Its cards move to the first other line and keep their chapter, so
+ * nothing the writer made is lost. The last line cannot be deleted.
+ */
+export function removePlotline(board: PlotBoard, id: string): PlotBoard {
+  const heir = plotlineHeir(board, id);
+  if (!heir) return board;
+  let next = board.cards
+    .filter((card) => card.plotlineId !== id)
+    .reduce((max, card) => Math.max(max, card.order + 1), 0);
+  return {
+    plotlines: board.plotlines.filter((line) => line.id !== id),
+    cards: board.cards.map((card) =>
+      card.plotlineId === id ? { ...card, plotlineId: heir.id, order: next++ } : card,
+    ),
+  };
+}
+
+/** Move a card to another cell, after the cards already there. */
+export function moveCard(
+  board: PlotBoard,
+  id: string,
+  plotlineId: string,
+  chapterId: string | null,
+): PlotBoard {
+  const card = board.cards.find((item) => item.id === id);
+  if (!card || !board.plotlines.some((line) => line.id === plotlineId)) return board;
+  if (card.plotlineId === plotlineId && card.chapterId === chapterId) return board;
+  const order = board.cards
+    .filter(
+      (item) => item.id !== id && item.plotlineId === plotlineId && item.chapterId === chapterId,
+    )
+    .reduce((max, item) => Math.max(max, item.order + 1), 0);
+  return {
+    ...board,
+    cards: board.cards.map((item) =>
+      item.id === id ? { ...item, plotlineId, chapterId, order } : item,
+    ),
+  };
+}

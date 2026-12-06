@@ -50,6 +50,9 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Beat templates: Hero's Journey, Three Act, a save-the-cat style sheet, Seven Point, and user-defined templates, in original wording
 - [x] Outline view generated from the board
 - [x] Series view across books
+- [x] Add a card from any square on the board with its + button, in any plot line and chapter or in Unplaced. The new card opens in the editor with its title selected. Delete a card from the editor, with a confirm
+- [x] Plot lines: click a name to rename it; the ⋯ menu changes the color or deletes the line. A line with cards asks first and moves its cards to the first other line in the same chapters. The last line cannot be deleted
+- [x] An empty board says how to add cards or apply a beat sheet
 
 ## Phase 4 — Canon engine and continuity
 
@@ -89,6 +92,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Ask the bible, continuity questions, brainstorm prompts, margin notes, and a focus wrap-up. None of them edit the manuscript
 - [x] The writer can limit which books and chapters the model sees
 - [x] AI card fill (Fill from book): the model reads the chosen book chapter by chapter (long chapters in parts sized for the model) and proposes cards for every entry type the templates define, with aliases, filled fields, a short summary, and the chapter each fact came from. Cards that share a name or alias are merged across chapters. A card that names an existing entry is offered as an update that only fills empty fields and adds names, so nothing the writer wrote is replaced. One send preview covers the run: requests, chapters, parts, a token estimate, the instructions, and the first part. Progress shows while it runs, Stop ends it and keeps what was found, and nothing reaches the canon until the writer accepts it. Respects Sanctuary, the privacy switch, and the books, chapters, and entries the model may see. Secret entries are not sent
+- [x] Draft cards from chapters (Plot desk): the model reads the book on the board one chapter at a time and proposes plot cards with a title, point of view, goal, conflict, tags, the chapter, and a plot line. A card names an existing plot line or suggests a new one, which is only made if the writer accepts that card. Cards already on the board in that chapter are not offered again. Same send preview, progress, Stop, and gates as AI card fill. Only chapter text and plot line names are sent, no canon. Nothing lands on the board until the writer accepts it, and the manuscript is never changed. Classic has no button and no AI
 - [ ] Speech-to-text and handwriting import. Not part of this pass
 - [ ] Character interviews as a separate desk. Brainstorm covers character, plot, and what-if questions
 

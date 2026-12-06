@@ -686,3 +686,51 @@ test("Library imports a markdown guide, surfaces it in search as Library, and fe
   });
   await captureLibraryShot("chat-library-dark");
 });
+
+test("Pioneer drafts plot cards from chapters behind a preview and adds only accepted ones", async ({
+  page,
+}) => {
+  const packets: string[] = [];
+  await page.route(local, async (route) => {
+    packets.push(route.request().postData() ?? "");
+    await route.fulfill({
+      json: {
+        message: {
+          content:
+            '{"cards":[{"title":"The court sits","pov":"Calas","goal":"Clear his name","plotline":"Main"},{"title":"A letter arrives","plotline":"Arabella"}]}',
+        },
+      },
+    });
+  });
+  await openDesk(page);
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.insertText("Calas stood before the court.");
+  await expect(page.getByText("Saved")).toBeVisible();
+
+  await page.getByRole("button", { name: "Plot", exact: true }).click();
+  await page.getByRole("button", { name: "Draft cards from chapters" }).click();
+  await expect(page.getByText(/AI is off for this project/)).toBeVisible();
+  expect(packets).toHaveLength(0);
+
+  await configureVault(page);
+  await page.getByRole("button", { name: "Plot", exact: true }).click();
+  await page.getByRole("button", { name: "Draft cards from chapters" }).click();
+  const preview = page.getByRole("dialog", { name: "Draft plot cards" });
+  await expect(preview).toContainText("1 request");
+  await preview.getByText(/First part:/).click();
+  await expect(preview).toContainText("Calas stood before the court.");
+  expect(packets).toHaveLength(0);
+  await preview.getByRole("button", { name: "Send", exact: true }).click();
+
+  const drafts = page.getByRole("region", { name: "Proposed plot cards" });
+  await expect(drafts.getByLabel("Card title").first()).toHaveValue("The court sits");
+  expect(packets).toHaveLength(1);
+  await expect(page.getByRole("button", { name: /The court sits/ })).toHaveCount(0);
+
+  await drafts.getByRole("button", { name: "Accept", exact: true }).first().click();
+  await expect(page.getByRole("button", { name: /The court sits/ })).toBeVisible();
+  await drafts.getByRole("button", { name: "Reject", exact: true }).click();
+  await expect(drafts).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Rename plot line Arabella" })).toHaveCount(0);
+  expect(packets).toHaveLength(1);
+});
