@@ -128,7 +128,9 @@ export function SettingsView() {
         <ImportReview />
       </div>
       <AiSettings />
-      <SuggestionReview />
+      <div id="suggestions">
+        <SuggestionReview />
+      </div>
       <AppUpdates />
       <section>
         <h2>This project</h2>

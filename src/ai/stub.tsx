@@ -89,3 +89,7 @@ export function AskSelection(_props: { onAsk: () => void }) {
   void _props;
   return null;
 }
+
+export function AiBackground() {
+  return null;
+}

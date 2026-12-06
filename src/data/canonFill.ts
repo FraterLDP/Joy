@@ -1,4 +1,4 @@
-import { extractCandidates, type KnownName } from "./extract";
+import { extractCandidates, stripNamePossessive, type KnownName } from "./extract";
 import { childrenOf } from "./tree";
 import { fieldsFor, templatesFor, type EntryTemplate } from "./templates";
 import type { NodeMeta } from "./types";
@@ -165,7 +165,8 @@ export function fillQuestion(templates: EntryTemplate[], known: KnownName[]): st
     types,
     "Answer with one JSON object and nothing else, in this shape:",
     '{"entries":[{"name":"Full name","type":"character","aliases":["other names used"],"summary":"One or two sentences on who or what this is, from this passage.","fields":{"role":"..."}}]}',
-    "Rules: fill a field only when the passage says it; leave it out otherwise. Use the type names above. Skip common words and people who are only mentioned in passing without a name.",
+    "Rules: fill fields from explicit statements or strong evidence in the passage. Leave a field blank when there is too little evidence. Use the type names above, and omit possessive endings from names. Skip common words and unnamed passing mentions.",
+    "For characters, infer role from what they do, desire from what they pursue, fear from what they avoid, and voice from recurring habits in their dialogue. For places, use geography, weather and sensory details. For each inferred field, include a brief supporting detail in its value.",
     names ? `Already in the story bible, use these exact names when they appear: ${names}` : "",
   ]
     .filter(Boolean)
@@ -235,7 +236,7 @@ export function normalizeType(raw: unknown, templates: EntryTemplate[]): string 
 }
 
 export function normalizeName(name: string): string {
-  return name
+  return stripNamePossessive(name.trim())
     .toLowerCase()
     .replace(/[’']/g, "'")
     .replace(/^(the|a|an)\s+/, "")
@@ -317,7 +318,7 @@ export function parseProposals(
   for (const item of list) {
     if (!item || typeof item !== "object") continue;
     const record = item as Record<string, unknown>;
-    const name = clean(record.name ?? record.title, 80);
+    const name = stripNamePossessive(clean(record.name ?? record.title, 80));
     if (!name || normalizeName(name).length < 2) continue;
     const entryType = normalizeType(record.type ?? record.entryType ?? record.kind, templates);
     const aliases = (Array.isArray(record.aliases) ? record.aliases : [])

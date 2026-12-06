@@ -17,6 +17,9 @@ struct Stored {
     body: String,
 }
 
+/// The first book of a new project. Matches the binder, which names the next one "Book 2".
+pub const FIRST_BOOK_TITLE: &str = "Book 1";
+
 pub fn create_project(parent: &Path, name: &str) -> AppResult<OpenedProject> {
     let name = clean_name(name)?;
     if !parent.is_dir() {
@@ -32,7 +35,7 @@ pub fn create_project(parent: &Path, name: &str) -> AppResult<OpenedProject> {
         }
     }
     fs::create_dir_all(&root)?;
-    for extra in ["canon", "maps", "timelines", "assets", ".joy"] {
+    for extra in ["canon", "maps", "timelines", "assets", "library", ".joy"] {
         fs::create_dir_all(root.join(extra))?;
     }
 
@@ -57,7 +60,9 @@ pub fn create_project(parent: &Path, name: &str) -> AppResult<OpenedProject> {
 
     let docs = vec![
         blank(&series_id, "series", &name, None, 0, &now),
-        blank(&book_id, "book", &name, Some(series_id.clone()), 0, &now),
+        // The series carries the project name; the first book gets its own so the
+        // binder does not list the same name twice.
+        blank(&book_id, "book", FIRST_BOOK_TITLE, Some(series_id.clone()), 0, &now),
         blank(
             &chapter_id,
             "chapter",
@@ -164,6 +169,19 @@ pub fn scan_index(root: &Path) -> AppResult<IndexDump> {
             });
         }
     }
+    for doc in crate::library::list_library(root)? {
+        documents.push(IndexDocument {
+            id: doc.id.clone(),
+            kind: "library".into(),
+            title: doc.title.clone(),
+            parent_id: None,
+            path: format!("library/{}.md", doc.slug),
+            order_index: 0,
+            word_count: 0,
+            updated_at: doc.updated.clone(),
+            body: crate::library::index_body(&doc),
+        });
+    }
     documents.sort_by(|a, b| a.order_index.cmp(&b.order_index));
     Ok(IndexDump {
         documents,
@@ -224,6 +242,27 @@ pub fn write_scene(
     write_notes_file(root, &rel, id, notes)?;
     touch_manifest(root)?;
     Ok(())
+}
+
+/// Replaces a scene's text from outside the editor, such as an accepted revision.
+/// Takes a snapshot first so the writer can go back, and drops the editor state so
+/// the editor rebuilds itself from the new text.
+pub fn replace_scene_text(
+    root: &Path,
+    id: &str,
+    body: &str,
+    words: u32,
+    notes: &[MarginNote],
+    label: &str,
+) -> AppResult<SceneContent> {
+    take_snapshot(root, id, label)?;
+    write_scene(root, id, body, words, None, notes)?;
+    let rel = canonical_rel(&scan_docs(root)?, id)?;
+    let yjs = sidecar(root, &rel, id, "yjs");
+    if yjs.exists() {
+        fs::remove_file(yjs)?;
+    }
+    read_scene(root, id)
 }
 
 pub fn create_node(
@@ -811,7 +850,10 @@ fn walk_markdown(
             continue;
         }
         if meta.is_dir() {
-            if path.file_name().and_then(|name| name.to_str()) == Some(".joy") {
+            if matches!(
+                path.file_name().and_then(|name| name.to_str()),
+                Some(".joy" | "library")
+            ) {
                 continue;
             }
             walk_markdown(root, &path, seen, found)?;
@@ -1030,11 +1072,59 @@ mod tests {
     }
 
     #[test]
+    fn replacing_scene_text_snapshots_first_and_drops_editor_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = create_project(dir.path(), "Revisions").unwrap();
+        let id = scene_id(&project);
+        let root = PathBuf::from(&project.path);
+        let note = MarginNote {
+            id: "note-1".into(),
+            quote: "hill".into(),
+            body: "Which hill?".into(),
+            created: stamp(),
+        };
+        write_scene(
+            &root,
+            &id,
+            "Maeve came down the hill.",
+            5,
+            Some(&STANDARD.encode(b"yjs-bytes")),
+            &[note.clone()],
+        )
+        .unwrap();
+        let scene = replace_scene_text(
+            &root,
+            &id,
+            "Maeve stumbled down the hill.",
+            5,
+            &[note],
+            "Before Claude's revision",
+        )
+        .unwrap();
+        assert_eq!(scene.body, "Maeve stumbled down the hill.");
+        assert!(scene.yjs_base64.is_none());
+        assert_eq!(scene.notes.len(), 1);
+        assert_eq!(scene.snapshots.len(), 1);
+        assert_eq!(scene.snapshots[0].label, "Before Claude's revision");
+        let (_, before) = read_snapshot(&root, &scene.snapshots[0].id).unwrap();
+        assert_eq!(before, "Maeve came down the hill.");
+    }
+
+    #[test]
     fn creates_a_blank_book_and_round_trips_a_scene() {
         let dir = tempfile::tempdir().unwrap();
         let project = create_project(dir.path(), "Lantern Glass").unwrap();
         assert!(project.path.ends_with("Lantern Glass"));
         assert_eq!(project.nodes.len(), 4);
+        let title_of = |kind: &str| {
+            project
+                .nodes
+                .iter()
+                .find(|node| node.kind == kind)
+                .map(|node| node.title.clone())
+        };
+        assert_eq!(title_of("series").as_deref(), Some("Lantern Glass"));
+        assert_eq!(title_of("book").as_deref(), Some(FIRST_BOOK_TITLE));
         assert!(project.manifest.features.margin_notes);
         assert!(!project.manifest.features.ai);
         let id = scene_id(&project);

@@ -23,8 +23,9 @@ Fixed while hardening:
 - There is no Close Project control. Reopening means opening the folder again. The file test does that and the sentence is still there.
 - Dragging a bond on the family or faction graph can snap back if the desk redraws mid-drag.
 - The import panel sits at the bottom of the manuscript page.
+- Draft cards from chapters keeps its drafts in memory too. Closing the app or opening another project drops drafts not yet accepted.
+- A beat sheet always lands on the first plot line.
 - Fill from book keeps its review list in memory. Closing the app or opening another project drops cards not yet accepted; run the fill again to get them back.
-- Import's "Add to this book" adds to the first book in the project, whichever book is open.
 
 ## Low
 

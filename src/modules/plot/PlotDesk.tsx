@@ -8,20 +8,33 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { aiAvailable } from "@joy/ai";
+import { usePopover } from "@/components/usePopover";
+import { PopoverPanel } from "@/components/Popover";
 import {
   BEAT_TEMPLATES,
   PLOT_COLORS,
+  addCard,
+  addPlotline,
+  blankCard,
   cardsFromTemplate,
   filterCards,
+  moveCard,
   outlineFromBoard,
+  plotlineHeir,
+  removeCard,
+  removePlotline,
   seriesRows,
+  updatePlotline,
   type BeatTemplate,
   type PlotBoard,
   type PlotCard,
+  type Plotline,
 } from "@/data/plot";
 import { projectApi } from "@/persistence/api";
 import { useProject } from "@/state/project";
+import { PlotFillPanel, PlotFillButton } from "./PlotFill";
 
 export function PlotDesk() {
   const opened = useProject((state) => state.opened);
@@ -34,6 +47,7 @@ export function PlotDesk() {
   const [place, setPlace] = useState("");
   const [tag, setTag] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
+  const [fresh, setFresh] = useState<string | null>(null);
   const [sheetName, setSheetName] = useState("");
   const [sheetBeats, setSheetBeats] = useState("");
   const nodes = opened?.nodes ?? [];
@@ -76,18 +90,25 @@ export function PlotDesk() {
   function onDragEnd(event: DragEndEvent) {
     if (!board || !event.over) return;
     const [plotlineId, chapterKey] = String(event.over.id).split("::");
-    const chapterId = chapterKey === "none" ? null : chapterKey;
-    const cards = board.cards.map((card) =>
-      card.id === String(event.active.id)
-        ? { ...card, plotlineId: plotlineId ?? card.plotlineId, chapterId: chapterId ?? null }
-        : card,
-    );
-    void save({ ...board, cards });
+    if (!plotlineId) return;
+    const chapterId = !chapterKey || chapterKey === "none" ? null : chapterKey;
+    const next = moveCard(board, String(event.active.id), plotlineId, chapterId);
+    if (next !== board) void save(next);
+  }
+
+  function newCard(plotlineId: string, chapterId: string | null) {
+    if (!board) return;
+    const card = blankCard(board, plotlineId, chapterId, crypto.randomUUID());
+    void save(addCard(board, card));
+    setFresh(card.id);
+    setSelected(card.id);
   }
 
   if (!board) return <p className="lede">The board is loading.</p>;
   const templates = [...BEAT_TEMPLATES, ...custom];
   const card = board.cards.find((item) => item.id === selected) ?? null;
+  const showAi = aiAvailable();
+  const activeTitle = books.find((book) => book.id === activeBook)?.title ?? "";
 
   return (
     <section className="plot-desk view">
@@ -202,24 +223,30 @@ export function PlotDesk() {
               <button
                 className="ghost"
                 type="button"
-                onClick={() =>
-                  void save({
-                    ...board,
-                    plotlines: [
-                      ...board.plotlines,
-                      {
-                        id: crypto.randomUUID(),
-                        name: "Plot line",
-                        color:
-                          PLOT_COLORS[board.plotlines.length % PLOT_COLORS.length] ?? "#8d4e34",
-                      },
-                    ],
-                  })
-                }
+                onClick={() => void save(addPlotline(board, crypto.randomUUID()))}
               >
                 Add a plot line
               </button>
+              {showAi && activeBook ? (
+                <PlotFillButton bookId={activeBook} plotlines={board.plotlines} />
+              ) : null}
             </div>
+            {!board.cards.some(
+              (item) =>
+                item.chapterId === null ||
+                chapters.some((chapter) => chapter.id === item.chapterId),
+            ) ? (
+              <p className="quiet plot-hint" role="note">
+                {chapters.length === 0
+                  ? "This book has no chapters yet, so cards go in Unplaced. "
+                  : ""}
+                Click + in any square to add a card there, or apply a beat sheet to lay out the
+                beats of a story shape.
+                {showAi
+                  ? " Draft cards from chapters reads the book and suggests cards for you to accept."
+                  : ""}
+              </p>
+            ) : null}
             <DndContext sensors={sensors} onDragEnd={onDragEnd}>
               <div className="board">
                 <div className="board-row board-head">
@@ -233,21 +260,26 @@ export function PlotDesk() {
                 </div>
                 {board.plotlines.map((line) => (
                   <div className="board-row" key={line.id}>
-                    <div className="plot-label" style={{ borderColor: line.color }}>
-                      {line.name}
-                    </div>
-                    {[...chapters.map((chapter) => chapter.id), "none"].map((chapterId) => (
+                    <PlotLineLabel line={line} board={board} onSave={(next) => void save(next)} />
+                    {[
+                      ...chapters.map((chapter) => ({ id: chapter.id, title: chapter.title })),
+                      { id: "none", title: "Unplaced" },
+                    ].map((column) => (
                       <BoardCell
-                        key={`${line.id}-${chapterId}`}
-                        id={`${line.id}::${chapterId}`}
-                        cards={visible.filter(
-                          (item) =>
-                            item.plotlineId === line.id &&
-                            (chapterId === "none"
-                              ? item.chapterId === null
-                              : item.chapterId === chapterId),
-                        )}
+                        key={`${line.id}-${column.id}`}
+                        id={`${line.id}::${column.id}`}
+                        label={`${line.name}, ${column.title}`}
+                        cards={visible
+                          .filter(
+                            (item) =>
+                              item.plotlineId === line.id &&
+                              (column.id === "none"
+                                ? item.chapterId === null
+                                : item.chapterId === column.id),
+                          )
+                          .sort((a, b) => a.order - b.order)}
                         onOpen={setSelected}
+                        onAdd={() => newCard(line.id, column.id === "none" ? null : column.id)}
                       />
                     ))}
                   </div>
@@ -256,7 +288,9 @@ export function PlotDesk() {
             </DndContext>
             {card ? (
               <CardEditor
+                key={card.id}
                 card={card}
+                fresh={fresh === card.id}
                 scenes={nodes.filter(
                   (node) =>
                     node.kind === "scene" &&
@@ -268,8 +302,18 @@ export function PlotDesk() {
                     cards: board.cards.map((item) => (item.id === next.id ? next : item)),
                   })
                 }
-                onClose={() => setSelected(null)}
+                onDelete={() => {
+                  void save(removeCard(board, card.id));
+                  setSelected(null);
+                }}
+                onClose={() => {
+                  setSelected(null);
+                  setFresh(null);
+                }}
               />
+            ) : null}
+            {showAi ? (
+              <PlotFillPanel board={board} bookTitle={activeTitle} onSave={(next) => save(next)} />
             ) : null}
           </>
         ) : null}
@@ -314,12 +358,16 @@ export function PlotDesk() {
 
 function BoardCell({
   id,
+  label,
   cards,
   onOpen,
+  onAdd,
 }: {
   id: string;
+  label: string;
   cards: PlotCard[];
   onOpen: (id: string) => void;
+  onAdd: () => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id });
   return (
@@ -327,6 +375,158 @@ function BoardCell({
       {cards.map((card) => (
         <PlotCardView key={card.id} card={card} onOpen={onOpen} />
       ))}
+      <button
+        className="cell-add"
+        type="button"
+        aria-label={`Add a card to ${label}`}
+        title="Add a card"
+        onClick={onAdd}
+      >
+        +
+      </button>
+    </div>
+  );
+}
+
+function PlotLineLabel({
+  line,
+  board,
+  onSave,
+}: {
+  line: Plotline;
+  board: PlotBoard;
+  onSave: (board: PlotBoard) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(line.name);
+  const [confirming, setConfirming] = useState(false);
+  const { open, setOpen, anchor, trigger } = usePopover();
+  const count = board.cards.filter((card) => card.plotlineId === line.id).length;
+  const heir = plotlineHeir(board, line.id);
+  const menuId = `plotline-menu-${line.id}`;
+
+  function finish(commit: boolean) {
+    setEditing(false);
+    if (commit && name.trim() && name.trim() !== line.name) {
+      onSave(updatePlotline(board, line.id, { name }));
+    } else setName(line.name);
+  }
+
+  return (
+    <div className="plot-label" style={{ borderColor: line.color }}>
+      {editing ? (
+        <input
+          className="plot-label-input"
+          aria-label="Plot line name"
+          value={name}
+          autoFocus
+          onFocus={(event) => event.target.select()}
+          onChange={(event) => setName(event.target.value)}
+          onBlur={() => finish(true)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") finish(true);
+            if (event.key === "Escape") finish(false);
+          }}
+        />
+      ) : (
+        <button
+          className="plot-label-name"
+          type="button"
+          title="Click to rename"
+          aria-label={`Rename plot line ${line.name}`}
+          onClick={() => {
+            setName(line.name);
+            setEditing(true);
+          }}
+        >
+          {line.name}
+        </button>
+      )}
+      <div className="pop-anchor" ref={anchor}>
+        <button
+          ref={trigger}
+          className="icon-button plot-label-more"
+          type="button"
+          aria-label={`Plot line options for ${line.name}`}
+          aria-expanded={open}
+          aria-controls={menuId}
+          onClick={() => {
+            setConfirming(false);
+            setOpen(!open);
+          }}
+        >
+          ⋯
+        </button>
+        {open ? (
+          <PopoverPanel id={menuId} label={`${line.name} options`} className="left padded">
+            <button
+              className="menu-item"
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                setName(line.name);
+                setEditing(true);
+              }}
+            >
+              Rename
+            </button>
+            <div className="plot-swatches" role="group" aria-label="Plot line color">
+              {PLOT_COLORS.map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  className="plot-swatch"
+                  style={{ background: color }}
+                  aria-label={`Color ${color}`}
+                  aria-pressed={line.color === color}
+                  onClick={() => onSave(updatePlotline(board, line.id, { color }))}
+                />
+              ))}
+            </div>
+            <div className="menu-sep" />
+            {!heir ? (
+              <p className="quiet">The board needs at least one plot line.</p>
+            ) : confirming ? (
+              <div className="plot-confirm">
+                <p>
+                  Delete {line.name}? Its {count} {count === 1 ? "card moves" : "cards move"} to{" "}
+                  {heir.name}, in the same chapters.
+                </p>
+                <div className="actions">
+                  <button
+                    className="primary danger"
+                    type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      onSave(removePlotline(board, line.id));
+                    }}
+                  >
+                    Delete plot line
+                  </button>
+                  <button className="ghost" type="button" onClick={() => setConfirming(false)}>
+                    Keep it
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                className="menu-item"
+                type="button"
+                onClick={() => {
+                  if (count > 0) {
+                    setConfirming(true);
+                    return;
+                  }
+                  setOpen(false);
+                  onSave(removePlotline(board, line.id));
+                }}
+              >
+                Delete plot line
+              </button>
+            )}
+          </PopoverPanel>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -357,26 +557,59 @@ function PlotCardView({ card, onOpen }: { card: PlotCard; onOpen: (id: string) =
 
 function CardEditor({
   card,
+  fresh,
   scenes,
   onChange,
+  onDelete,
   onClose,
 }: {
   card: PlotCard;
+  fresh: boolean;
   scenes: { id: string; title: string }[];
   onChange: (card: PlotCard) => void;
+  onDelete: () => void;
   onClose: () => void;
 }) {
+  const [confirming, setConfirming] = useState(false);
+  const title = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!fresh) return;
+    title.current?.focus();
+    title.current?.select();
+  }, [fresh]);
   return (
-    <form className="note-card card-editor" onSubmit={(event) => event.preventDefault()}>
+    <form
+      className="note-card card-editor"
+      aria-label="Plot card"
+      onSubmit={(event) => event.preventDefault()}
+    >
       <header className="page-head">
         <strong>{card.title}</strong>
-        <button className="texty" type="button" onClick={onClose}>
-          Close
-        </button>
+        <div className="actions">
+          {confirming ? (
+            <span className="plot-confirm inline" role="group" aria-label="Confirm delete">
+              <span>Delete this card?</span>
+              <button className="primary danger" type="button" onClick={onDelete}>
+                Delete
+              </button>
+              <button className="ghost" type="button" onClick={() => setConfirming(false)}>
+                Keep it
+              </button>
+            </span>
+          ) : (
+            <button className="texty" type="button" onClick={() => setConfirming(true)}>
+              Delete card
+            </button>
+          )}
+          <button className="texty" type="button" onClick={onClose}>
+            Close
+          </button>
+        </div>
       </header>
       <label className="field">
         <span>Title</span>
         <input
+          ref={title}
           value={card.title}
           onChange={(event) => onChange({ ...card, title: event.target.value })}
         />

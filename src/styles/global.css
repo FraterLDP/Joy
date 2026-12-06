@@ -454,9 +454,30 @@ input[type="radio"] {
   background: var(--pill);
 }
 
+.search-hit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
 .search-hits strong {
   display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 500;
+}
+
+.hit-label {
+  flex: none;
+  border: 1px solid var(--field-line);
+  border-radius: 999px;
+  padding: 0 6px;
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  line-height: 1.5;
 }
 
 .search-hits .quiet {
@@ -1619,6 +1640,32 @@ textarea {
   margin-top: 0.75rem;
 }
 
+.import-front {
+  display: flex;
+  min-height: 32px;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 0 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.import-front input {
+  margin-top: 3px;
+}
+
+.import-target {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.import-panel .actions select {
+  min-height: 32px;
+}
+
 /* ---------- World desk ---------- */
 
 .world-desk {
@@ -2087,18 +2134,137 @@ textarea {
 }
 
 .plot-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
   border-left: 2px solid var(--ember);
   color: var(--ink);
   font-weight: 500;
 }
 
+.plot-label-name {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 2px 4px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.plot-label-name:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.plot-label-input {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.plot-label-more {
+  min-height: 24px;
+  min-width: 24px;
+  color: var(--muted);
+  opacity: 0.5;
+  transition: opacity var(--ease);
+}
+
+.plot-label:hover .plot-label-more,
+.plot-label-more:focus-visible,
+.plot-label-more[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.plot-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 8px;
+}
+
+.plot-swatch {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  padding: 0;
+  box-shadow: 0 0 0 1px var(--field-line);
+}
+
+.plot-swatch[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.plot-confirm p {
+  margin: 0 0 8px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.plot-confirm.inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.primary.danger {
+  border-color: var(--clay);
+  background: var(--clay);
+  color: #ffffff;
+}
+
+.primary.danger:hover:not(:disabled) {
+  background: var(--clay-ink);
+}
+
+.plot-hint {
+  margin: 10px 18px 0;
+}
+
 .board-cell {
+  position: relative;
   min-height: 5.5rem;
   border: 1px dashed var(--field-line);
   border-radius: 8px;
   background: var(--chrome);
-  padding: 4px;
+  padding: 4px 4px 28px;
   transition: background-color var(--ease);
+}
+
+.cell-add {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  left: 4px;
+  min-height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0.45;
+  transition:
+    opacity var(--ease),
+    background-color var(--ease);
+}
+
+.board-cell:hover .cell-add,
+.cell-add:focus-visible {
+  opacity: 1;
+}
+
+.cell-add:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
 }
 
 .board-cell.over {
@@ -2138,6 +2304,24 @@ textarea {
 
 .plot-desk .world-main h2 {
   margin-top: 1rem;
+}
+
+.plot-fill {
+  margin: 0 18px 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+
+.plot-fill h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.plot-proposal .fill-card-head input {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
 }
 
 /* ---------- Fill from book ---------- */
@@ -2526,4 +2710,148 @@ textarea {
 .connector-token code {
   user-select: all;
   word-break: break-all;
+}
+
+.ask-preview {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(36rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: var(--shadow-pop);
+}
+
+.ask-preview[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.ask-preview::backdrop {
+  background: color-mix(in srgb, var(--chrome) 70%, transparent);
+  backdrop-filter: blur(2px);
+}
+
+.ask-preview > header,
+.ask-preview > footer,
+.ask-preview-body {
+  padding: 0.75rem 1rem;
+}
+
+.ask-preview h2 {
+  font: 500 26px var(--font-serif);
+  overflow-wrap: anywhere;
+}
+
+.ask-preview-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  border-block: 1px solid var(--line);
+}
+
+.ask-preview-body .snapshot-card {
+  max-height: none;
+  overflow: visible;
+}
+
+.ask-preview > footer {
+  justify-content: flex-end;
+}
+
+/* Suggestions from Claude, through the connector */
+.suggestion-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-left: 2px solid var(--ember);
+  padding: 2px 0 2px 10px;
+}
+
+.suggestion-card .kind {
+  margin: 0;
+}
+
+.suggestion-card p {
+  margin: 0;
+}
+
+.suggestion-body {
+  color: var(--prose);
+  white-space: pre-wrap;
+}
+
+.suggestion-body.long {
+  max-height: 14rem;
+  overflow: auto;
+}
+
+.suggestion-card .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.suggestion-list {
+  display: grid;
+  gap: 18px;
+  margin: 12px 0;
+}
+
+.scene-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.edit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.edit-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.edit-item.accepted,
+.edit-item.rejected {
+  opacity: 0.6;
+}
+
+.diff {
+  color: var(--prose);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.diff del + ins {
+  margin-left: 0.25em;
+}
+
+.diff del {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--ember);
+}
+
+.diff ins {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ember) 18%, transparent);
+  color: var(--prose);
+  text-decoration: none;
+}
+
+.claude-waiting {
+  font-size: 12.5px;
 }

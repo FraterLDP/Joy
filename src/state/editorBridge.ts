@@ -1,0 +1,30 @@
+/**
+ * Lets code outside the editor change the open scene on disk safely (an accepted
+ * revision or margin note). `holdEditor` saves what was typed, then stops the editor
+ * from saving again, so its save on closing can't write the old text back over the
+ * change. `releaseEditor` lets it save again if it is still showing.
+ */
+interface EditorHandle {
+  sceneId: string;
+  flush: () => Promise<void>;
+  hold: (held: boolean) => void;
+}
+
+let current: EditorHandle | null = null;
+
+export function registerEditor(handle: EditorHandle): () => void {
+  current = handle;
+  return () => {
+    if (current === handle) current = null;
+  };
+}
+
+export async function holdEditor(sceneId: string): Promise<void> {
+  if (current?.sceneId !== sceneId) return;
+  await current.flush();
+  current.hold(true);
+}
+
+export function releaseEditor(sceneId: string): void {
+  if (current?.sceneId === sceneId) current.hold(false);
+}
