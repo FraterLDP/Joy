@@ -57,6 +57,9 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Split an imported manuscript into chapters by headings
 - [x] Rules-based extraction with no AI: candidate names, aliases, facts from typed fields
 - [x] Review screen to accept, merge, or reject entities
+- [x] Fill from book (World desk): rescan the chapters already in the project, one book or every book, without uploading again. Name cards land in a review list with a type picker, the chapter each name first shows up in, and Accept, Edit, Merge, Reject, and Accept all of a type
+- [x] Set-aside names: names rejected in Import or Fill from book are listed with Restore and Restore all
+- [x] Import's Accept lets the writer pick the entry type instead of always making a character
 - [x] Living series bible shared across the books in a series
 - [x] Continuity checker, Warning mode: flag contradictions inline and in a panel
 - [x] Continuity checker, Proactive mode: suggest fixes and keep open decisions
@@ -85,6 +88,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Local connector on 127.0.0.1 with a token. Read tools for chapters, canon, timelines, the beat sheet, and continuity notes. Writes are suggestions, off until allowed
 - [x] Ask the bible, continuity questions, brainstorm prompts, margin notes, and a focus wrap-up. None of them edit the manuscript
 - [x] The writer can limit which books and chapters the model sees
+- [x] AI card fill (Fill from book): the model reads the chosen book chapter by chapter (long chapters in parts sized for the model) and proposes cards for every entry type the templates define, with aliases, filled fields, a short summary, and the chapter each fact came from. Cards that share a name or alias are merged across chapters. A card that names an existing entry is offered as an update that only fills empty fields and adds names, so nothing the writer wrote is replaced. One send preview covers the run: requests, chapters, parts, a token estimate, the instructions, and the first part. Progress shows while it runs, Stop ends it and keeps what was found, and nothing reaches the canon until the writer accepts it. Respects Sanctuary, the privacy switch, and the books, chapters, and entries the model may see. Secret entries are not sent
 - [ ] Speech-to-text and handwriting import. Not part of this pass
 - [ ] Character interviews as a separate desk. Brainstorm covers character, plot, and what-if questions
 

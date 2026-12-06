@@ -6,6 +6,7 @@ export {
   listProviders,
   moduleMarker,
   prepareAsk,
+  rememberKey,
   sendPacket,
   type AiHost,
   type AiPacket,

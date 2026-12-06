@@ -11,6 +11,7 @@ import { TopBar } from "@/components/TopBar";
 import { useContinuity } from "@/modules/canon/useContinuity";
 import { useProject } from "@/state/project";
 import { useWorld, type WorldTab } from "@/state/world";
+import { FillPane } from "./FillPane";
 import { GraphPane } from "./GraphPane";
 import { MapPane } from "./MapPane";
 import { ProseField } from "./ProseField";
@@ -24,6 +25,7 @@ export function WorldDesk() {
   if (!features) return null;
   const tabs: { id: WorldTab; label: string }[] = [
     { id: "wiki", label: "Wiki" },
+    { id: "fill", label: "Fill from book" },
     ...(features.maps ? [{ id: "maps" as const, label: "Maps" }] : []),
     ...(features.timelines ? [{ id: "timelines" as const, label: "Timelines" }] : []),
     ...(features.relationships ? [{ id: "bonds" as const, label: "Bonds" }] : []),
@@ -49,6 +51,7 @@ export function WorldDesk() {
       </TopBar>
       {error ? <p className="banner">{error}</p> : null}
       {tab === "wiki" ? <Wiki /> : null}
+      {tab === "fill" ? <FillPane /> : null}
       {tab === "maps" && features.maps ? <MapPane /> : null}
       {tab === "timelines" && features.timelines ? <TimelinePane /> : null}
       {tab === "bonds" && features.relationships ? <GraphPane /> : null}

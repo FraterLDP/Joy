@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { currentKey, prepareAsk, sendPacket, type AiPacket } from "@joy/ai";
+import { currentKey, prepareAsk, rememberKey, sendPacket, type AiPacket } from "@joy/ai";
 import type { PacketSource } from "@/data/aiPolicy";
 import type { ProjectAi } from "@/data/types";
 
@@ -42,12 +42,20 @@ export function AskBox({
       setPreview(prepared.packet);
       return;
     }
-    const text = await sendPacket(prepared.packet, {
-      host: ai.host,
-      model: ai.model,
-      apiKey: currentKey(ai.host),
-    });
+    let text = "";
+    try {
+      text = await sendPacket(prepared.packet, {
+        host: ai.host,
+        model: ai.model,
+        apiKey: currentKey(ai.host) ?? (await rememberKey(ai.host)),
+      });
+    } catch (error) {
+      setPreview(null);
+      setNote(error instanceof Error ? error.message : String(error));
+      return;
+    }
     setPreview(null);
+    setNote("");
     setAnswer(text);
     onAnswer?.(text, prepared.packet.citations);
   }
