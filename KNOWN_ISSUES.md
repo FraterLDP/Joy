@@ -24,7 +24,6 @@ Fixed while hardening:
 - Dragging a bond on the family or faction graph can snap back if the desk redraws mid-drag.
 - The import panel sits at the bottom of the manuscript page.
 - Fill from book keeps its review list in memory. Closing the app or opening another project drops cards not yet accepted; run the fill again to get them back.
-- Import's "Add to this book" adds to the first book in the project, whichever book is open.
 
 ## Low
 

@@ -278,7 +278,7 @@ test("Connected uses the chosen provider and explains a rejected API key", async
   expect(key).toBe("Bearer test-key");
 });
 
-test("Pioneer previews a canon fill and waits for approval before saving a card", async ({
+test("Pioneer imports into a new book and previews canon fill before saving a card", async ({
   page,
 }) => {
   const packets: string[] = [];
@@ -293,15 +293,21 @@ test("Pioneer previews a canon fill and waits for approval before saving a card"
     });
   });
   await openDesk(page);
-  await page.getByLabel("Manuscript").click();
-  await page.keyboard.insertText("At dawn, Caelen crossed the courtyard.");
-  await expect(page.getByText(/· Saved$/)).toBeVisible();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByLabel("Import a file").setInputFiles({
+    name: "Courtyard.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from("# Chapter 1\n\nAt dawn, Caelen crossed the courtyard.\n"),
+  });
+  await page.getByLabel("Add to book").selectOption({ label: "New book" });
+  await page.getByRole("button", { name: "Add to this book" }).click();
+  await expect(page.getByText("Added the chapters to this book.")).toBeVisible();
   await page.getByLabel("AI privacy").selectOption("vault");
   await page.getByLabel("Model host").selectOption("ollama");
   await page.getByLabel("Model name").fill("story");
   await page.getByRole("button", { name: "World", exact: true }).click();
   await page.getByRole("button", { name: "Fill from book", exact: true }).click();
+  await page.getByLabel("Book to read").selectOption({ label: "Courtyard" });
   await page.getByRole("button", { name: "Fill cards with AI" }).click();
   const preview = page.getByRole("dialog", { name: "Fill canon cards" });
   await expect(preview).toContainText("1 request");
