@@ -222,14 +222,28 @@ test("a one-minute focus timer ends without waiting a minute", async ({ page }) 
   await page.getByRole("button", { name: "Keep writing" }).click();
 });
 
-test("Classic has no chat surfaces or chat shortcut", async ({ page }) => {
+test("Classic rescans an existing manuscript and restores a rejected canon name", async ({
+  page,
+}) => {
   await openDesk(page);
-  await page.keyboard.press("Control+Shift+L");
-  await expect(page.getByRole("complementary", { name: "Writing chat" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Chat", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Brainstorm", exact: true }).click();
-  await expect(
-    page.getByText("This is the classic build. It cannot take that step."),
-  ).toBeVisible();
-  await expect(page.getByLabel("Message", { exact: true })).toHaveCount(0);
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.insertText(
+    "At dawn, Caelen crossed the courtyard. By noon, Caelen had returned.",
+  );
+  await expect(page.getByText(/· Saved$/)).toBeVisible();
+  await page.getByRole("button", { name: "World", exact: true }).click();
+  await page.getByRole("button", { name: "Fill from book", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Fill cards with AI" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Scan chapters for names" }).click();
+  const proposals = page.getByRole("region", { name: "Proposed cards" });
+  await expect(proposals).toContainText("Caelen");
+  await proposals.getByRole("button", { name: "Reject", exact: true }).click();
+  await expect(proposals).toHaveCount(0);
+  await page.getByText(/Set-aside names/).click();
+  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await page.getByRole("button", { name: "Scan chapters for names" }).click();
+  await expect(proposals).toContainText("Caelen");
+  await proposals.getByRole("button", { name: "Accept", exact: true }).click();
+  await page.getByRole("button", { name: "Wiki", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Caelen/ })).toBeVisible();
 });

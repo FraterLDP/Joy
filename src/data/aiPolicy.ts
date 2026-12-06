@@ -19,6 +19,21 @@ export interface AiPacket {
   prompt: string;
   sentText: string;
   citations: AiCitation[];
+  /** Replaces the default instruction to the model. Shown in the send preview. */
+  system?: string;
+  /** Longest answer to allow, in tokens. */
+  maxTokens?: number;
+  /** Ask a local model for a JSON answer. */
+  json?: boolean;
+  /** Context window to ask a local model for, in tokens. */
+  contextTokens?: number;
+}
+
+export interface SendOptions {
+  host: AiHost;
+  model: string;
+  apiKey: string | null;
+  signal?: AbortSignal;
 }
 
 export interface AiGateInput {

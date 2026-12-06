@@ -7,6 +7,7 @@ import {
   type AskInput,
   type PrivacyLevel,
   type SavedAi,
+  type SendOptions,
 } from "@/data/aiPolicy";
 import { isTauri } from "@/persistence/api";
 import { useProject } from "@/state/project";
@@ -67,10 +68,7 @@ export function prepareAsk(input: Omit<AskInput, "edition">) {
   return prepare({ ...input, edition: "pioneer" });
 }
 
-export async function sendPacket(
-  packet: AiPacket,
-  options: { host: AiHost; model: string; apiKey: string | null; signal?: AbortSignal },
-): Promise<string> {
+export async function sendPacket(packet: AiPacket, options: SendOptions): Promise<string> {
   const ai = useProject.getState().opened?.manifest.ai;
   if (!ai || ai.sanctuary || ai.privacy === "off")
     throw new Error("AI is unavailable for this project.");

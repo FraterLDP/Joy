@@ -1,0 +1,483 @@
+import { create } from "zustand";
+import { currentKey, prepareAsk, rememberKey, sendPacket, type AiPacket } from "@joy/ai";
+import { selectById } from "@/data/aiPolicy";
+import {
+  FILL_SYSTEM,
+  applyToEntry,
+  chaptersInOrder,
+  chunkChapters,
+  chunkLabel,
+  dismissName,
+  entryFromProposal,
+  fillQuestion,
+  matchExisting,
+  mergeProposals,
+  parseProposals,
+  restoreDismissed,
+  scanForNames,
+  withoutDismissed,
+  type ChapterText,
+  type FillChunk,
+  type Proposal,
+} from "@/data/canonFill";
+import type { KnownName } from "@/data/extract";
+import { defaultProjectAi, type ProjectAi } from "@/data/types";
+import type { CanonEntry } from "@/data/worldTypes";
+import { errorMessage } from "@/lib/message";
+import { projectApi } from "@/persistence/api";
+import { useProject } from "./project";
+import { useWorld } from "./world";
+
+export type FillPhase = "idle" | "scanning" | "running" | "done" | "stopped" | "failed";
+
+export interface FillPlan {
+  bookId: string | null;
+  scopeKey: string;
+  chunks: FillChunk[];
+  question: string;
+  system: string;
+  host: string;
+  model: string;
+  /** Chapters left out because the model is not allowed to see them. */
+  hidden: number;
+}
+
+interface FillState {
+  /** The project these proposals came from. */
+  forPath: string | null;
+  phase: FillPhase;
+  mode: "names" | "ai" | null;
+  proposals: Proposal[];
+  dismissed: string[];
+  problems: string[];
+  message: string;
+  progress: { done: number; total: number; label: string };
+  plan: FillPlan | null;
+  controller: AbortController | null;
+  loadDismissed: () => Promise<void>;
+  scanNames: (bookId: string | null) => Promise<void>;
+  planAi: (bookId: string | null) => Promise<void>;
+  cancelPlan: () => void;
+  runAi: () => Promise<void>;
+  stop: () => void;
+  update: (key: string, next: Proposal) => void;
+  accept: (proposal: Proposal) => Promise<void>;
+  acceptType: (entryType: string) => Promise<void>;
+  mergeInto: (proposal: Proposal, entryId: string) => Promise<void>;
+  reject: (proposal: Proposal) => Promise<void>;
+  restore: (names: string[]) => Promise<void>;
+  clear: () => void;
+  reset: (path: string | null) => void;
+}
+
+/** Parts sent to a model on this computer are smaller, because local context windows are. */
+export function chunkSizeFor(host: string): number {
+  return host === "anthropic" || host === "openai" ? 40_000 : 10_000;
+}
+
+function projectPath(): string | null {
+  return useProject.getState().opened?.path ?? null;
+}
+
+function projectAi(): ProjectAi {
+  return useProject.getState().opened?.manifest.ai ?? defaultProjectAi();
+}
+
+function fillPrompt(ai: ProjectAi, path: string | undefined) {
+  const world = useWorld.getState();
+  const bundle = world.path === path ? world.bundle : null;
+  const visible = selectById(bundle?.entries ?? [], ai.context.entryIds).filter(
+    (entry) => !entry.secret,
+  );
+  return fillQuestion(bundle?.templates ?? [], knownNames(visible));
+}
+
+function fillScopeKey() {
+  const opened = useProject.getState().opened;
+  return JSON.stringify([
+    opened?.path,
+    opened?.manifest.id,
+    opened?.manifest.ai,
+    fillPrompt(opened?.manifest.ai ?? defaultProjectAi(), opened?.path),
+    opened?.nodes.map(({ id, parentId }) => [id, parentId]),
+  ]);
+}
+
+async function loadChapters(bookId: string | null): Promise<ChapterText[]> {
+  const opened = useProject.getState().opened;
+  if (!opened) return [];
+  // Read the scenes fresh: chapters added by Import are not in the world desk's copy yet.
+  const prose = await (await projectApi()).listProse(opened.path);
+  const bodies = new Map(
+    prose.filter((doc) => doc.kind === "scene").map((doc) => [doc.id, doc.body]),
+  );
+  return chaptersInOrder(opened.nodes, bodies, bookId);
+}
+
+function knownNames(entries: CanonEntry[]): KnownName[] {
+  return entries.map((entry) => ({ id: entry.id, name: entry.title, aliases: entry.aliases }));
+}
+
+function tidy(proposals: Proposal[], dismissed: string[]): Proposal[] {
+  return matchExisting(withoutDismissed(proposals, dismissed), useWorld.getState().bundle.entries);
+}
+
+async function writeDismissed(next: string[]) {
+  const path = projectPath();
+  if (!path) return;
+  const api = await projectApi();
+  const state = await api.loadContinuity(path);
+  await api.writeContinuity(path, { ...state, dismissed: next });
+}
+
+export const useCanonFill = create<FillState>((set, get) => ({
+  forPath: null,
+  phase: "idle",
+  mode: null,
+  proposals: [],
+  dismissed: [],
+  problems: [],
+  message: "",
+  progress: { done: 0, total: 0, label: "" },
+  plan: null,
+  controller: null,
+
+  async loadDismissed() {
+    const path = projectPath();
+    if (!path) return;
+    const state = await (await projectApi()).loadContinuity(path);
+    set({ dismissed: state.dismissed });
+  },
+
+  async scanNames(bookId) {
+    if (get().phase === "running") return;
+    set({ phase: "scanning", mode: "names", message: "", problems: [], forPath: projectPath() });
+    try {
+      await get().loadDismissed();
+      const chapters = await loadChapters(bookId);
+      if (chapters.length === 0) {
+        set({ phase: "idle", message: "There are no chapters with text in that book yet." });
+        return;
+      }
+      const { entries, templates } = useWorld.getState().bundle;
+      const found = scanForNames(chapters, knownNames(entries), get().dismissed, templates);
+      const proposals = tidy(mergeProposals(get().proposals, found), get().dismissed);
+      set({
+        phase: "done",
+        proposals,
+        message: `Read ${chapters.length} ${chapters.length === 1 ? "chapter" : "chapters"} and found ${found.length} ${found.length === 1 ? "name" : "names"}.`,
+      });
+    } catch (error) {
+      set({ phase: "failed", message: errorMessage(error) });
+    }
+  },
+
+  async planAi(bookId) {
+    if (get().phase === "running") return;
+    const ai = projectAi();
+    const opened = useProject.getState().opened;
+    if (!opened) return;
+    const scopeKey = fillScopeKey();
+    set({ message: "", problems: [], forPath: opened.path, plan: null });
+    try {
+      await get().loadDismissed();
+      const all = await loadChapters(bookId);
+      if (scopeKey !== fillScopeKey()) return;
+      if (all.length === 0) {
+        set({ message: "There are no chapters with text in that book yet." });
+        return;
+      }
+      const books = new Set(
+        selectById(
+          opened.nodes.filter((node) => node.kind === "book"),
+          ai.context.bookIds,
+        ).map((book) => book.id),
+      );
+      const chapters = selectById(
+        all
+          .filter((chapter) => books.has(chapter.bookId))
+          .map((chapter) => ({
+            ...chapter,
+            id: chapter.chapterId,
+          })),
+        ai.context.chapterIds,
+      );
+      if (chapters.length === 0) {
+        set({
+          message:
+            "The model is not allowed to see these chapters. Change that in Settings, under AI, What the model can see.",
+        });
+        return;
+      }
+      const question = fillPrompt(ai, opened.path);
+      const chunks = chunkChapters(chapters, chunkSizeFor(ai.host));
+      const plan: FillPlan = {
+        bookId,
+        scopeKey,
+        chunks,
+        question,
+        system: FILL_SYSTEM,
+        host: ai.host,
+        model: ai.model,
+        hidden: all.length - chapters.length,
+      };
+      const gate = prepareAsk({
+        purpose: "Fill canon cards",
+        question,
+        entries: [],
+        scenes: [],
+        sanctuary: ai.sanctuary,
+        privacy: ai.privacy,
+        preview: ai.preview,
+        confirmed: false,
+      }).gate;
+      if (gate.action === "block") {
+        set({ message: gate.reason });
+        return;
+      }
+      set({ plan });
+      if (gate.action === "send") await get().runAi();
+    } catch (error) {
+      set({ message: errorMessage(error) });
+    }
+  },
+
+  cancelPlan() {
+    set({ plan: null });
+  },
+
+  async runAi() {
+    const plan = get().plan;
+    if (!plan || get().phase === "running") return;
+    const ai = projectAi();
+    const controller = new AbortController();
+    set({
+      phase: "running",
+      mode: "ai",
+      controller,
+      problems: [],
+      message: "",
+      progress: { done: 0, total: plan.chunks.length, label: "" },
+    });
+    const stale = () => {
+      if (plan.scopeKey === fillScopeKey()) return false;
+      if (get().controller === controller) {
+        set({
+          phase: "stopped",
+          controller: null,
+          plan: null,
+          message: "Project or AI settings changed. Review a new preview before continuing.",
+        });
+      }
+      return true;
+    };
+    if (stale()) return;
+    const local = ai.host === "ollama" || ai.host === "lmstudio";
+    const cloud = ai.host === "openai" || ai.host === "anthropic";
+    if (!(ai.privacy === "vault" && local) && !(ai.privacy === "connected" && cloud)) {
+      set({
+        phase: "failed",
+        controller: null,
+        plan: null,
+        message: "Choose a model host that matches the project's AI privacy setting.",
+      });
+      return;
+    }
+    let apiKey: string | null;
+    try {
+      apiKey = local ? null : (currentKey(ai.host) ?? (await rememberKey(ai.host)));
+    } catch {
+      if (get().controller !== controller) return;
+      set({
+        phase: "failed",
+        controller: null,
+        plan: null,
+        message: "Joy could not read your API key. Check the key in AI settings and retry.",
+      });
+      return;
+    }
+    let done = 0;
+    for (const chunk of plan.chunks) {
+      if (controller.signal.aborted) break;
+      if (stale()) return;
+      const label = chunkLabel(chunk);
+      set({ progress: { done, total: plan.chunks.length, label } });
+      // The gate is asked again for every part, so turning on Sanctuary mid-run stops it.
+      const now = projectAi();
+      const prepared = prepareAsk({
+        purpose: "Fill canon cards",
+        question: plan.question,
+        entries: [],
+        scenes: [{ id: chunk.chapterId, title: label, body: chunk.text }],
+        sanctuary: now.sanctuary,
+        privacy: now.privacy,
+        preview: now.preview,
+        confirmed: true,
+      });
+      if (prepared.gate.action === "block") {
+        set({ phase: "stopped", controller: null, message: prepared.gate.reason, plan: null });
+        return;
+      }
+      const packet: AiPacket = {
+        ...prepared.packet,
+        system: plan.system,
+        maxTokens: 4096,
+        json: true,
+        contextTokens: local ? 16_384 : undefined,
+      };
+      let answer = "";
+      try {
+        answer = await sendPacket(packet, {
+          host: now.host,
+          model: now.model,
+          apiKey,
+          signal: controller.signal,
+        });
+      } catch (error) {
+        if (get().controller !== controller) return;
+        if (controller.signal.aborted) break;
+        set({
+          phase: "failed",
+          controller: null,
+          plan: null,
+          message: `Stopped at ${label}. ${errorMessage(error)} The cards found so far are below.`,
+        });
+        return;
+      }
+      if (get().controller !== controller) return;
+      if (stale()) return;
+      const parsed = parseProposals(
+        answer,
+        useWorld.getState().bundle.templates,
+        chunk.chapterTitle,
+      );
+      if (parsed.problem) set({ problems: [...get().problems, `${label}: ${parsed.problem}`] });
+      done += 1;
+      set({
+        proposals: tidy(mergeProposals(get().proposals, parsed.proposals), get().dismissed),
+        progress: { done, total: plan.chunks.length, label },
+      });
+    }
+    if (get().controller !== controller) return;
+    const stopped = controller.signal.aborted;
+    set({
+      phase: stopped ? "stopped" : "done",
+      controller: null,
+      plan: null,
+      message: stopped
+        ? `Stopped after ${done} of ${plan.chunks.length} parts. The cards found so far are below.`
+        : `Read ${plan.chunks.length} ${plan.chunks.length === 1 ? "part" : "parts"}. Nothing is in the canon until you accept it.`,
+    });
+  },
+
+  stop() {
+    get().controller?.abort();
+  },
+
+  update(key, next) {
+    set({
+      proposals: tidy(
+        get().proposals.map((item) => (item.key === key ? next : item)),
+        get().dismissed,
+      ),
+    });
+  },
+
+  async accept(proposal) {
+    const world = useWorld.getState();
+    const now = new Date().toISOString();
+    const existing = world.bundle.entries.find((entry) => entry.id === proposal.existingId);
+    const entry = existing
+      ? applyToEntry(existing, proposal, now)
+      : entryFromProposal(proposal, world.bundle.templates, crypto.randomUUID(), now);
+    await world.saveEntry(entry);
+    set({
+      proposals: tidy(
+        get().proposals.filter((item) => item.key !== proposal.key),
+        get().dismissed,
+      ),
+    });
+  },
+
+  async acceptType(entryType) {
+    const path = projectPath();
+    if (!path) return;
+    const api = await projectApi();
+    const batch = get().proposals.filter((item) => item.entryType === entryType);
+    const entries = [...useWorld.getState().bundle.entries];
+    const templates = useWorld.getState().bundle.templates;
+    const now = new Date().toISOString();
+    const accepted = new Set<string>();
+    try {
+      for (const proposal of matchExisting(batch, entries)) {
+        const index = entries.findIndex((entry) => entry.id === proposal.existingId);
+        const entry =
+          index >= 0
+            ? applyToEntry(entries[index]!, proposal, now)
+            : entryFromProposal(proposal, templates, crypto.randomUUID(), now);
+        await api.writeEntry(path, entry);
+        if (index >= 0) entries[index] = entry;
+        else entries.push(entry);
+        accepted.add(proposal.key);
+      }
+    } catch (error) {
+      set({ message: errorMessage(error) });
+    }
+    await useWorld.getState().load(path);
+    set({
+      proposals: tidy(
+        get().proposals.filter((item) => !accepted.has(item.key)),
+        get().dismissed,
+      ),
+    });
+  },
+
+  async mergeInto(proposal, entryId) {
+    const world = useWorld.getState();
+    const target = world.bundle.entries.find((entry) => entry.id === entryId);
+    if (!target) return;
+    await world.saveEntry(applyToEntry(target, proposal, new Date().toISOString()));
+    set({
+      proposals: tidy(
+        get().proposals.filter((item) => item.key !== proposal.key),
+        get().dismissed,
+      ),
+    });
+  },
+
+  async reject(proposal) {
+    const dismissed = dismissName(get().dismissed, proposal.name);
+    await writeDismissed(dismissed);
+    set({
+      dismissed,
+      proposals: get().proposals.filter((item) => item.key !== proposal.key),
+    });
+  },
+
+  async restore(names) {
+    const dismissed = restoreDismissed(get().dismissed, names);
+    await writeDismissed(dismissed);
+    set({ dismissed });
+  },
+
+  clear() {
+    if (get().phase === "running") return;
+    set({ proposals: [], problems: [], message: "", phase: "idle", mode: null });
+  },
+
+  reset(path) {
+    get().controller?.abort();
+    set({
+      forPath: path,
+      phase: "idle",
+      mode: null,
+      proposals: [],
+      dismissed: [],
+      problems: [],
+      message: "",
+      progress: { done: 0, total: 0, label: "" },
+      plan: null,
+      controller: null,
+    });
+  },
+}));

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { currentKey, prepareAsk, sendPacket, type AiPacket } from "@joy/ai";
+import { currentKey, prepareAsk, rememberKey, sendPacket, type AiPacket } from "@joy/ai";
 import { sceneAllowed, selectById, type PacketSource } from "@/data/aiPolicy";
 import { defaultProjectAi } from "@/data/types";
 import { useProject } from "@/state/project";
@@ -54,10 +54,16 @@ export function AskBox({
     setPreview(null);
     setNote("");
     try {
+      const apiKey =
+        ai.privacy === "connected" ? (currentKey(ai.host) ?? (await rememberKey(ai.host))) : null;
+      const current = useProject.getState().opened;
+      if (current?.path !== opened?.path || current?.manifest !== opened?.manifest) {
+        throw new Error("AI settings changed. Review the message again.");
+      }
       const text = await sendPacket(prepared.packet, {
         host: ai.host,
         model: ai.model,
-        apiKey: currentKey(ai.host),
+        apiKey,
       });
       setAnswer(text);
       onAnswer?.(text, prepared.packet.citations);
