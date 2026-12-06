@@ -64,6 +64,50 @@ describe("model providers", () => {
     expect(called).toBe(false);
     expect(fetcher).toBeTypeOf("function");
   });
+
+  it("sends the canon fill's own instruction, a longer answer limit, and JSON mode to Ollama", async () => {
+    const fill: AiPacket = {
+      ...packet,
+      system: "Answer with JSON only.",
+      maxTokens: 4096,
+      json: true,
+      contextTokens: 16384,
+    };
+    const ollama = fakeFetch({ message: { content: '{"entries":[]}' } });
+    await completeChat(fill, { host: "ollama", model: "story", apiKey: null }, ollama.fetcher);
+    const sent = JSON.parse(String(ollama.calls[0]?.init?.body)) as {
+      format?: string;
+      options?: { num_ctx?: number };
+      messages: { content: string }[];
+    };
+    expect(sent.format).toBe("json");
+    expect(sent.options?.num_ctx).toBe(16384);
+    expect(sent.messages[0]?.content.startsWith("Answer with JSON only.")).toBe(true);
+
+    const anthropic = fakeFetch({ content: [{ text: "{}" }] });
+    await completeChat(
+      fill,
+      { host: "anthropic", model: "claude", apiKey: "k" },
+      anthropic.fetcher,
+    );
+    expect(JSON.parse(String(anthropic.calls[0]?.init?.body)).max_tokens).toBe(4096);
+  });
+
+  it("explains a refused key or a missing local server in plain words", async () => {
+    const refused = (async () => new Response("{}", { status: 401 })) as typeof fetch;
+    await expect(
+      completeChat(packet, { host: "anthropic", model: "claude", apiKey: "bad" }, refused),
+    ).rejects.toThrow(/turned the key down/);
+    const down = (async () => {
+      throw new TypeError("fetch failed");
+    }) as typeof fetch;
+    await expect(
+      completeChat(packet, { host: "ollama", model: "story", apiKey: null }, down),
+    ).rejects.toThrow(/did not answer/);
+    await expect(
+      completeChat(packet, { host: "anthropic", model: "claude", apiKey: null }, down),
+    ).rejects.toThrow(/Add your Anthropic key/);
+  });
 });
 
 it.each(["ollama", "lmstudio", "anthropic", "openai"] as const)(

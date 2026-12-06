@@ -277,3 +277,45 @@ test("Connected uses the chosen provider and explains a rejected API key", async
   await expect(page.getByRole("alert")).toContainText("Check your API key");
   expect(key).toBe("Bearer test-key");
 });
+
+test("Pioneer previews a canon fill and waits for approval before saving a card", async ({
+  page,
+}) => {
+  const packets: string[] = [];
+  await page.route("http://127.0.0.1:11434/api/chat", async (route) => {
+    packets.push(route.request().postData() ?? "");
+    await route.fulfill({
+      json: {
+        message: {
+          content: '{"entries":[{"name":"Caelen","type":"character","summary":"A bard."}]}',
+        },
+      },
+    });
+  });
+  await openDesk(page);
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.insertText("At dawn, Caelen crossed the courtyard.");
+  await expect(page.getByText(/· Saved$/)).toBeVisible();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByLabel("AI privacy").selectOption("vault");
+  await page.getByLabel("Model host").selectOption("ollama");
+  await page.getByLabel("Model name").fill("story");
+  await page.getByRole("button", { name: "World", exact: true }).click();
+  await page.getByRole("button", { name: "Fill from book", exact: true }).click();
+  await page.getByRole("button", { name: "Fill cards with AI" }).click();
+  const preview = page.getByRole("dialog", { name: "Fill canon cards" });
+  await expect(preview).toContainText("1 request");
+  await preview.getByText(/First part:/).click();
+  await expect(preview).toContainText("Caelen crossed the courtyard");
+  expect(packets).toHaveLength(0);
+  await preview.getByRole("button", { name: "Send", exact: true }).click();
+  const proposals = page.getByRole("region", { name: "Proposed cards" });
+  await expect(proposals).toContainText("Caelen");
+  expect(packets).toHaveLength(1);
+  await page.getByRole("button", { name: "Wiki", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Caelen/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Fill from book", exact: true }).click();
+  await proposals.getByRole("button", { name: "Accept", exact: true }).click();
+  await page.getByRole("button", { name: "Wiki", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Caelen/ })).toBeVisible();
+});

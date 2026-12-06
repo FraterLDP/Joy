@@ -4,6 +4,7 @@ import {
   type AiPacket,
   type AskInput,
   type PrivacyLevel,
+  type SendOptions,
 } from "@/data/aiPolicy";
 
 export interface AiProvider {
@@ -38,15 +39,18 @@ export function prepareAsk(input: Omit<AskInput, "edition">) {
   return prepare({ ...input, edition: "classic" });
 }
 
-export async function sendPacket(
-  ..._ignored: [AiPacket, { host: AiHost; model: string; apiKey: string | null }]
-): Promise<string> {
+export async function sendPacket(..._ignored: [AiPacket, SendOptions]): Promise<string> {
   void _ignored;
   return "This build has no AI. Nothing is sent.";
 }
 
 export function holdKey(..._ignored: [string, string]) {
   void _ignored;
+}
+
+export async function rememberKey(..._ignored: [string]): Promise<string | null> {
+  void _ignored;
+  return null;
 }
 
 export function currentKey(..._ignored: [string]): string | null {

@@ -2140,6 +2140,194 @@ textarea {
   margin-top: 1rem;
 }
 
+/* ---------- Fill from book ---------- */
+
+.fill-pane {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 26px 34px 4rem;
+}
+
+.fill-head,
+.fill-review,
+.fill-aside,
+.fill-empty {
+  max-width: 54rem;
+}
+
+.fill-head h2 {
+  font-family: var(--font-serif);
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
+.fill-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.fill-controls .field {
+  min-width: 14rem;
+}
+
+.fill-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  color: var(--ink-soft);
+}
+
+.fill-progress progress {
+  width: 12rem;
+  accent-color: var(--ember);
+}
+
+.fill-problems {
+  margin-top: 10px;
+  color: var(--warn-ink);
+}
+
+.fill-review {
+  margin-top: 22px;
+}
+
+.fill-group + .fill-group {
+  margin-top: 22px;
+}
+
+.fill-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 6px;
+}
+
+.fill-group-head h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.fill-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fill-card {
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+}
+
+.fill-card p {
+  margin: 4px 0;
+}
+
+.fill-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.fill-card-head select {
+  font-size: 12.5px;
+}
+
+.chip.new {
+  border-color: var(--wash);
+  background: var(--wash);
+  color: var(--wash-ink);
+}
+
+.fill-fields {
+  display: grid;
+  gap: 2px;
+  margin: 6px 0;
+}
+
+.fill-fields > div {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  gap: 10px;
+}
+
+.fill-fields dt {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.fill-fields dd {
+  margin: 0;
+}
+
+.fill-sample {
+  font-family: var(--font-serif);
+  font-style: italic;
+}
+
+.fill-card .actions {
+  margin-top: 8px;
+}
+
+.fill-merge {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.fill-card.editing .card-editor {
+  margin: 0;
+}
+
+.fill-card .card-editor textarea {
+  width: 100%;
+}
+
+.fill-aside {
+  margin-top: 26px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.fill-aside .recent li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fill-empty {
+  margin-top: 22px;
+}
+
+.fill-preview {
+  width: min(40rem, 100%);
+  max-height: 90vh;
+  overflow: auto;
+}
+
+.fill-preview details {
+  margin-top: 10px;
+}
+
+.fill-preview pre {
+  max-height: 16rem;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.fill-preview-list {
+  max-height: 14rem;
+  overflow: auto;
+}
+
 /* ---------- Misc ---------- */
 
 .search {
