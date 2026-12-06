@@ -97,6 +97,16 @@ describe("plot fill desk", () => {
     expect((await (await projectApi()).loadBoard(path)).cards).toHaveLength(0);
   });
 
+  it("uses a configured Gemini model for plot drafting after review", async () => {
+    const { book } = await setup({ privacy: "connected", host: "gemini", model: "gemini-story" });
+    await usePlotFill.getState().planAi(book.id, lines);
+    expect(usePlotFill.getState().plan).toMatchObject({ host: "gemini", model: "gemini-story" });
+    expect(sent).toHaveLength(0);
+    await usePlotFill.getState().runAi();
+    expect(sent).toHaveLength(2);
+    expect(usePlotFill.getState().phase).toBe("done");
+  });
+
   it("sends nothing under Sanctuary, with AI off, or without a model", async () => {
     const first = await setup({ sanctuary: true });
     await usePlotFill.getState().planAi(first.book.id, lines);

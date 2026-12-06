@@ -259,7 +259,9 @@ function PlotSendPreview() {
           ? "Anthropic, under your key"
           : plan.host === "openai"
             ? "OpenAI, under your key"
-            : "no model host yet";
+            : plan.host === "gemini"
+              ? "Google Gemini, under your key"
+              : "no model host yet";
   return (
     <div className="opening" role="dialog" aria-modal="true" aria-labelledby="plot-preview-title">
       <div className="welcome-card fill-preview">

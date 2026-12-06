@@ -196,7 +196,7 @@ export const usePlotFill = create<PlotFillState>((set, get) => ({
     };
     if (stale()) return;
     const local = ai.host === "ollama" || ai.host === "lmstudio";
-    const cloud = ai.host === "openai" || ai.host === "anthropic";
+    const cloud = ai.host === "openai" || ai.host === "anthropic" || ai.host === "gemini";
     if (!(ai.privacy === "vault" && local) && !(ai.privacy === "connected" && cloud)) {
       set({
         phase: "failed",

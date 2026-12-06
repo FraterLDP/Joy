@@ -13,7 +13,10 @@ const pendingWrites = new Map<string, Promise<void>>();
 export function serializeIndexWrite<T>(indexKey: string, write: () => Promise<T>): Promise<T> {
   const result = (pendingWrites.get(indexKey) ?? Promise.resolve()).then(write);
   // A failed write still rejects for its caller, but the next write can run.
-  const settled = result.then(() => undefined, () => undefined);
+  const settled = result.then(
+    () => undefined,
+    () => undefined,
+  );
   pendingWrites.set(indexKey, settled);
   void settled.then(() => {
     if (pendingWrites.get(indexKey) === settled) pendingWrites.delete(indexKey);

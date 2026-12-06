@@ -524,7 +524,8 @@ export const memoryApi: ProjectApi = {
   },
   async deleteLibraryDoc(path, docId) {
     const project = requireProject(path);
-    if (!project.library.has(docId)) throw new Error("That library document is not in the project.");
+    if (!project.library.has(docId))
+      throw new Error("That library document is not in the project.");
     project.library.delete(docId);
   },
 };
