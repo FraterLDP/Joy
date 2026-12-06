@@ -9,6 +9,7 @@ mod commands;
 mod continuity;
 mod error;
 mod frontmatter;
+mod library;
 mod model;
 mod paths;
 mod plot;
@@ -101,6 +102,11 @@ pub fn run() {
             commands::start_mcp,
             commands::load_suggestions,
             commands::write_suggestions,
+            commands::list_library,
+            commands::read_library_doc,
+            commands::create_library_doc,
+            commands::update_library_doc,
+            commands::delete_library_doc,
         ])
         .build(tauri::generate_context!())
         .expect("Joy failed to start");

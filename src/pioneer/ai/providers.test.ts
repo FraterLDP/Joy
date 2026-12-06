@@ -210,6 +210,22 @@ describe("model providers", () => {
       checkModel({ ...base, privacy: "vault", host: "gemini", model: "gemini-2.5-flash" }),
     ).toThrow(/Ollama/);
   });
+
+  it.each(["ollama", "lmstudio", "anthropic", "openai", "gemini"] as const)(
+    "includes library document context and citation guidance for %s",
+    async (host) => {
+      const mock = fakeFetch({});
+      const libraryPacket: AiPacket = {
+        ...packet,
+        sentText: `${packet.sentText}\n\nLibrary: Harbor Style Sheet (lib-1)\nUse short sentences in storm scenes.`,
+      };
+      await completeChat(libraryPacket, { host, model: "test", apiKey: "test" }, mock.fetcher);
+      const rawBody = String(mock.calls[0]?.init?.body);
+      expect(rawBody).toContain("Library: Harbor Style Sheet (lib-1)");
+      expect(rawBody).toContain("Use short sentences in storm scenes.");
+      expect(rawBody).toContain("library document titles");
+    },
+  );
 });
 
 it.each(["ollama", "lmstudio", "anthropic", "openai"] as const)(

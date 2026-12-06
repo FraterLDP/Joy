@@ -5,6 +5,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::backup;
 use crate::continuity;
+use crate::library;
 use crate::model::*;
 use crate::plot;
 use crate::project;
@@ -324,6 +325,38 @@ pub fn load_suggestions(path: String) -> Result<suggestions::SuggestionFile, Str
 #[tauri::command]
 pub fn write_suggestions(path: String, file: suggestions::SuggestionFile) -> Result<(), String> {
     suggestions::write_suggestions(Path::new(&path), &file).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn list_library(path: String) -> Result<Vec<library::LibraryDoc>, String> {
+    library::list_library(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn read_library_doc(path: String, id: String) -> Result<library::LibraryDoc, String> {
+    library::read_library_doc(Path::new(&path), &id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn create_library_doc(
+    path: String,
+    input: library::LibraryDocInput,
+) -> Result<library::LibraryDoc, String> {
+    library::create_library_doc(Path::new(&path), &input).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn update_library_doc(
+    path: String,
+    id: String,
+    update: library::LibraryDocUpdate,
+) -> Result<library::LibraryDoc, String> {
+    library::update_library_doc(Path::new(&path), &id, &update).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn delete_library_doc(path: String, id: String) -> Result<(), String> {
+    library::delete_library_doc(Path::new(&path), &id).map_err(|error| error.to_string())
 }
 
 #[tauri::command]

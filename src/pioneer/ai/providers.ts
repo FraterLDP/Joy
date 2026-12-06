@@ -4,7 +4,7 @@ import type { AiMessage, AiPacket, SendOptions } from "@/data/aiPolicy";
 export type ChatOptions = SendOptions;
 
 export const DEFAULT_SYSTEM =
-  "You are helping a novelist with their own project. Use only the project text below. Cite entry or scene titles you used. Do not invent prose for the manuscript.";
+  "You are helping a novelist with their own project. Use only the project text below. Cite entry, scene, or library document titles you used. Do not invent prose for the manuscript.";
 
 type Fetcher = typeof fetch;
 

@@ -575,3 +575,114 @@ test("Connected sends to Google Gemini with the saved key and maps conversation 
   await expect(thread.getByRole("heading", { name: "Reply" })).toHaveCount(2);
   expect(calls[1]?.body.contents?.map(({ role }) => role)).toEqual(["user", "model", "user"]);
 });
+
+test("Library imports a markdown guide, surfaces it in search as Library, and feeds it into chat", async ({
+  page,
+}) => {
+  const libraryShots = process.env.JOY_LIBRARY_SCREENSHOTS;
+  const captureLibraryShot = async (name: string) => {
+    if (!libraryShots) return;
+    await page.screenshot({
+      path: path.join(libraryShots, `${name}.png`),
+      animations: "disabled",
+    });
+  };
+
+  const sentBodies: string[] = [];
+  await page.route(
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+    async (route) => {
+      const headers = {
+        "access-control-allow-origin": "*",
+        "access-control-allow-headers": "x-goog-api-key,content-type",
+        "access-control-allow-methods": "POST,OPTIONS",
+      };
+      if (route.request().method() === "OPTIONS") {
+        await route.fulfill({ status: 204, headers });
+        return;
+      }
+      sentBodies.push(route.request().postData() ?? "");
+      await route.fulfill({
+        status: 200,
+        headers,
+        json: {
+          candidates: [
+            {
+              content: {
+                role: "model",
+                parts: [
+                  {
+                    text: 'According to "Tide Magic Guide", salt-glass lanterns must be primed with harbor brine before moonrise.',
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      });
+    },
+  );
+
+  await openDesk(page);
+  await openSettings(page);
+  await page.getByLabel("AI privacy").selectOption("connected");
+  await page.getByLabel("Model host").selectOption("gemini");
+  await page.getByLabel("Model name").fill("gemini-2.5-flash");
+  await page.getByLabel("API key", { exact: true }).fill("gemini-library-key");
+  await page.getByLabel("API key", { exact: true }).blur();
+
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page.getByLabel("Add library files").setInputFiles({
+    name: "Tide Magic Guide.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from(
+      "# Salt-Glass Lanterns\n\nSalt-glass lanterns must be primed with harbor brine before moonrise so the copper wick holds steady.\n",
+    ),
+  });
+  await expect(page.getByLabel("Document title")).toHaveValue("Tide Magic Guide");
+  await page.getByLabel("Add tag").fill("magic, worldbuilding");
+  await page.getByRole("button", { name: "Add tag" }).click();
+  await expect(page.getByText("worldbuilding").first()).toBeVisible();
+
+  await captureLibraryShot("library-light");
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "dark";
+  });
+  await captureLibraryShot("library-dark");
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "light";
+  });
+
+  await writing(page);
+  await expect(page.locator(".binder-tree")).not.toContainText("Tide Magic Guide");
+  await page.getByLabel("Search", { exact: true }).fill("moonrise");
+  const hit = page.locator(".search-hits button").filter({ hasText: "Tide Magic Guide" });
+  await expect(hit).toBeVisible();
+  await expect(hit).toContainText("Library");
+  await hit.click();
+  await expect(page.getByLabel("Document title")).toHaveValue("Tide Magic Guide");
+  await page.getByLabel("Search", { exact: true }).fill("");
+
+  await brainstorm(page);
+  await page.getByRole("checkbox", { name: "Library", exact: true }).check();
+  await page.getByLabel("Message", { exact: true }).fill("How must salt-glass lanterns be primed?");
+  await page.getByRole("button", { name: "Send message" }).click();
+  const preview = page.getByRole("dialog", { name: "Send preview" });
+  await expect(preview).toContainText("Tide Magic Guide");
+  await expect(preview).toContainText("harbor brine before moonrise");
+  expect(sentBodies).toHaveLength(0);
+
+  await preview.getByRole("button", { name: "Send", exact: true }).click();
+  const thread = page.getByRole("log");
+  await expect(thread).toContainText('According to "Tide Magic Guide"');
+  await expect(thread).toContainText("Library sources: Tide Magic Guide");
+  expect(sentBodies).toHaveLength(1);
+  expect(sentBodies[0]).toContain("Library: Tide Magic Guide");
+  expect(sentBodies[0]).toContain("harbor brine before moonrise");
+
+  await captureLibraryShot("chat-library-light");
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "dark";
+  });
+  await captureLibraryShot("chat-library-dark");
+});
