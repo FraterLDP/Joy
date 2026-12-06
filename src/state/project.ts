@@ -26,6 +26,12 @@ interface ProjectState {
   liveWords: number;
   hits: SearchHit[];
   compare: { id: string; label: string; body: string } | null;
+  /** Bumped when the open scene's text was replaced from outside the editor, so it reloads. */
+  sceneEpoch: number;
+  /** Shows a scene whose text or notes changed outside the editor, and updates its word count. */
+  sceneChanged: (scene: SceneContent, words: number) => void;
+  /** Puts nodes created or moved outside the binder (an accepted new scene) into the tree. */
+  setNodes: (nodes: NodeMeta[]) => void;
   loadRecent: () => Promise<void>;
   createProject: (name: string) => Promise<void>;
   openProject: (path?: string) => Promise<void>;
@@ -90,6 +96,31 @@ export const useProject = create<ProjectState>((set, get) => ({
   liveWords: 0,
   hits: [],
   compare: null,
+  sceneEpoch: 0,
+  sceneChanged(scene, words) {
+    const opened = get().opened;
+    if (!opened) return;
+    const nodes = opened.nodes.map((item) =>
+      item.id === scene.id ? { ...item, wordCount: words } : item,
+    );
+    const open = get().scene?.id === scene.id;
+    set({
+      opened: { ...opened, nodes },
+      ...(open ? { scene, sceneEpoch: get().sceneEpoch + 1, liveWords: words, compare: null } : {}),
+    });
+    const world = useWorld.getState();
+    if (world.path === opened.path) {
+      const title = nodes.find((item) => item.id === scene.id)?.title ?? "";
+      const prose = world.prose.some((item) => item.id === scene.id)
+        ? world.prose.map((item) => (item.id === scene.id ? { ...item, body: scene.body } : item))
+        : [...world.prose, { id: scene.id, title, kind: "scene", body: scene.body }];
+      useWorld.setState({ prose });
+    }
+  },
+  setNodes(nodes) {
+    const opened = get().opened;
+    if (opened) set({ opened: { ...opened, nodes } });
+  },
   async loadRecent() {
     try {
       set({ recent: await (await api()).recent() });

@@ -1,4 +1,5 @@
 export {
+  AiBackground,
   AiSettings,
   ChatDesk,
   WritingChat,

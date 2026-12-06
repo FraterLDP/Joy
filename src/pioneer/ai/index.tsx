@@ -11,9 +11,11 @@ import {
 } from "@/data/aiPolicy";
 import { isTauri } from "@/persistence/api";
 import { useProject } from "@/state/project";
-import { checkModel, completeChat, listLocalModels } from "./providers";
-import { modelFetch } from "./modelFetch";
 import { ChatGptSettings } from "./ChatGptSettings";
+import { ClaudeDesktopSettings } from "./ClaudeDesktop";
+import { useFollowProject } from "./followProject";
+import { modelFetch } from "./modelFetch";
+import { checkModel, completeChat, listLocalModels } from "./providers";
 
 export { ChatDesk, WritingChat, WritingChatButton, AskSelection } from "./Chat";
 
@@ -105,6 +107,12 @@ export async function detectModels(host: "ollama" | "lmstudio"): Promise<string[
 
 export function AiSettings() {
   return <PioneerSettings />;
+}
+
+/** Work that runs while Joy is open, outside any screen. */
+export function AiBackground() {
+  useFollowProject();
+  return null;
 }
 
 function PioneerSettings() {
@@ -319,32 +327,13 @@ function PioneerSettings() {
         Those pages are theirs. Joy does not open them for you.
       </p>
       <ChatGptSettings connected={ai.privacy === "connected" && !ai.sanctuary} />
-      <h2>External app connector</h2>
-      <p className="quiet">
-        Claude Desktop and Codex can use this connector to read your project. For Brainstorm and
-        Writing chat inside Joy, choose a model host and model above.
-      </p>
+      <ClaudeDesktopSettings sealed={ai.sanctuary} />
+      <h2>Connector for other apps</h2>
       <p>
-        Starts a reader on this computer only. Other apps need the token. Write access is off until
-        you turn it on, and a write becomes a suggestion. Accept or reject it under Suggestions.
+        Claude Desktop doesn&apos;t need this. Other apps, such as Codex, connect to a reader on
+        this computer with a token. Suggestions follow the switch above, and each one waits for you
+        under Suggestions.
       </p>
-      <label className="toggle">
-        <span>Allow suggestions</span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={localStorage.getItem("joy-mcp-write") === "1"}
-          onClick={() => {
-            localStorage.setItem(
-              "joy-mcp-write",
-              localStorage.getItem("joy-mcp-write") === "1" ? "0" : "1",
-            );
-            setNote("Suggestion access is remembered on this computer, not in the project.");
-          }}
-        >
-          {localStorage.getItem("joy-mcp-write") === "1" ? "On" : "Off"}
-        </button>
-      </label>
       <button
         className="ghost"
         type="button"
@@ -422,18 +411,7 @@ function emptyAi(): SavedAi {
 }
 
 function connectorSteps(token: string): string {
-  return `Claude Desktop, claude_desktop_config.json:
-{
-  "mcpServers": {
-    "joy": {
-      "type": "http",
-      "url": "http://127.0.0.1:47321/mcp",
-      "headers": { "Authorization": "Bearer ${token}" }
-    }
-  }
-}
-
-Codex, ~/.codex/config.toml:
+  return `Codex, ~/.codex/config.toml:
 [mcp_servers.joy]
 url = "http://127.0.0.1:47321/mcp"
 

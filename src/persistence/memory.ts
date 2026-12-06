@@ -222,6 +222,19 @@ export const memoryApi: ProjectApi = {
       item.id === sceneId ? { ...item, wordCount: words, title: meta.title } : item,
     );
   },
+  async replaceSceneText(path, sceneId, body, words, notes, meta, label) {
+    const project = requireProject(path);
+    await this.takeSnapshot(path, sceneId, label);
+    project.bodies.set(sceneId, {
+      body,
+      yjsBase64: null,
+      notes: notes.map((note) => ({ ...note })),
+    });
+    project.nodes = project.nodes.map((item) =>
+      item.id === sceneId ? { ...item, wordCount: words, title: meta.title } : item,
+    );
+    return this.readScene(path, sceneId);
+  },
   async createNode(path, parentId, kind, title) {
     const project = requireProject(path);
     const order =
@@ -524,4 +537,24 @@ function snippetFor(body: string, terms: string[]): string {
   const start = Math.max(0, hit - 40);
   const slice = compact.slice(start, start + 140).trim();
   return start > 0 ? `… ${slice}` : slice;
+}
+
+// End-to-end tests stand in for the connector: they add suggestions the way Claude would.
+if (import.meta.env.DEV && typeof window !== "undefined") {
+  (window as unknown as { __joyTest?: unknown }).__joyTest = {
+    nodes() {
+      const path = [...projects.keys()].at(-1);
+      return path ? structuredClone(requireProject(path).nodes) : [];
+    },
+    suggest(item: SuggestionFile["items"][number]) {
+      const path = [...projects.keys()].at(-1);
+      if (!path) throw new Error("Open a project first.");
+      const file = suggestionMemory.get(path) ?? emptySuggestions();
+      suggestionMemory.set(path, { items: [...file.items, structuredClone(item)] });
+    },
+    suggestions() {
+      const path = [...projects.keys()].at(-1);
+      return path ? structuredClone(suggestionMemory.get(path) ?? emptySuggestions()) : null;
+    },
+  };
 }

@@ -4,6 +4,7 @@ mod chat;
 #[path = "pioneer/chatgpt.rs"]
 mod chatgpt;
 mod backup;
+mod claude_desktop;
 mod keychain;
 mod commands;
 mod continuity;
@@ -62,6 +63,7 @@ pub fn run() {
             commands::scan_index,
             commands::read_scene,
             commands::write_scene,
+            commands::replace_scene_text,
             commands::create_node,
             commands::rename_node,
             commands::move_node,
@@ -100,6 +102,10 @@ pub fn run() {
             commands::keychain_set,
             commands::keychain_get,
             commands::start_mcp,
+            commands::claude_desktop_follow,
+            commands::claude_desktop_status,
+            commands::claude_desktop_install,
+            commands::claude_desktop_uninstall,
             commands::load_suggestions,
             commands::write_suggestions,
             commands::list_library,

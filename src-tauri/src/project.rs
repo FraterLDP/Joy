@@ -244,6 +244,27 @@ pub fn write_scene(
     Ok(())
 }
 
+/// Replaces a scene's text from outside the editor, such as an accepted revision.
+/// Takes a snapshot first so the writer can go back, and drops the editor state so
+/// the editor rebuilds itself from the new text.
+pub fn replace_scene_text(
+    root: &Path,
+    id: &str,
+    body: &str,
+    words: u32,
+    notes: &[MarginNote],
+    label: &str,
+) -> AppResult<SceneContent> {
+    take_snapshot(root, id, label)?;
+    write_scene(root, id, body, words, None, notes)?;
+    let rel = canonical_rel(&scan_docs(root)?, id)?;
+    let yjs = sidecar(root, &rel, id, "yjs");
+    if yjs.exists() {
+        fs::remove_file(yjs)?;
+    }
+    read_scene(root, id)
+}
+
 pub fn create_node(
     root: &Path,
     parent_id: Option<String>,
@@ -1048,6 +1069,45 @@ mod tests {
             .unwrap()
             .id
             .clone()
+    }
+
+    #[test]
+    fn replacing_scene_text_snapshots_first_and_drops_editor_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = create_project(dir.path(), "Revisions").unwrap();
+        let id = scene_id(&project);
+        let root = PathBuf::from(&project.path);
+        let note = MarginNote {
+            id: "note-1".into(),
+            quote: "hill".into(),
+            body: "Which hill?".into(),
+            created: stamp(),
+        };
+        write_scene(
+            &root,
+            &id,
+            "Maeve came down the hill.",
+            5,
+            Some(&STANDARD.encode(b"yjs-bytes")),
+            &[note.clone()],
+        )
+        .unwrap();
+        let scene = replace_scene_text(
+            &root,
+            &id,
+            "Maeve stumbled down the hill.",
+            5,
+            &[note],
+            "Before Claude's revision",
+        )
+        .unwrap();
+        assert_eq!(scene.body, "Maeve stumbled down the hill.");
+        assert!(scene.yjs_base64.is_none());
+        assert_eq!(scene.notes.len(), 1);
+        assert_eq!(scene.snapshots.len(), 1);
+        assert_eq!(scene.snapshots[0].label, "Before Claude's revision");
+        let (_, before) = read_snapshot(&root, &scene.snapshots[0].id).unwrap();
+        assert_eq!(before, "Maeve came down the hill.");
     }
 
     #[test]
