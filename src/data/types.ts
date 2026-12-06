@@ -14,6 +14,7 @@ export interface Features {
   secrets: boolean;
   continuity: boolean;
   focusMode: boolean;
+  liveProofreading?: boolean;
   ai: boolean;
 }
 
@@ -54,6 +55,7 @@ export interface Manifest {
   features: Features;
   sessionGoalWords: number;
   ai?: ProjectAi;
+  dictionary?: string[];
 }
 
 export interface NodeMeta {
@@ -177,5 +179,6 @@ export const defaultFeatures = (): Features => ({
   secrets: true,
   continuity: true,
   focusMode: true,
+  liveProofreading: true,
   ai: false,
 });

@@ -73,4 +73,19 @@ describe("a new project", () => {
     expect(await memoryApi.search(opened.path, "stormlight")).toEqual([]);
     await expect(memoryApi.readLibraryDoc(opened.path, guide.id)).rejects.toThrow();
   });
+
+  it("persists project ignored dictionary words and liveProofreading feature setting", async () => {
+    const name = `Proofread Project ${crypto.randomUUID()}`;
+    const opened = await memoryApi.createProject("/memory", name);
+    expect(opened.manifest.features.liveProofreading).toBe(true);
+    const updated = await memoryApi.updateProject(opened.path, {
+      dictionary: ["Zyrathian", "zyrathian", "Veldris"],
+      features: { ...opened.manifest.features, liveProofreading: false },
+    });
+    expect(updated.dictionary).toEqual(["Zyrathian", "Veldris"]);
+    expect(updated.features.liveProofreading).toBe(false);
+    const reopened = await memoryApi.openProject(opened.path);
+    expect(reopened.manifest.dictionary).toEqual(["Zyrathian", "Veldris"]);
+    expect(reopened.manifest.features.liveProofreading).toBe(false);
+  });
 });

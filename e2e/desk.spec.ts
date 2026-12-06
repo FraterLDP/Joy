@@ -367,3 +367,111 @@ test("Classic Library stores guides offline, indexes search as Library, and conf
   await page.getByRole("button", { name: "Confirm delete" }).click();
   await expect(page.getByRole("button", { name: /Harbor Style Sheet/ })).toHaveCount(0);
 });
+
+test("live proofreading flags spelling and punctuation, applies and undoes fixes, ignores fictional names, and works in Drafting focus", async ({
+  page,
+}) => {
+  const shotDir = process.env.JOY_PROOFREAD_SCREENSHOTS;
+  const captureShot = async (name: string) => {
+    if (!shotDir) return;
+    await page.screenshot({ path: `${shotDir}/${name}.png`, animations: "disabled" });
+  };
+
+  await openDesk(page);
+  const manuscript = page.getByLabel("Manuscript");
+  await manuscript.click();
+  await page.keyboard.insertText(
+    'Zyrathian will recieve the letter,quickly. "Wait..." she whispered; it cost 1,250 coins.',
+  );
+
+  // Spelling and punctuation underlines appear with distinct classes; ellipsis & numbers stay clean.
+  const spellingFlags = page.locator(".proofread-spelling");
+  const punctuationFlags = page.locator(".proofread-punctuation");
+  await expect(spellingFlags.filter({ hasText: "Zyrathian" })).toBeVisible();
+  await expect(spellingFlags.filter({ hasText: "recieve" })).toBeVisible();
+  await expect(punctuationFlags).toHaveCount(1);
+  await expect(page.locator(".proofread-punctuation", { hasText: /1,250/ })).toHaveCount(0);
+
+  // Mouse click opens spelling suggestions; capture light & dark screenshots with underlines + popover.
+  await spellingFlags.filter({ hasText: "recieve" }).click();
+  const spellDialog = page.getByRole("dialog", { name: "Spelling suggestions" });
+  await expect(spellDialog).toBeVisible();
+  await expect(spellDialog.getByRole("button", { name: "receive", exact: true })).toBeVisible();
+
+  await captureShot("proofread-light");
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "dark";
+  });
+  await captureShot("proofread-dark");
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "light";
+  });
+
+  // Apply spelling correction on click, verify flag clears, then undo normally with Ctrl+Z.
+  await spellDialog.getByRole("button", { name: "receive", exact: true }).click();
+  await expect(manuscript).toContainText("Zyrathian will receive the letter,quickly.");
+  await expect(spellingFlags.filter({ hasText: "recieve" })).toHaveCount(0);
+  await page.keyboard.press("Control+z");
+  await expect(manuscript).toContainText("Zyrathian will recieve the letter,quickly.");
+  await expect(spellingFlags.filter({ hasText: "recieve" })).toBeVisible();
+
+  // Typing a fix directly clears the flag.
+  await page.keyboard.press("Control+a");
+  await page.keyboard.insertText("Zyrathian will receive the letter,quickly.");
+  await expect(spellingFlags.filter({ hasText: "recieve" })).toHaveCount(0);
+
+  // Ignore a fictional name via the suggestion popover and verify it stays ignored.
+  await spellingFlags.filter({ hasText: "Zyrathian" }).click();
+  await expect(spellDialog).toBeVisible();
+  await spellDialog.getByRole("button", { name: /Ignore “Zyrathian”/ }).click();
+  await expect(spellingFlags.filter({ hasText: "Zyrathian" })).toHaveCount(0);
+
+  // Punctuation fix via keyboard shortcut Alt+., then undo.
+  await manuscript.click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Alt+.");
+  const punctDialog = page.getByRole("dialog", { name: "Punctuation suggestion" });
+  await expect(punctDialog).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(manuscript).toContainText("Zyrathian will receive the letter, quickly.");
+  await expect(punctuationFlags).toHaveCount(0);
+  await page.keyboard.press("Control+z");
+  await expect(manuscript).toContainText("Zyrathian will receive the letter,quickly.");
+  await expect(punctuationFlags).toHaveCount(1);
+
+  // Existing manual Review punctuation still works.
+  await page.getByText("Review punctuation", { exact: true }).click();
+  await expect(page.getByRole("button", { name: "Apply spacing change" })).toBeVisible();
+  await page.getByText("Review punctuation", { exact: true }).click();
+
+  // Works during a Drafting focus session, preserving bold formatting.
+  await openMenu(page, "Focus");
+  await page.getByRole("button", { name: "Begin" }).click();
+  await expect(page.getByRole("region", { name: "Focus" })).toContainText("Drafting");
+  await manuscript.click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Control+b");
+  await page.keyboard.insertText("recieve");
+  await page.keyboard.press("Control+b");
+  await page.keyboard.insertText(" Zyrathian,now.");
+  await expect(spellingFlags.filter({ hasText: "recieve" })).toBeVisible();
+  await expect(spellingFlags.filter({ hasText: "Zyrathian" })).toHaveCount(0);
+  await expect(punctuationFlags).toHaveCount(1);
+  await spellingFlags.filter({ hasText: "recieve" }).click();
+  await spellDialog.getByRole("button", { name: "receive", exact: true }).click();
+  await expect(manuscript.locator("strong")).toHaveText("receive");
+  await page.getByRole("button", { name: "End focus" }).click();
+  await page.getByRole("button", { name: "Keep writing" }).click();
+
+  // Turning Live proofreading off in Settings clears all live flags.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.getByText("Ignored words in this project")).toBeVisible();
+  const toggle = page.getByRole("switch", { name: "Live proofreading" });
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await page.getByRole("button", { name: "Composition", exact: true }).click();
+  await expect(spellingFlags).toHaveCount(0);
+  await expect(punctuationFlags).toHaveCount(0);
+});
