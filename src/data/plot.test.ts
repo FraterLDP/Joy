@@ -11,7 +11,12 @@ import {
 describe("plot board", () => {
   it("places template beats onto chapters in order and leaves the rest unplaced", () => {
     const template = BEAT_TEMPLATES.find((item) => item.id === "seven-point")!;
-    const cards = cardsFromTemplate(template, "main", ["c1", "c2"], template.beats.map((_, index) => `b${index}`));
+    const cards = cardsFromTemplate(
+      template,
+      "main",
+      ["c1", "c2"],
+      template.beats.map((_, index) => `b${index}`),
+    );
     expect(cards).toHaveLength(7);
     expect(cards[0]?.chapterId).toBe("c1");
     expect(cards[1]?.chapterId).toBe("c2");
@@ -66,7 +71,11 @@ describe("plot board", () => {
     });
     expect(outline[0]?.items[0]?.title).toBe(template.beats[0]?.name);
     expect(outline.some((chapter) => chapter.chapterTitle === "Unplaced")).toBe(true);
-    const rows = seriesRows([{ id: "book", title: "Harbor" }], [{ id: "c1", parentId: "book" }], cards);
+    const rows = seriesRows(
+      [{ id: "book", title: "Harbor" }],
+      [{ id: "c1", parentId: "book" }],
+      cards,
+    );
     expect(rows[0]).toMatchObject({ chapters: 1, cards: 1, settled: 0 });
   });
 });

@@ -148,7 +148,8 @@ export function filterCards(
   const place = query.place?.trim().toLowerCase() ?? "";
   const tag = query.tag?.trim().toLowerCase() ?? "";
   return cards.filter((card) => {
-    if (character && !`${card.pov} ${card.tags.join(" ")}`.toLowerCase().includes(character)) return false;
+    if (character && !`${card.pov} ${card.tags.join(" ")}`.toLowerCase().includes(character))
+      return false;
     if (place && !card.tags.join(" ").toLowerCase().includes(place)) return false;
     if (tag && !card.tags.join(" ").toLowerCase().includes(tag)) return false;
     return true;
@@ -166,7 +167,10 @@ export function outlineFromBoard(
   board: PlotBoard,
 ): OutlineChapter[] {
   const lines = new Map(board.plotlines.map((line) => [line.id, line.name]));
-  const groups = [...chapters.map((chapter) => ({ id: chapter.id as string | null, title: chapter.title })), { id: null, title: "Unplaced" }];
+  const groups = [
+    ...chapters.map((chapter) => ({ id: chapter.id as string | null, title: chapter.title })),
+    { id: null, title: "Unplaced" },
+  ];
   return groups
     .map((chapter) => ({
       chapterId: chapter.id,
@@ -199,7 +203,9 @@ export function seriesRows(
   cards: PlotCard[],
 ): SeriesRow[] {
   return books.map((book) => {
-    const chapterIds = new Set(chapters.filter((chapter) => chapter.parentId === book.id).map((chapter) => chapter.id));
+    const chapterIds = new Set(
+      chapters.filter((chapter) => chapter.parentId === book.id).map((chapter) => chapter.id),
+    );
     const inBook = cards.filter((card) => card.chapterId && chapterIds.has(card.chapterId));
     return {
       bookId: book.id,

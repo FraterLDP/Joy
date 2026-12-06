@@ -44,7 +44,7 @@ export function FocusBar() {
   const [target, setTarget] = useState(500);
   const [ambience, setAmbience] = useState(false);
   const [thought, setThought] = useState("");
-  const [, setTick] = useState(0);
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     if (!focus || focus.end !== "timer") return;
@@ -64,7 +64,7 @@ export function FocusBar() {
     finish();
     // The sitting ends from the latest word count or the timer tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focus, words]);
+  }, [focus, words, tick]);
 
   function finish() {
     if (!focus) return;
