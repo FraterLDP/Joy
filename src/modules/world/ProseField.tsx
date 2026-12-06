@@ -1,0 +1,46 @@
+import { Placeholder } from "@tiptap/extension-placeholder";
+import { Markdown } from "@tiptap/markdown";
+import { EditorContent, useEditor } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
+import { useEffect, useRef } from "react";
+import type { MentionEntry } from "@/data/mentions";
+import { mentionExtension } from "./mentions";
+
+export function ProseField({
+  value,
+  mentions,
+  onChange,
+}: {
+  value: string;
+  mentions: MentionEntry[];
+  onChange: (markdown: string) => void;
+}) {
+  const box = useRef({ mentions, onChange });
+  const timer = useRef(0);
+  useEffect(() => {
+    box.current = { mentions, onChange };
+  }, [mentions, onChange]);
+  const editor = useEditor({
+    immediatelyRender: true,
+    content: value,
+    contentType: "markdown",
+    extensions: [
+      StarterKit.configure({ link: false }),
+      Markdown,
+      Placeholder.configure({ placeholder: "Write what is true, for now." }),
+      mentionExtension(
+        // eslint-disable-next-line react-hooks/refs
+        () => box.current.mentions,
+        () => undefined,
+      ),
+    ],
+    onUpdate: ({ editor: current }) => {
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => box.current.onChange(current.getMarkdown()), 700);
+    },
+  });
+  useEffect(() => {
+    editor?.view.dispatch(editor.state.tr.setMeta("mentions-refresh", true));
+  }, [mentions, editor]);
+  return <EditorContent editor={editor} />;
+}

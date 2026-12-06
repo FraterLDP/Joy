@@ -6,6 +6,7 @@ use tauri::{AppHandle, Manager};
 use crate::backup;
 use crate::model::*;
 use crate::project;
+use crate::world;
 
 fn recent_file(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     let dir = app
@@ -155,6 +156,92 @@ pub fn write_export_file(dest_path: String, bytes_base64: String) -> Result<(), 
         .decode(bytes_base64.trim())
         .map_err(|_| "The export could not be written.".to_string())?;
     backup::write_export_file(Path::new(&dest_path), &bytes).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn load_world(path: String) -> Result<world::WorldBundle, String> {
+    world::load_world(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_entry(
+    path: String,
+    entry: world::CanonEntry,
+    yjs_base64: Option<String>,
+) -> Result<(), String> {
+    world::write_entry(Path::new(&path), &entry, yjs_base64.as_deref())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn delete_entry(path: String, id: String) -> Result<(), String> {
+    world::delete_entry(Path::new(&path), &id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_templates(path: String, templates: Vec<world::CustomTemplate>) -> Result<(), String> {
+    world::write_templates(Path::new(&path), &templates).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_map(path: String, map: world::StoryMap) -> Result<(), String> {
+    world::write_map(Path::new(&path), &map).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn delete_map(path: String, id: String) -> Result<(), String> {
+    world::delete_map(Path::new(&path), &id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_map_image(
+    path: String,
+    id: String,
+    file_name: String,
+    bytes_base64: String,
+) -> Result<String, String> {
+    world::write_map_image(Path::new(&path), &id, &file_name, &bytes_base64)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn read_map_image(path: String, id: String) -> Result<Option<world::MapImage>, String> {
+    world::read_map_image(Path::new(&path), &id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_calendar(path: String, calendar: world::StoryCalendar) -> Result<(), String> {
+    world::write_calendar(Path::new(&path), &calendar).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn delete_calendar(path: String, id: String) -> Result<(), String> {
+    world::delete_calendar(Path::new(&path), &id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_timeline(path: String, timeline: world::Timeline) -> Result<(), String> {
+    world::write_timeline(Path::new(&path), &timeline).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn delete_timeline(path: String, id: String) -> Result<(), String> {
+    world::delete_timeline(Path::new(&path), &id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_graph(path: String, graph: world::StoryGraph) -> Result<(), String> {
+    world::write_graph(Path::new(&path), &graph).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn delete_graph(path: String, id: String) -> Result<(), String> {
+    world::delete_graph(Path::new(&path), &id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn list_prose(path: String) -> Result<Vec<world::ProseDoc>, String> {
+    world::list_prose(Path::new(&path)).map_err(|error| error.to_string())
 }
 
 #[derive(serde::Serialize)]
