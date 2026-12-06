@@ -1,0 +1,438 @@
+import { Mark, mergeAttributes } from "@tiptap/core";
+import { Collaboration } from "@tiptap/extension-collaboration";
+import { Placeholder } from "@tiptap/extension-placeholder";
+import { Markdown } from "@tiptap/markdown";
+import { EditorContent, useEditor, type Editor } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { prosemirrorJSONToYXmlFragment } from "@tiptap/y-tiptap";
+import * as Y from "yjs";
+import type { MentionEntry } from "@/data/mentions";
+import { stripNoteMarkup } from "@/data/notes";
+import type { MarginNote, SceneContent } from "@/data/types";
+import { countWords } from "@/data/words";
+import { encodeBase64 } from "@/lib/base64";
+import { documentFromSidecar } from "@/data/sidecar";
+import { mentionExtension } from "@/modules/world/mentions";
+import { registerEditor } from "@/state/editorBridge";
+import { useUi } from "@/state/ui";
+import { PunctuationReview } from "./PunctuationReview";
+
+const MarginNoteMark = Mark.create({
+  name: "marginNote",
+  inclusive: false,
+  addAttributes() {
+    return {
+      noteId: {
+        default: null,
+        parseHTML: (element: HTMLElement) => element.getAttribute("data-note-id"),
+        renderHTML: (attributes: { noteId?: string }) =>
+          attributes.noteId ? { "data-note-id": attributes.noteId } : {},
+      },
+    };
+  },
+  parseHTML() {
+    return [{ tag: "span[data-note-id]" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["span", mergeAttributes(HTMLAttributes, { class: "note-anchor" }), 0];
+  },
+});
+
+export function SceneEditor({
+  scene,
+  notesEnabled,
+  onSave,
+  onDirty,
+  onWords,
+  mentions = [],
+  onOpenMention,
+  header,
+  marginTop,
+  marginBottom,
+  showMargin = true,
+  selectionAction,
+}: {
+  scene: SceneContent;
+  notesEnabled: boolean;
+  /** Shown above the page, inside the page column (the scene title). */
+  header?: ReactNode;
+  /** Shown in the right margin before the notes (continuity flags). */
+  marginTop?: ReactNode;
+  /** Shown in the right margin after the notes (Ask the margin, gentle offers). */
+  marginBottom?: ReactNode;
+  showMargin?: boolean;
+  selectionAction?: (text: string) => ReactNode;
+  mentions?: MentionEntry[];
+  onOpenMention?: (id: string) => void;
+  onSave: (
+    id: string,
+    body: string,
+    words: number,
+    yjsBase64: string,
+    notes: MarginNote[],
+  ) => Promise<void>;
+  onDirty: () => void;
+  onWords: (words: number) => void;
+}) {
+  const [sidecar] = useState(() => documentFromSidecar(scene.yjsBase64));
+  const ydoc = sidecar.doc;
+  const [notes, setNotes] = useState(scene.notes);
+  const [draft, setDraft] = useState("");
+  const [asking, setAsking] = useState(false);
+  const notesRef = useRef(notes);
+  const columnRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const [bar, setBar] = useState<{ left: number; top: number } | null>(null);
+  const placeBar = (current: Editor) => {
+    const column = columnRef.current;
+    const { from, to, empty } = current.state.selection;
+    if (empty || !column) {
+      setBar(null);
+      return;
+    }
+    const start = current.view.coordsAtPos(from);
+    const end = current.view.coordsAtPos(to);
+    const box = column.getBoundingClientRect();
+    const middle = start.top === end.top ? (start.left + end.right) / 2 : start.left + 90;
+    const left = Math.min(Math.max(middle - box.left, 150), Math.max(150, box.width - 150));
+    setBar({ left, top: start.top - box.top - 8 });
+  };
+  const seeded = useRef(false);
+  /** Set while the scene is being changed from outside; the editor then doesn't save. */
+  const heldRef = useRef(false);
+  /** Set once the editor holds the scene's text. A save before then would write an empty page. */
+  const readyRef = useRef(false);
+  const capture = useUi((state) => state.capture);
+  const mentionBox = useRef({ entries: mentions, open: onOpenMention });
+  const timer = useRef(0);
+  const saveRef = useRef<(editor: Editor | null) => Promise<void>>(async () => undefined);
+  const schedule = () => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => void saveRef.current(null), 700);
+  };
+  useEffect(() => {
+    notesRef.current = notes;
+    mentionBox.current = { entries: mentions, open: onOpenMention };
+  }, [notes, mentions, onOpenMention]);
+
+  const editor = useEditor({
+    immediatelyRender: true,
+    shouldRerenderOnTransaction: true,
+    extensions: [
+      StarterKit.configure({ undoRedo: false, link: false }),
+      Markdown,
+      Placeholder.configure({ placeholder: "The page is blank. Begin when you are ready." }),
+      Collaboration.configure({ document: ydoc }),
+      MarginNoteMark,
+      mentionExtension(
+        // Read after render, when ProseMirror asks for decorations.
+        // eslint-disable-next-line react-hooks/refs
+        () => mentionBox.current.entries,
+        // eslint-disable-next-line react-hooks/refs
+        (id) => mentionBox.current.open?.(id),
+      ),
+    ],
+    editorProps: { attributes: { class: "manuscript", "aria-label": "Manuscript" } },
+    onSelectionUpdate: ({ editor: current }) => placeBar(current),
+    onFocus: ({ editor: current }) => placeBar(current),
+    onBlur: ({ event }) => {
+      const next = event.relatedTarget;
+      if (!(next instanceof Node) || !barRef.current?.contains(next)) setBar(null);
+    },
+    onCreate: ({ editor: created }) => {
+      if (
+        !seeded.current &&
+        !sidecar.trusted &&
+        scene.body.trim() &&
+        created.getText().trim() === ""
+      ) {
+        seeded.current = true;
+        // Write the text into the shared document itself. Setting the editor's content
+        // here is undone moments later, when collaboration renders the (empty) document,
+        // and the autosave then wipes the scene.
+        const json = created.markdown?.parse(scene.body);
+        if (json)
+          prosemirrorJSONToYXmlFragment(created.schema, json, ydoc.getXmlFragment("default"));
+        else created.commands.setContent(scene.body, { contentType: "markdown" });
+      }
+      readyRef.current = true;
+      queueMicrotask(() => onWords(countWords(stripNoteMarkup(created.getMarkdown()))));
+    },
+    onUpdate: ({ editor: current }) => {
+      queueMicrotask(() => {
+        onDirty();
+        onWords(countWords(stripNoteMarkup(current.getMarkdown())));
+        schedule();
+      });
+    },
+  });
+
+  const save = async (current: Editor | null = editor) => {
+    const target = current ?? editor;
+    if (!target || heldRef.current || !readyRef.current) return;
+    const markdown = stripNoteMarkup(target.getMarkdown());
+    const words = countWords(markdown);
+    onWords(words);
+    await onSave(
+      scene.id,
+      markdown,
+      words,
+      encodeBase64(Y.encodeStateAsUpdate(ydoc)),
+      notesRef.current,
+    );
+  };
+  useEffect(() => {
+    saveRef.current = save;
+  });
+  useEffect(
+    () =>
+      registerEditor({
+        sceneId: scene.id,
+        flush: async () => {
+          window.clearTimeout(timer.current);
+          await saveRef.current(null);
+        },
+        hold: (held) => {
+          heldRef.current = held;
+        },
+      }),
+    [scene.id],
+  );
+
+  useEffect(() => {
+    if (!editor) return;
+    editor.view.dispatch(editor.state.tr.setMeta("mentions-refresh", true));
+  }, [editor, mentions]);
+
+  useEffect(() => {
+    if (!capture || !editor) return;
+    const text = useUi.getState().takeCapture();
+    if (!text) return;
+    const note: MarginNote = {
+      id: crypto.randomUUID(),
+      quote: "A stray thought",
+      body: text,
+      created: new Date().toISOString(),
+    };
+    const next = [...notesRef.current, note];
+    notesRef.current = next;
+    setNotes(next);
+    void saveRef.current(editor);
+  }, [capture, editor]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        void save();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.clearTimeout(timer.current);
+      void save();
+    };
+    // The editor instance is stable for this scene.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor]);
+
+  const selected = editor ? !editor.state.selection.empty : false;
+
+  return (
+    <>
+      <div className="page-column" ref={columnRef}>
+        {header}
+        <EditorContent editor={editor} />
+        {bar && selected ? (
+          <div
+            ref={barRef}
+            className="format-float"
+            role="toolbar"
+            aria-label="Formatting"
+            style={{ left: bar.left, top: bar.top }}
+            onBlur={(event) => {
+              const next = event.relatedTarget;
+              const inside =
+                next instanceof Node &&
+                (barRef.current?.contains(next) || editor?.view.dom.contains(next));
+              if (!inside) setBar(null);
+            }}
+          >
+            <FormatButton editor={editor} name="bold" label="Bold" short="B" />
+            <FormatButton editor={editor} name="italic" label="Italic" short="I" />
+            <FormatButton editor={editor} name="heading" label="Heading" short="H" />
+            <FormatButton editor={editor} name="blockquote" label="Quote" short="“ ”" />
+            {selectionAction && editor
+              ? selectionAction(
+                  editor.state.doc.textBetween(
+                    editor.state.selection.from,
+                    editor.state.selection.to,
+                    "\n",
+                  ),
+                )
+              : null}
+            {notesEnabled ? (
+              <button
+                className="note-button"
+                type="button"
+                disabled={!selected}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  setAsking(true);
+                  setDraft("");
+                  setBar(null);
+                }}
+              >
+                Margin note
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+      {showMargin ? (
+        <aside className="margin" aria-label={notesEnabled ? "Margin notes" : "Margin"}>
+          {marginTop}
+          {notesEnabled && asking && editor ? (
+            <form
+              className="note-item"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const quote = editor.state.doc.textBetween(
+                  editor.state.selection.from,
+                  editor.state.selection.to,
+                  " ",
+                );
+                if (!quote.trim()) return;
+                const note: MarginNote = {
+                  id: crypto.randomUUID(),
+                  quote,
+                  body: draft.trim(),
+                  created: new Date().toISOString(),
+                };
+                editor.chain().focus().setMark("marginNote", { noteId: note.id }).run();
+                const next = [...notesRef.current, note];
+                setNotes(next);
+                notesRef.current = next;
+                setAsking(false);
+                setDraft("");
+                void save();
+              }}
+            >
+              <label className="field">
+                <span>Note</span>
+                <textarea
+                  autoFocus
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value)}
+                />
+              </label>
+              <div className="actions">
+                <button className="primary" type="submit">
+                  Keep note
+                </button>
+                <button className="ghost" type="button" onClick={() => setAsking(false)}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          ) : null}
+          {notesEnabled
+            ? notes.map((note) => (
+                <article className="note-item" key={note.id}>
+                  <p className="quote">“{note.quote}”</p>
+                  <textarea
+                    value={note.body}
+                    aria-label="Margin note"
+                    onChange={(event) => {
+                      const next = notes.map((item) =>
+                        item.id === note.id ? { ...item, body: event.target.value } : item,
+                      );
+                      setNotes(next);
+                      notesRef.current = next;
+                      schedule();
+                    }}
+                  />
+                  <button
+                    className="texty"
+                    type="button"
+                    onClick={() => {
+                      if (editor) clearNoteMark(editor, note.id);
+                      const next = notes.filter((item) => item.id !== note.id);
+                      setNotes(next);
+                      notesRef.current = next;
+                      void save();
+                    }}
+                  >
+                    Remove note
+                  </button>
+                </article>
+              ))
+            : null}
+          {notesEnabled && notes.length === 0 && !asking ? (
+            <p className="quiet">Select a sentence to leave a note in the margin.</p>
+          ) : null}
+          {editor ? <PunctuationReview editor={editor} /> : null}
+          {marginBottom}
+        </aside>
+      ) : null}
+    </>
+  );
+}
+
+function FormatButton({
+  editor,
+  name,
+  label,
+  short,
+}: {
+  editor: Editor | null;
+  name: "bold" | "italic" | "heading" | "blockquote";
+  label: string;
+  short: string;
+}) {
+  const active = editor?.isActive(name) ?? false;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      aria-pressed={active}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => {
+        if (!editor) return;
+        const chain = editor.chain().focus();
+        if (name === "bold") chain.toggleBold().run();
+        else if (name === "italic") chain.toggleItalic().run();
+        else if (name === "heading") chain.toggleHeading({ level: 2 }).run();
+        else chain.toggleBlockquote().run();
+      }}
+    >
+      <span
+        aria-hidden="true"
+        style={
+          name === "italic"
+            ? { fontStyle: "italic" }
+            : name === "bold"
+              ? { fontWeight: 700 }
+              : undefined
+        }
+      >
+        {short}
+      </span>
+    </button>
+  );
+}
+
+function clearNoteMark(editor: Editor, noteId: string) {
+  const markType = editor.schema.marks.marginNote;
+  if (!markType) return;
+  const tr = editor.state.tr;
+  editor.state.doc.descendants((node, pos) => {
+    if (!node.isText) return;
+    const mark = node.marks.find((item) => item.type === markType && item.attrs.noteId === noteId);
+    if (mark) tr.removeMark(pos, pos + node.nodeSize, mark);
+  });
+  if (tr.docChanged) editor.view.dispatch(tr);
+}

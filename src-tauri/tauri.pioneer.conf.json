@@ -1,0 +1,20 @@
+{
+  "productName": "Joy Pioneer",
+  "identifier": "app.joy.writer.pioneer",
+  "bundle": {
+    "resources": { "../pioneer/mcp/server.mjs": "pioneer/mcp/server.mjs" }
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Joy Pioneer",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 960,
+        "minHeight": 640,
+        "backgroundColor": "#f6f1e8"
+      }
+    ]
+  }
+}

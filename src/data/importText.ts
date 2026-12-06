@@ -1,0 +1,178 @@
+export interface ImportedChapter {
+  title: string;
+  body: string;
+  /** Text before the first heading: a title page, copyright, a dedication. */
+  frontMatter?: boolean;
+}
+
+export const FRONT_MATTER_TITLE = "Front matter";
+
+export function splitManuscript(text: string): ImportedChapter[] {
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
+  const sections: { title: string; lines: string[]; frontMatter?: boolean }[] = [];
+  let current: { title: string; lines: string[]; frontMatter?: boolean } | null = null;
+  let headings = 0;
+  for (const line of lines) {
+    const title = headingTitle(line);
+    if (title) {
+      headings += 1;
+      if (current) sections.push(current);
+      current = { title, lines: [] };
+    } else if (current) {
+      current.lines.push(line);
+    } else if (line.trim()) {
+      current = { title: FRONT_MATTER_TITLE, lines: [line], frontMatter: true };
+    }
+  }
+  if (current) sections.push(current);
+  // With no headings at all, the whole file is one opening chapter, as before.
+  if (headings === 0) return text.trim() ? [{ title: "Opening", body: text.trim() }] : [];
+  return sections
+    .map((section) => {
+      const chapter: ImportedChapter = {
+        title: section.title,
+        body: section.lines.join("\n").trim(),
+      };
+      if (section.frontMatter) chapter.frontMatter = true;
+      return chapter;
+    })
+    .filter((section) => section.body || !section.frontMatter);
+}
+
+const NUMBER_WORD =
+  "(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)";
+const SPELLED = `${NUMBER_WORD}(?:[-\\s]+(?:and[-\\s]+)?${NUMBER_WORD})*`;
+const NUMBER = `(?:[0-9]+|[IVXLC]+|${SPELLED})`;
+const SEPARATOR = "\\s*[:.\\-–—]\\s*";
+
+const CHAPTER_LINE = new RegExp(
+  `^(chapter|part)\\s+(${NUMBER})(?=$|[\\s:.\\-–—])(?:${SEPARATOR}|\\s+)?(.*)$`,
+  "i",
+);
+const SECTION_LINE = new RegExp(
+  `^(prologue|epilogue|interlude)(?:\\s+(${NUMBER}))?(?=$|[\\s:.\\-–—])(?:${SEPARATOR}(.*))?$`,
+  "i",
+);
+
+/** Longer lines are prose that happens to start with "Chapter", not a heading. */
+const MAX_HEADING = 90;
+
+export function headingTitle(line: string): string | null {
+  const markdown = /^(#{1,2})\s+(.+?)\s*#*\s*$/.exec(line);
+  if (markdown?.[2]) return stripEmphasis(markdown[2]).trim() || null;
+  const plain = stripEmphasis(line).replace(/\s+/g, " ").trim();
+  if (!plain || plain.length > MAX_HEADING) return null;
+  const chapter = CHAPTER_LINE.exec(plain);
+  if (chapter?.[1] && chapter[2]) {
+    const label = `${capitalize(chapter[1])} ${numberLabel(chapter[2])}`;
+    const rest = chapter[3]?.trim() ?? "";
+    return rest ? `${label}: ${rest}` : label;
+  }
+  const section = SECTION_LINE.exec(plain);
+  if (section?.[1]) {
+    const label = section[2]
+      ? `${capitalize(section[1])} ${numberLabel(section[2])}`
+      : capitalize(section[1]);
+    const rest = section[3]?.trim() ?? "";
+    return rest ? `${label}: ${rest}` : label;
+  }
+  return null;
+}
+
+/** Removes Markdown bold and italic marks that wrap a whole heading or words in it. */
+function stripEmphasis(text: string): string {
+  return text
+    .replace(/(\*\*|__)(.+?)\1/g, "$2")
+    .replace(/(^|[^*\w])[*_]([^*_]+)[*_](?=$|[^*\w])/g, "$1$2");
+}
+
+/** "forty-seven" → "Forty-Seven"; digits and Roman numerals stay as written. */
+function numberLabel(number: string): string {
+  if (/^[0-9]+$/.test(number)) return number;
+  if (/^[IVXLC]+$/i.test(number) && !new RegExp(`^${SPELLED}$`, "i").test(number)) {
+    return number.toUpperCase();
+  }
+  return number
+    .split(/([-\s]+)/)
+    .map((part) => (/^and$/i.test(part) ? "and" : /[-\s]/.test(part) ? part : capitalize(part)))
+    .join("");
+}
+
+function capitalize(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+}
+
+export async function docxToMarkdown(data: ArrayBuffer): Promise<string> {
+  const mammoth = await import("mammoth");
+  const result = await mammoth.default.convertToHtml({ arrayBuffer: data });
+  return htmlToMarkdown(result.value);
+}
+
+/**
+ * Turns the simple HTML mammoth writes into Markdown: one paragraph per block,
+ * headings as #, and bold and italics kept as ** and *.
+ */
+export function htmlToMarkdown(html: string): string {
+  const text = html
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(
+      /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi,
+      (_, level: string, inner: string) => `\n\n${"#".repeat(Number(level))} ${inner.trim()}\n\n`,
+    )
+    .replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_, _tag: string, inner: string) =>
+      wrap(inner, "**"),
+    )
+    .replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_, _tag: string, inner: string) =>
+      wrap(inner, "*"),
+    )
+    .replace(/<\/(p|li|blockquote|div|tr)>/gi, "\n\n")
+    .replace(/<[^>]+>/g, "");
+  return decodeEntities(text)
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** Wraps text in emphasis marks, keeping spaces outside them so the Markdown stays valid. */
+function wrap(inner: string, mark: string): string {
+  const match = /^(\s*)([\s\S]*?)(\s*)$/.exec(inner);
+  const core = match?.[2] ?? "";
+  if (!core) return inner;
+  return `${match?.[1] ?? ""}${mark}${core}${mark}${match?.[3] ?? ""}`;
+}
+
+function decodeEntities(text: string): string {
+  return text
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#([0-9]+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
+    .replace(/&amp;/g, "&");
+}
+
+export async function pdfToText(data: ArrayBuffer): Promise<string> {
+  const pdfjs = await import("pdfjs-dist");
+  if (!pdfjs.GlobalWorkerOptions.workerSrc) {
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+      "pdfjs-dist/build/pdf.worker.min.mjs",
+      import.meta.url,
+    ).toString();
+  }
+  const document = await pdfjs.getDocument({ data: new Uint8Array(data) }).promise;
+  const pages: string[] = [];
+  for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+    const page = await document.getPage(pageNumber);
+    const content = await page.getTextContent();
+    pages.push(
+      content.items
+        .map((item) => ("str" in item ? item.str : ""))
+        .join(" ")
+        .replace(/\s+/g, " ")
+        .trim(),
+    );
+  }
+  return pages.filter(Boolean).join("\n\n");
+}
