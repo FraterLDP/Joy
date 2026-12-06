@@ -9,6 +9,7 @@ import type {
   SearchHit,
   SnapshotMeta,
 } from "@/data/types";
+import type { BeatTemplate, PlotBoard } from "@/data/plot";
 import type {
   CanonEntry,
   CustomTemplate,
@@ -77,6 +78,10 @@ export interface ProjectApi {
   writeGraph(path: string, graph: StoryGraph): Promise<void>;
   deleteGraph(path: string, id: string): Promise<void>;
   listProse(path: string): Promise<ProseDoc[]>;
+  loadBoard(path: string): Promise<PlotBoard>;
+  writeBoard(path: string, board: PlotBoard): Promise<void>;
+  loadPlotTemplates(path: string): Promise<BeatTemplate[]>;
+  writePlotTemplates(path: string, templates: BeatTemplate[]): Promise<void>;
 }
 
 export function isTauri(): boolean {

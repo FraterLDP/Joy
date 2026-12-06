@@ -5,6 +5,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::backup;
 use crate::model::*;
+use crate::plot;
 use crate::project;
 use crate::world;
 
@@ -242,6 +243,26 @@ pub fn delete_graph(path: String, id: String) -> Result<(), String> {
 #[tauri::command]
 pub fn list_prose(path: String) -> Result<Vec<world::ProseDoc>, String> {
     world::list_prose(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn load_board(path: String) -> Result<plot::PlotBoard, String> {
+    plot::load_board(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_board(path: String, board: plot::PlotBoard) -> Result<(), String> {
+    plot::write_board(Path::new(&path), &board).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn load_plot_templates(path: String) -> Result<Vec<plot::BeatTemplate>, String> {
+    plot::load_plot_templates(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_plot_templates(path: String, templates: Vec<plot::BeatTemplate>) -> Result<(), String> {
+    plot::write_plot_templates(Path::new(&path), &templates).map_err(|error| error.to_string())
 }
 
 #[derive(serde::Serialize)]

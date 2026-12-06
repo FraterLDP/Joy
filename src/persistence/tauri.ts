@@ -20,6 +20,7 @@ import type {
   SceneContent,
   SnapshotMeta,
 } from "@/data/types";
+import type { BeatTemplate, PlotBoard } from "@/data/plot";
 import type {
   CanonEntry,
   CustomTemplate,
@@ -161,6 +162,11 @@ export const tauriApi: ProjectApi = {
   writeGraph: (path, graph: StoryGraph) => invoke("write_graph", { path, graph }),
   deleteGraph: (path, id) => invoke("delete_graph", { path, id }),
   listProse: (path) => invoke<ProseDoc[]>("list_prose", { path }),
+  loadBoard: (path) => invoke<PlotBoard>("load_board", { path }),
+  writeBoard: (path, board: PlotBoard) => invoke("write_board", { path, board }),
+  loadPlotTemplates: (path) => invoke<BeatTemplate[]>("load_plot_templates", { path }),
+  writePlotTemplates: (path, templates: BeatTemplate[]) =>
+    invoke("write_plot_templates", { path, templates }),
   async search(path, query) {
     const db = await indexFor(path);
     return searchIndex(db, query);

@@ -44,12 +44,12 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 
 ## Phase 3 — Plot
 
-- [ ] Scene board with plotline rows and chapter or beat columns
-- [ ] Cards with POV, goal, conflict, status, and custom fields
-- [ ] Drag-and-drop cards, color coding, filters by character, place, or tag
-- [ ] Beat templates: Hero's Journey, Three Act, a save-the-cat style sheet, Seven Point, and user-defined templates, in original wording
-- [ ] Outline view generated from the board
-- [ ] Series view across books
+- [x] Scene board with plotline rows and chapter or beat columns
+- [x] Cards with POV, goal, conflict, status, and custom fields
+- [x] Drag-and-drop cards, color coding, filters by character, place, or tag
+- [x] Beat templates: Hero's Journey, Three Act, a save-the-cat style sheet, Seven Point, and user-defined templates, in original wording
+- [x] Outline view generated from the board
+- [x] Series view across books
 
 ## Phase 4 — Canon engine and continuity
 
