@@ -474,6 +474,9 @@ test("Writing chat lists Claude and ChatGPT and sends only to the selected appro
   const models = drawer.getByRole("combobox", { name: "Chat model" });
   await expect(models).toContainText("Claude · claude-story");
   await models.selectOption({ label: "ChatGPT · GPT Story" });
+  await drawer.getByRole("button", { name: "Close chat" }).click();
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await expect(models.locator("option:checked")).toHaveText("ChatGPT · GPT Story");
   await expect(drawer.getByText("Using ChatGPT plan", { exact: true })).toBeVisible();
   await drawer.getByLabel("Message", { exact: true }).fill("Help me develop the subplot.");
   await drawer.getByRole("button", { name: "Send message" }).click();

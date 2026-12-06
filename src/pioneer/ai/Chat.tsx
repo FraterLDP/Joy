@@ -21,6 +21,8 @@ import { completeWithChatGpt, useChatGpt, useLoadChatGpt } from "./chatgpt";
 import { chatTargets, type ChatTarget } from "./chatTargets";
 import "./chat.css";
 
+const lastModelByProject = new Map<string, string>();
+
 const starters = [
   ["Character", "What does this person want, and what would they refuse?"],
   ["Plot", "What trouble follows from what is already true?"],
@@ -212,7 +214,7 @@ function ConversationPanel({
   useLoadChatGpt();
   const account = useChatGpt((state) => state.active?.clientId ?? null);
   const models = useChatGpt((state) => state.models);
-  const [modelChoice, setModelChoice] = useState("");
+  const [modelChoice, setModelChoice] = useState(() => lastModelByProject.get(project.path) ?? "");
   const targets = chatTargets(ai, account, models);
   const target = modelChoice ? targets.find((item) => item.key === modelChoice) : targets[0];
   const providerKey = target?.kind === "chatgpt" ? target.key : undefined;
@@ -649,7 +651,11 @@ function ConversationPanel({
               aria-label="Chat model"
               value={target?.key ?? ""}
               disabled={disabled}
-              onChange={(event) => setModelChoice(event.target.value)}
+              onChange={(event) => {
+                const selected = event.target.value;
+                lastModelByProject.set(project.path, selected);
+                setModelChoice(selected);
+              }}
             >
               {!target ? <option value="">Choose a model</option> : null}
               {targets.map((choice) => (
