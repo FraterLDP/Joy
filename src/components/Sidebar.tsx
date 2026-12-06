@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { Features } from "@/data/types";
+import { useLibrary } from "@/state/library";
 import { useProject } from "@/state/project";
 import type { Section } from "@/state/ui";
 import { useWorld } from "@/state/world";
@@ -8,6 +9,7 @@ import { JoyMark } from "@/components/JoyMark";
 import {
   IconBrainstorm,
   IconCompose,
+  IconLibrary,
   IconPlot,
   IconSearch,
   IconSettings,
@@ -38,11 +40,14 @@ export function Sidebar({
   const clearSearch = useProject((state) => state.clearSearch);
   const selectScene = useProject((state) => state.selectScene);
   const entryCount = useWorld((state) => state.bundle.entries.length);
+  const libraryCount = useLibrary((state) => state.docs.length);
+  const selectLibraryDoc = useLibrary((state) => state.select);
   const [query, setQuery] = useState("");
   const items: { id: Section; label: string; text: string; icon: ReactNode; show: boolean }[] = [
     { id: "composition", label: "Composition", text: "Write", icon: <IconCompose />, show: true },
     { id: "plot", label: "Plot", text: "Plot", icon: <IconPlot />, show: features.plot },
     { id: "world", label: "World", text: "World", icon: <IconWorld />, show: features.world },
+    { id: "library", label: "Library", text: "Library", icon: <IconLibrary />, show: true },
     {
       id: "brainstorm",
       label: "Brainstorm",
@@ -102,6 +107,11 @@ export function Sidebar({
                 {entryCount}
               </span>
             ) : null}
+            {item.id === "library" ? (
+              <span className="count" aria-hidden="true">
+                {libraryCount}
+              </span>
+            ) : null}
           </button>
         ))}
       <div className="sidebar-scroll">
@@ -115,12 +125,20 @@ export function Sidebar({
                   <button
                     type="button"
                     onClick={() => {
+                      if (hit.kind === "library") {
+                        selectLibraryDoc(hit.id);
+                        onSection("library");
+                        return;
+                      }
                       if (hit.kind !== "scene") return;
                       void selectScene(hit.id);
                       onSection("composition");
                     }}
                   >
-                    <strong>{hit.title}</strong>
+                    <span className="search-hit-head">
+                      <strong>{hit.title}</strong>
+                      {hit.label ? <span className="hit-label">{hit.label}</span> : null}
+                    </span>
                     <span className="quiet">{hit.snippet}</span>
                   </button>
                 </li>

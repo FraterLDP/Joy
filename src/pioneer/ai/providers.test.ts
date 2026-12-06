@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AiPacket } from "@/data/aiPolicy";
-import { completeChat, listLocalModels } from "./providers";
+import { checkModel, completeChat, listLocalModels } from "./providers";
 
 const packet: AiPacket = {
   purpose: "Ask the bible",
@@ -53,6 +53,33 @@ describe("model providers", () => {
       openai.fetcher,
     );
     expect(openai.calls[0]?.url).toBe("https://api.openai.com/v1/chat/completions");
+
+    const gemini = fakeFetch({
+      candidates: [
+        {
+          content: {
+            parts: [
+              { thought: true, text: "hidden reasoning" },
+              { text: "Ada keeps a lamp. (Ada)" },
+            ],
+          },
+        },
+      ],
+    });
+    const geminiText = await completeChat(
+      packet,
+      { host: "gemini", model: "models/gemini-2.5-flash", apiKey: "AIza-test-secret" },
+      gemini.fetcher,
+    );
+    expect(geminiText).toBe("Ada keeps a lamp. (Ada)");
+    expect(gemini.calls[0]?.url).toBe(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+    );
+    const geminiHeaders = gemini.calls[0]?.init?.headers as Record<string, string>;
+    expect(geminiHeaders["x-goog-api-key"]).toBe("AIza-test-secret");
+    expect(gemini.calls[0]?.url).not.toContain("AIza-test-secret");
+    expect(String(gemini.calls[0]?.init?.body)).toContain("She keeps a lamp.");
+    expect(String(gemini.calls[0]?.init?.body)).not.toContain("AIza-test-secret");
   });
 
   it("does not call the fetcher when the caller stops at cancel", async () => {
@@ -91,6 +118,24 @@ describe("model providers", () => {
       anthropic.fetcher,
     );
     expect(JSON.parse(String(anthropic.calls[0]?.init?.body)).max_tokens).toBe(4096);
+
+    const gemini = fakeFetch({ candidates: [{ content: { parts: [{ text: "{}" }] } }] });
+    await completeChat(
+      fill,
+      { host: "gemini", model: "gemini-2.5-flash", apiKey: "k" },
+      gemini.fetcher,
+    );
+    const geminiBody = JSON.parse(String(gemini.calls[0]?.init?.body)) as {
+      systemInstruction: { parts: { text: string }[] };
+      generationConfig?: { maxOutputTokens?: number; responseMimeType?: string };
+    };
+    expect(geminiBody.systemInstruction.parts[0]?.text.startsWith("Answer with JSON only.")).toBe(
+      true,
+    );
+    expect(geminiBody.generationConfig).toEqual({
+      maxOutputTokens: 4096,
+      responseMimeType: "application/json",
+    });
   });
 
   it("explains a refused key or a missing local server in plain words", async () => {
@@ -107,7 +152,80 @@ describe("model providers", () => {
     await expect(
       completeChat(packet, { host: "anthropic", model: "claude", apiKey: null }, down),
     ).rejects.toThrow(/Add your Anthropic key/);
+    await expect(
+      completeChat(packet, { host: "gemini", model: "gemini-2.5-flash", apiKey: null }, down),
+    ).rejects.toThrow(/Add your Gemini key/);
+    const invalidGeminiKey = (async () =>
+      new Response(
+        JSON.stringify({
+          error: {
+            code: 400,
+            status: "INVALID_ARGUMENT",
+            message: "API key not valid. Please pass a valid API key.",
+          },
+        }),
+        { status: 400 },
+      )) as typeof fetch;
+    await expect(
+      completeChat(
+        packet,
+        { host: "gemini", model: "gemini-2.5-flash", apiKey: "bad" },
+        invalidGeminiKey,
+      ),
+    ).rejects.toThrow(/turned the key down/);
   });
+
+  it("forwards ordered history with model roles and the stop signal through Gemini", async () => {
+    const mock = fakeFetch({ candidates: [{ content: { parts: [{ text: "Follow-up." }] } }] });
+    const { signal } = new AbortController();
+    const history = [
+      { role: "user", content: "Earlier question" },
+      { role: "assistant", content: "Earlier answer" },
+    ] as const;
+    await completeChat(
+      { ...packet, history: [...history] },
+      { host: "gemini", model: "gemini-2.5-flash", apiKey: "test", signal },
+      mock.fetcher,
+    );
+    const init = mock.calls[0]?.init;
+    expect(init?.signal).toBe(signal);
+    expect(init?.redirect).toBe("error");
+    expect(JSON.parse(String(init?.body)).contents).toEqual([
+      { role: "user", parts: [{ text: "Earlier question" }] },
+      { role: "model", parts: [{ text: "Earlier answer" }] },
+      { role: "user", parts: [{ text: "Ask the bible\nWhat does Ada keep?" }] },
+    ]);
+  });
+
+  it("allows Gemini only in Connected mode", () => {
+    const base = {
+      sanctuary: false,
+      preview: true,
+      context: { bookIds: null, chapterIds: null, entryIds: null },
+    };
+    expect(() =>
+      checkModel({ ...base, privacy: "connected", host: "gemini", model: "gemini-2.5-flash" }),
+    ).not.toThrow();
+    expect(() =>
+      checkModel({ ...base, privacy: "vault", host: "gemini", model: "gemini-2.5-flash" }),
+    ).toThrow(/Ollama/);
+  });
+
+  it.each(["ollama", "lmstudio", "anthropic", "openai", "gemini"] as const)(
+    "includes library document context and citation guidance for %s",
+    async (host) => {
+      const mock = fakeFetch({});
+      const libraryPacket: AiPacket = {
+        ...packet,
+        sentText: `${packet.sentText}\n\nLibrary: Harbor Style Sheet (lib-1)\nUse short sentences in storm scenes.`,
+      };
+      await completeChat(libraryPacket, { host, model: "test", apiKey: "test" }, mock.fetcher);
+      const rawBody = String(mock.calls[0]?.init?.body);
+      expect(rawBody).toContain("Library: Harbor Style Sheet (lib-1)");
+      expect(rawBody).toContain("Use short sentences in storm scenes.");
+      expect(rawBody).toContain("library document titles");
+    },
+  );
 });
 
 it.each(["ollama", "lmstudio", "anthropic", "openai"] as const)(

@@ -1,4 +1,10 @@
 import { emptyContinuity, type ContinuityState } from "@/data/continuityState";
+import {
+  formatLibraryMarkdown,
+  normalizeLibraryTags,
+  slugifyLibraryTitle,
+  type LibraryDoc,
+} from "@/data/library";
 import { emptySuggestions, type SuggestionFile } from "@/data/suggestions";
 import { emptyBoard, type BeatTemplate, type PlotBoard } from "@/data/plot";
 import { memoryWorldMethods } from "./memoryWorld";
@@ -41,6 +47,7 @@ interface MemoryProject {
   nodes: NodeMeta[];
   bodies: Map<string, MemoryBody>;
   snapshots: Map<string, MemorySnapshot>;
+  library: Map<string, LibraryDoc>;
   lastSceneId: string | null;
 }
 
@@ -167,6 +174,7 @@ export const memoryApi: ProjectApi = {
       nodes: [series, book, chapter, scene],
       bodies: new Map([[scene.id, { body: "", yjsBase64: null, notes: [] }]]),
       snapshots: new Map(),
+      library: new Map(),
       lastSceneId: scene.id,
     };
     projects.set(path, project);
@@ -339,6 +347,10 @@ export const memoryApi: ProjectApi = {
         name: `scenes/${sceneId}.md`,
         data: encoder.encode(body.body),
       })),
+      ...[...project.library.values()].map((doc) => ({
+        name: `library/${doc.slug}.md`,
+        data: encoder.encode(formatLibraryMarkdown(doc)),
+      })),
     ];
     const name = dest.split("/").pop() || "joy-backup.zip";
     download(name, zipStored(files), "application/zip");
@@ -357,13 +369,12 @@ export const memoryApi: ProjectApi = {
     const project = requireProject(path);
     const terms = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
     if (terms.length === 0) return [];
-    return project.nodes
+    const nodeHits = project.nodes
       .filter((item) => {
         const body = project.bodies.get(item.id)?.body ?? "";
         const haystack = `${item.title}\n${body}`.toLowerCase();
         return terms.every((term) => haystack.includes(term));
       })
-      .slice(0, 40)
       .map((item) => ({
         id: item.id,
         kind: item.kind,
@@ -371,6 +382,20 @@ export const memoryApi: ProjectApi = {
         parentId: item.parentId,
         snippet: project.bodies.get(item.id)?.body.slice(0, 140) ?? item.title,
       }));
+    const libraryHits = [...project.library.values()]
+      .filter((doc) => {
+        const haystack = `${doc.title}\n${doc.tags.join(" ")}\n${doc.body}`.toLowerCase();
+        return terms.every((term) => haystack.includes(term));
+      })
+      .map((doc) => ({
+        id: doc.id,
+        kind: "library",
+        title: doc.title,
+        parentId: null,
+        snippet: snippetFor(doc.body, terms) || doc.title,
+        label: "Library",
+      }));
+    return [...nodeHits, ...libraryHits].slice(0, 40);
   },
   async rebuildIndex() {
     return undefined;
@@ -432,4 +457,71 @@ export const memoryApi: ProjectApi = {
       }));
     return memoryWorldMethods.listProse(path, scenes);
   },
+  async listLibrary(path) {
+    const project = requireProject(path);
+    return [...project.library.values()]
+      .map((doc) => ({ ...doc, tags: [...doc.tags] }))
+      .sort((a, b) => b.added.localeCompare(a.added) || a.title.localeCompare(b.title));
+  },
+  async readLibraryDoc(path, docId) {
+    const project = requireProject(path);
+    const doc = project.library.get(docId);
+    if (!doc) throw new Error("That library document is not in the project.");
+    return { ...doc, tags: [...doc.tags] };
+  },
+  async createLibraryDoc(path, input) {
+    const project = requireProject(path);
+    const title = input.title.trim();
+    if (!title) throw new Error("Give the document a title.");
+    const now = stamp();
+    const slug = slugifyLibraryTitle(
+      title,
+      [...project.library.values()].map((item) => item.slug),
+    );
+    const doc: LibraryDoc = {
+      id: id(),
+      slug,
+      title,
+      tags: normalizeLibraryTags(input.tags),
+      sourceFileName: input.sourceFileName?.trim() || null,
+      added: now,
+      updated: now,
+      useInChat: input.useInChat ?? true,
+      body: input.body ?? "",
+    };
+    project.library.set(doc.id, doc);
+    return { ...doc, tags: [...doc.tags] };
+  },
+  async updateLibraryDoc(path, docId, update) {
+    const project = requireProject(path);
+    const existing = project.library.get(docId);
+    if (!existing) throw new Error("That library document is not in the project.");
+    const title = update.title !== undefined ? update.title.trim() : existing.title;
+    if (!title) throw new Error("Give the document a title.");
+    const next: LibraryDoc = {
+      ...existing,
+      title,
+      tags: update.tags !== undefined ? normalizeLibraryTags(update.tags) : [...existing.tags],
+      useInChat: update.useInChat !== undefined ? update.useInChat : existing.useInChat,
+      body: update.body !== undefined ? update.body : existing.body,
+      updated: stamp(),
+    };
+    project.library.set(docId, next);
+    return { ...next, tags: [...next.tags] };
+  },
+  async deleteLibraryDoc(path, docId) {
+    const project = requireProject(path);
+    if (!project.library.has(docId)) throw new Error("That library document is not in the project.");
+    project.library.delete(docId);
+  },
 };
+
+function snippetFor(body: string, terms: string[]): string {
+  const compact = body.replace(/\s+/g, " ").trim();
+  if (!compact) return "";
+  const lower = compact.toLowerCase();
+  const hit = terms.map((term) => lower.indexOf(term)).find((index) => index >= 0) ?? 0;
+  const start = Math.max(0, hit - 40);
+  const slice = compact.slice(start, start + 140).trim();
+  return start > 0 ? `… ${slice}` : slice;
+}

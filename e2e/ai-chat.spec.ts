@@ -271,7 +271,7 @@ test("Connected uses the chosen provider and explains a rejected API key", async
   await brainstorm(page);
   await page.getByRole("button", { name: "Plot", exact: true }).last().click();
   const preview = page.getByRole("dialog", { name: "Send preview" });
-  await expect(preview).toContainText("Connected · openai");
+  await expect(preview).toContainText("Connected · OpenAI API · story");
   expect(key).toBe("");
   await preview.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Check your API key");
@@ -422,4 +422,267 @@ test("Composition applies a punctuation suggestion only on request", async ({ pa
   await page.getByRole("button", { name: "Apply spacing change" }).click();
   await expect(manuscript).toHaveText("Wait, Maeve.");
   await expect(page.getByText(/Saved$/)).toBeVisible();
+});
+
+test("Writing chat lists Claude and ChatGPT and sends only to the selected approved model", async ({
+  page,
+}) => {
+  await openDesk(page);
+  await openSettings(page);
+  await page.getByLabel("AI privacy").selectOption("connected");
+  await page.getByLabel("Model host").selectOption("anthropic");
+  await page.getByLabel("Model name").fill("claude-story");
+  await page.getByLabel("API key", { exact: true }).fill("fake-claude-key");
+  await page.getByLabel("API key", { exact: true }).blur();
+  await page.evaluate(() => {
+    const calls: { command: string; payload: unknown }[] = [];
+    const profile = { clientId: "oaiapp_fixture", label: "Writer" };
+    const status = { active: profile, saved: [profile] };
+    Object.assign(window, {
+      joyTestCalls: calls,
+      __TAURI_INTERNALS__: {
+        invoke: async (command: string, payload: unknown) => {
+          calls.push({ command, payload });
+          switch (command) {
+            case "chatgpt_status":
+              return { active: null, saved: [] };
+            case "chatgpt_sign_in":
+              return status;
+            case "chatgpt_models":
+              return [{ slug: "gpt-story", display_name: "GPT Story" }];
+            case "list_chats":
+              return [];
+            case "chat_file":
+              return null;
+            case "chatgpt_complete":
+              return "ChatGPT replied with a plot suggestion.";
+          }
+          throw new Error("Unexpected native command: " + command);
+        },
+      },
+    });
+  });
+  const accountPanel = page.getByRole("region", { name: "ChatGPT account" });
+  // Reopen the panel after installing the desktop command mock.
+  await writing(page);
+  await openSettings(page);
+  await accountPanel.getByRole("button", { name: "Continue with ChatGPT" }).click();
+  await expect(accountPanel).toContainText("Signed in as Writer");
+  await writing(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const drawer = page.getByRole("complementary", { name: "Writing chat" });
+  const models = drawer.getByRole("combobox", { name: "Chat model" });
+  await expect(models).toContainText("Claude · claude-story");
+  await models.selectOption({ label: "ChatGPT · GPT Story" });
+  await drawer.getByRole("button", { name: "Close chat" }).click();
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await expect(models.locator("option:checked")).toHaveText("ChatGPT · GPT Story");
+  await expect(drawer.getByText("Using ChatGPT plan", { exact: true })).toBeVisible();
+  await drawer.getByLabel("Message", { exact: true }).fill("Help me develop the subplot.");
+  await drawer.getByRole("button", { name: "Send message" }).click();
+  const preview = page.getByRole("dialog", { name: "Send preview" });
+  await expect(preview).toContainText("ChatGPT · GPT Story");
+  const sends = () =>
+    page.evaluate(() =>
+      (window as unknown as { joyTestCalls: { command: string; payload: unknown }[] }).joyTestCalls
+        .filter((call) => call.command === "chatgpt_complete")
+        .map((call) => call.payload),
+    );
+  expect(await sends()).toEqual([]);
+  await preview.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(drawer.getByRole("log")).toContainText("ChatGPT replied with a plot suggestion.");
+  expect(await sends()).toMatchObject([
+    { account: "oaiapp_fixture", model: "gpt-story", input: [{ role: "user" }] },
+  ]);
+  await models.selectOption({ label: "Claude · claude-story" });
+  await drawer.getByLabel("Message", { exact: true }).fill("Check the character arc.");
+  await drawer.getByRole("button", { name: "Send message" }).click();
+  await expect(preview).toContainText("Claude · claude-story");
+  await expect(preview).not.toContainText("ChatGPT replied with a plot suggestion.");
+  await preview.getByRole("button", { name: "Cancel" }).click();
+  expect(await sends()).toHaveLength(1);
+});
+
+test("Connected sends to Google Gemini with the saved key and maps conversation history", async ({
+  page,
+}) => {
+  const calls: {
+    url: string;
+    key: string;
+    body: {
+      systemInstruction?: { parts?: { text?: string }[] };
+      contents?: { role: string; parts: { text: string }[] }[];
+    };
+  }[] = [];
+  await page.route(
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+    async (route) => {
+      const headers = {
+        "access-control-allow-origin": "*",
+        "access-control-allow-headers": "x-goog-api-key,content-type",
+        "access-control-allow-methods": "POST,OPTIONS",
+      };
+      if (route.request().method() === "OPTIONS") {
+        await route.fulfill({ status: 204, headers });
+        return;
+      }
+      calls.push({
+        url: route.request().url(),
+        key: route.request().headers()["x-goog-api-key"] ?? "",
+        body: route.request().postDataJSON(),
+      });
+      await route.fulfill({
+        status: 200,
+        headers,
+        json: {
+          candidates: [
+            {
+              content: {
+                role: "model",
+                parts: [{ text: "Gemini suggests raising the harbor stakes." }],
+              },
+            },
+          ],
+        },
+      });
+    },
+  );
+  await openDesk(page);
+  await openSettings(page);
+  await page.getByLabel("AI privacy").selectOption("connected");
+  await page.getByLabel("Model host").selectOption("gemini");
+  await page.getByLabel("Model name").fill("gemini-2.5-flash");
+  await page.getByLabel("API key", { exact: true }).fill("gemini-test-key");
+  await page.getByLabel("API key", { exact: true }).blur();
+  await brainstorm(page);
+  await page.getByLabel("Message", { exact: true }).fill("How should the harbor scene end?");
+  await page.getByRole("button", { name: "Send message" }).click();
+  const preview = page.getByRole("dialog", { name: "Send preview" });
+  await expect(preview).toContainText("Connected · Gemini · gemini-2.5-flash");
+  expect(calls).toHaveLength(0);
+  await preview.getByRole("button", { name: "Send", exact: true }).click();
+  const thread = page.getByRole("log");
+  await expect(thread).toContainText("Gemini suggests raising the harbor stakes.");
+  expect(calls).toHaveLength(1);
+  expect(calls[0]?.key).toBe("gemini-test-key");
+  expect(calls[0]?.url).not.toContain("gemini-test-key");
+  expect(JSON.stringify(calls[0]?.body)).not.toContain("gemini-test-key");
+  expect(calls[0]?.body.contents?.map(({ role }) => role)).toEqual(["user"]);
+
+  await page.getByLabel("Message", { exact: true }).fill("What follows from that choice?");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await preview.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(thread.getByRole("heading", { name: "Reply" })).toHaveCount(2);
+  expect(calls[1]?.body.contents?.map(({ role }) => role)).toEqual(["user", "model", "user"]);
+});
+
+test("Library imports a markdown guide, surfaces it in search as Library, and feeds it into chat", async ({
+  page,
+}) => {
+  const libraryShots = process.env.JOY_LIBRARY_SCREENSHOTS;
+  const captureLibraryShot = async (name: string) => {
+    if (!libraryShots) return;
+    await page.screenshot({
+      path: path.join(libraryShots, `${name}.png`),
+      animations: "disabled",
+    });
+  };
+
+  const sentBodies: string[] = [];
+  await page.route(
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+    async (route) => {
+      const headers = {
+        "access-control-allow-origin": "*",
+        "access-control-allow-headers": "x-goog-api-key,content-type",
+        "access-control-allow-methods": "POST,OPTIONS",
+      };
+      if (route.request().method() === "OPTIONS") {
+        await route.fulfill({ status: 204, headers });
+        return;
+      }
+      sentBodies.push(route.request().postData() ?? "");
+      await route.fulfill({
+        status: 200,
+        headers,
+        json: {
+          candidates: [
+            {
+              content: {
+                role: "model",
+                parts: [
+                  {
+                    text: 'According to "Tide Magic Guide", salt-glass lanterns must be primed with harbor brine before moonrise.',
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      });
+    },
+  );
+
+  await openDesk(page);
+  await openSettings(page);
+  await page.getByLabel("AI privacy").selectOption("connected");
+  await page.getByLabel("Model host").selectOption("gemini");
+  await page.getByLabel("Model name").fill("gemini-2.5-flash");
+  await page.getByLabel("API key", { exact: true }).fill("gemini-library-key");
+  await page.getByLabel("API key", { exact: true }).blur();
+
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page.getByLabel("Add library files").setInputFiles({
+    name: "Tide Magic Guide.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from(
+      "# Salt-Glass Lanterns\n\nSalt-glass lanterns must be primed with harbor brine before moonrise so the copper wick holds steady.\n",
+    ),
+  });
+  await expect(page.getByLabel("Document title")).toHaveValue("Tide Magic Guide");
+  await page.getByLabel("Add tag").fill("magic, worldbuilding");
+  await page.getByRole("button", { name: "Add tag" }).click();
+  await expect(page.getByText("worldbuilding").first()).toBeVisible();
+
+  await captureLibraryShot("library-light");
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "dark";
+  });
+  await captureLibraryShot("library-dark");
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "light";
+  });
+
+  await writing(page);
+  await expect(page.locator(".binder-tree")).not.toContainText("Tide Magic Guide");
+  await page.getByLabel("Search", { exact: true }).fill("moonrise");
+  const hit = page.locator(".search-hits button").filter({ hasText: "Tide Magic Guide" });
+  await expect(hit).toBeVisible();
+  await expect(hit).toContainText("Library");
+  await hit.click();
+  await expect(page.getByLabel("Document title")).toHaveValue("Tide Magic Guide");
+  await page.getByLabel("Search", { exact: true }).fill("");
+
+  await brainstorm(page);
+  await page.getByRole("checkbox", { name: "Library", exact: true }).check();
+  await page.getByLabel("Message", { exact: true }).fill("How must salt-glass lanterns be primed?");
+  await page.getByRole("button", { name: "Send message" }).click();
+  const preview = page.getByRole("dialog", { name: "Send preview" });
+  await expect(preview).toContainText("Tide Magic Guide");
+  await expect(preview).toContainText("harbor brine before moonrise");
+  expect(sentBodies).toHaveLength(0);
+
+  await preview.getByRole("button", { name: "Send", exact: true }).click();
+  const thread = page.getByRole("log");
+  await expect(thread).toContainText('According to "Tide Magic Guide"');
+  await expect(thread).toContainText("Library sources: Tide Magic Guide");
+  expect(sentBodies).toHaveLength(1);
+  expect(sentBodies[0]).toContain("Library: Tide Magic Guide");
+  expect(sentBodies[0]).toContain("harbor brine before moonrise");
+
+  await captureLibraryShot("chat-library-light");
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "dark";
+  });
+  await captureLibraryShot("chat-library-dark");
 });

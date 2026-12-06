@@ -1,11 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { buildPacket, gateAi, type AiPacket } from "@/data/aiPolicy";
 import { defaultProjectAi, type OpenedProject } from "@/data/types";
+import { useLibrary } from "@/state/library";
 import { useProject } from "@/state/project";
 import { useUi } from "@/state/ui";
 import { useWorld } from "@/state/world";
 import { currentKey, rememberKey, sendPacket } from "./index";
-import { contextPlan, manuscriptContext, scopes, type Scope } from "./chatContext";
+import {
+  DEFAULT_LIBRARY_TOKEN_BUDGET,
+  contextPlan,
+  manuscriptContext,
+  scopes,
+  selectLibraryContext,
+  type Scope,
+} from "./chatContext";
 import {
   deleteChat,
   focusedQuestion,
@@ -17,7 +25,11 @@ import {
   type Turn,
 } from "./chatStorage";
 import { checkModel } from "./providers";
+import { completeWithChatGpt, useChatGpt, useLoadChatGpt } from "./chatgpt";
+import { chatTargets, type ChatTarget } from "./chatTargets";
 import "./chat.css";
+
+const lastModelByProject = new Map<string, string>();
 
 const starters = [
   ["Character", "What does this person want, and what would they refuse?"],
@@ -188,6 +200,7 @@ interface Pending {
   packet: AiPacket;
   turn: Turn;
   base: Turn[];
+  target: ChatTarget;
   policy: string;
 }
 
@@ -206,9 +219,18 @@ function ConversationPanel({
 }) {
   const ai = project.manifest.ai ?? defaultProjectAi();
   const memory = ai.dontSaveChatHistory ?? false;
+  useLoadChatGpt();
+  const account = useChatGpt((state) => state.active?.clientId ?? null);
+  const models = useChatGpt((state) => state.models);
+  const [modelChoice, setModelChoice] = useState(() => lastModelByProject.get(project.path) ?? "");
+  const targets = chatTargets(ai, account, models);
+  const target = modelChoice ? targets.find((item) => item.key === modelChoice) : targets[0];
+  const providerKey = target?.kind === "chatgpt" ? target.key : undefined;
   const scene = useProject((state) => state.scene);
   const worldPath = useWorld((state) => state.path);
   const entries = useWorld((state) => state.bundle.entries);
+  const libraryPath = useLibrary((state) => state.path);
+  const libraryDocs = useLibrary((state) => state.docs);
   const [chats, setChats] = useState<Conversation[]>([]);
   const [id, setId] = useState("");
   const [loaded, setLoaded] = useState(false);
@@ -217,6 +239,7 @@ function ConversationPanel({
   const attached = offeredSelection !== ignoredOffer ? offeredSelection : null;
   const [scope, setScope] = useState<Scope>("scene");
   const [canon, setCanon] = useState(true);
+  const [includeLibrary, setIncludeLibrary] = useState(false);
   const [preview, setPreview] = useState<Pending | null>(null);
   const [running, setRunning] = useState<"preparing" | "answering" | null>(null);
   const [note, setNote] = useState("");
@@ -237,15 +260,26 @@ function ConversationPanel({
     scope,
     ai,
     canon,
-    worldPath === project.path ? entries : [],
+    worldPath === project.path ? entries.filter((entry) => !entry.secret) : [],
+    providerKey,
+    includeLibrary,
+    libraryPath === project.path ? libraryDocs : [],
   );
   const summaryScope = scope === "book" || scope === "series";
   const wordEstimate = plan.scenes.reduce((sum, node) => sum + node.wordCount, 0);
   const chapterCount = new Set(plan.scenes.map((node) => node.parentId)).size;
   const history = historyFor(turns, plan.key);
+  const libraryEstimate =
+    plan.library.length > 0
+      ? Math.min(
+          DEFAULT_LIBRARY_TOKEN_BUDGET * 4,
+          plan.library.reduce((sum, doc) => sum + doc.title.length + doc.body.length, 0),
+        )
+      : 0;
   const estimatedChars =
     (summaryScope ? Math.min(wordEstimate * 6, 24_000) + chapterCount * 620 : wordEstimate * 6) +
     plan.entries.reduce((sum, entry) => sum + entry.title.length + entry.body.length, 0) +
+    libraryEstimate +
     history.reduce((sum, message) => sum + message.content.length, 0) +
     question.length +
     (attached?.text.length ?? 0);
@@ -284,10 +318,12 @@ function ConversationPanel({
   function stillAllowed(value: string, context: string) {
     const { opened: current, scene: currentScene } = useProject.getState();
     const currentWorld = useWorld.getState();
+    const currentLibrary = useLibrary.getState();
     const focus = useUi.getState().focus;
     return (
       current &&
       policy(current) === value &&
+      (target?.kind !== "chatgpt" || useChatGpt.getState().active?.clientId === target.account) &&
       (!focus || current.manifest.ai?.allowChatInFocus) &&
       contextPlan(
         current,
@@ -295,7 +331,12 @@ function ConversationPanel({
         scope,
         ai,
         canon,
-        currentWorld.path === current.path ? currentWorld.bundle.entries : [],
+        currentWorld.path === current.path
+          ? currentWorld.bundle.entries.filter((entry) => !entry.secret)
+          : [],
+        providerKey,
+        includeLibrary,
+        currentLibrary.path === current.path ? currentLibrary.docs : [],
       ).key === context
     );
   }
@@ -326,13 +367,16 @@ function ConversationPanel({
 
   async function send(pending: Pending, controller: AbortController) {
     const signal = controller.signal;
-    checkModel(ai);
+    const model = pending.target;
+    if (model.kind === "configured") checkModel(ai);
     const apiKey =
-      ai.privacy === "connected" ? (currentKey(ai.host) ?? (await rememberKey(ai.host))) : null;
+      model.kind === "configured" && ai.privacy === "connected"
+        ? (currentKey(ai.host) ?? (await rememberKey(ai.host)))
+        : null;
     signal.throwIfAborted();
     if (!stillAllowed(pending.policy, pending.turn.context))
       throw new Error("The available context changed. Review your message again.");
-    if (ai.privacy === "connected" && !apiKey)
+    if (model.kind === "configured" && ai.privacy === "connected" && !apiKey)
       throw new Error("Add your API key in AI settings, then retry.");
 
     setPreview(null);
@@ -354,12 +398,10 @@ function ConversationPanel({
     if (!stillAllowed(pending.policy, pending.turn.context))
       throw new Error("The available context changed. Review your message again.");
 
-    const answer = await sendPacket(pending.packet, {
-      host: ai.host,
-      model: ai.model,
-      apiKey,
-      signal,
-    });
+    const answer =
+      model.kind === "chatgpt"
+        ? await completeWithChatGpt(pending.packet, model, project.path, signal)
+        : await sendPacket(pending.packet, { host: ai.host, model: ai.model, apiKey, signal });
     signal.throwIfAborted();
     if (!stillAllowed(pending.policy, pending.turn.context)) return;
     if (!answer.trim())
@@ -400,6 +442,10 @@ function ConversationPanel({
     retry = false,
   ) {
     if (disabled || !text.trim()) return;
+    if (!target) {
+      setNote("Choose a chat model or connect one in AI settings.");
+      return;
+    }
     const selected =
       attachment && plan.scenes.some((node) => node.id === attachment.sceneId)
         ? attachment.text
@@ -423,14 +469,31 @@ function ConversationPanel({
       controller.signal.throwIfAborted();
       if (!stillAllowed(snapshot, plan.key))
         throw new Error("The available context changed. Review your message again.");
+      const selectedLibrary = selectLibraryContext(
+        plan.library,
+        {
+          question: turn.question,
+          selection: selected,
+          sceneText: scene?.body ?? "",
+        },
+        { ai },
+      );
+      const turnWithSources: Turn = selectedLibrary.sources.length
+        ? { ...turn, librarySources: selectedLibrary.sources }
+        : turn;
       const packet = buildPacket({
         purpose: brainstorm ? "Brainstorm" : "Writing chat",
         question: focusedQuestion(turn),
         entries: plan.entries,
         scenes: sources,
+        library: selectedLibrary.chunks.map((chunk) => ({
+          id: chunk.docId,
+          title: chunk.docTitle,
+          body: chunk.text,
+        })),
       });
       packet.history = historyFor(base, plan.key);
-      const pending = { packet, turn, base, policy: snapshot };
+      const pending = { packet, turn: turnWithSources, base, policy: snapshot, target };
       const gate = gateAi({ edition: "pioneer", ...ai, confirmed: false });
       if (gate.action === "preview") setPreview(pending);
       else if (gate.action === "send") await send(pending, controller);
@@ -560,6 +623,11 @@ function ConversationPanel({
               <>
                 <h3>Reply</h3>
                 <p>{turn.answer}</p>
+                {turn.librarySources?.length ? (
+                  <p className="quiet chat-sources">
+                    Library sources: {turn.librarySources.map((source) => source.title).join(", ")}
+                  </p>
+                ) : null}
                 <button
                   type="button"
                   className="texty"
@@ -622,6 +690,34 @@ function ConversationPanel({
           prepare(question);
         }}
       >
+        <div className="chat-model">
+          <label className="field">
+            <span>Model</span>
+            <select
+              aria-label="Chat model"
+              value={target?.key ?? ""}
+              disabled={disabled}
+              onChange={(event) => {
+                const selected = event.target.value;
+                lastModelByProject.set(project.path, selected);
+                setModelChoice(selected);
+              }}
+            >
+              {!target ? <option value="">Choose a model</option> : null}
+              {targets.map((choice) => (
+                <option key={choice.key} value={choice.key}>
+                  {choice.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {target?.kind === "chatgpt" ? <p className="quiet">Using ChatGPT plan</p> : null}
+          {targets.length === 0 ? (
+            <p className="quiet">
+              Connect a model in <SettingsLink />.
+            </p>
+          ) : null}
+        </div>
         <div className="chat-controls">
           <label className="field">
             <span>Manuscript scope</span>
@@ -645,6 +741,15 @@ function ConversationPanel({
               onChange={(event) => setCanon(event.target.checked)}
             />{" "}
             Include canon
+          </label>
+          <label className="chat-canon">
+            <input
+              type="checkbox"
+              checked={includeLibrary}
+              disabled={disabled}
+              onChange={(event) => setIncludeLibrary(event.target.checked)}
+            />{" "}
+            Library
           </label>
         </div>
         <p className="quiet chat-estimate">
@@ -720,7 +825,8 @@ function ConversationPanel({
           <div className="welcome-card chat-preview">
             <h2>This will be sent</h2>
             <p className="quiet">
-              {ai.privacy === "vault" ? "Vault" : "Connected"} · {ai.host || "No host selected"}
+              {ai.privacy === "vault" ? "Vault" : "Connected"} · {preview.target.label}
+              {preview.target.kind === "chatgpt" ? " · Using ChatGPT plan" : ""}
               {summaryScope && plan.scenes.length ? " · Includes local chapter summaries" : ""}
             </p>
             <h3>Message</h3>
@@ -733,6 +839,14 @@ function ConversationPanel({
                     {message.role === "user" ? "You" : "Reply"}: {message.content}
                   </pre>
                 ))}
+              </>
+            ) : null}
+            {preview.turn.librarySources?.length ? (
+              <>
+                <h3>Library documents</h3>
+                <p className="quiet">
+                  {preview.turn.librarySources.map((source) => source.title).join(", ")}
+                </p>
               </>
             ) : null}
             <h3>Manuscript and canon</h3>

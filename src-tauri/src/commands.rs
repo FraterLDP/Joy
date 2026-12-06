@@ -5,6 +5,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::backup;
 use crate::continuity;
+use crate::library;
 use crate::model::*;
 use crate::plot;
 use crate::project;
@@ -327,12 +328,52 @@ pub fn write_suggestions(path: String, file: suggestions::SuggestionFile) -> Res
 }
 
 #[tauri::command]
+pub fn list_library(path: String) -> Result<Vec<library::LibraryDoc>, String> {
+    library::list_library(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn read_library_doc(path: String, id: String) -> Result<library::LibraryDoc, String> {
+    library::read_library_doc(Path::new(&path), &id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn create_library_doc(
+    path: String,
+    input: library::LibraryDocInput,
+) -> Result<library::LibraryDoc, String> {
+    library::create_library_doc(Path::new(&path), &input).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn update_library_doc(
+    path: String,
+    id: String,
+    update: library::LibraryDocUpdate,
+) -> Result<library::LibraryDoc, String> {
+    library::update_library_doc(Path::new(&path), &id, &update).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn delete_library_doc(path: String, id: String) -> Result<(), String> {
+    library::delete_library_doc(Path::new(&path), &id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn keychain_set(account: String, secret: String) -> Result<(), String> {
+    #[cfg(feature = "pioneer")]
+    if account.eq_ignore_ascii_case(crate::chatgpt::KEY_ACCOUNT) {
+        return Err("That credential is managed by Joy.".into());
+    }
     crate::keychain::set_secret(&account, &secret)
 }
 
 #[tauri::command]
 pub fn keychain_get(account: String) -> Result<Option<String>, String> {
+    #[cfg(feature = "pioneer")]
+    if account.eq_ignore_ascii_case(crate::chatgpt::KEY_ACCOUNT) {
+        return Err("That credential is managed by Joy.".into());
+    }
     crate::keychain::get_secret(&account)
 }
 

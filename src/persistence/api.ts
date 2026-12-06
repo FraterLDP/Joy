@@ -11,6 +11,7 @@ import type {
 } from "@/data/types";
 import type { BeatTemplate, PlotBoard } from "@/data/plot";
 import type { ContinuityState } from "@/data/continuityState";
+import type { LibraryDoc, LibraryDocInput, LibraryDocUpdate } from "@/data/library";
 import type { SuggestionFile } from "@/data/suggestions";
 import type {
   CanonEntry,
@@ -93,6 +94,11 @@ export interface ProjectApi {
   loadSuggestions(path: string): Promise<SuggestionFile>;
   writeSuggestions(path: string, file: SuggestionFile): Promise<void>;
   writeAsset(path: string, fileName: string, bytesBase64: string): Promise<string>;
+  listLibrary(path: string): Promise<LibraryDoc[]>;
+  readLibraryDoc(path: string, id: string): Promise<LibraryDoc>;
+  createLibraryDoc(path: string, input: LibraryDocInput): Promise<LibraryDoc>;
+  updateLibraryDoc(path: string, id: string, update: LibraryDocUpdate): Promise<LibraryDoc>;
+  deleteLibraryDoc(path: string, id: string): Promise<void>;
 }
 
 export function isTauri(): boolean {

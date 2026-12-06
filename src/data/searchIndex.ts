@@ -100,6 +100,12 @@ export async function upsertDocument(
   ]);
 }
 
+export async function deleteDocument(db: Sql, id: string): Promise<void> {
+  await ensureSchema(db);
+  await db.run(`DELETE FROM documents WHERE id = ?`, [id]);
+  await db.run(`DELETE FROM documents_fts WHERE id = ?`, [id]);
+}
+
 export async function replaceSceneNotes(
   db: Sql,
   sceneId: string,
@@ -120,7 +126,7 @@ export async function searchIndex(db: Sql, input: string): Promise<SearchHit[]> 
   const query = toFtsQuery(input);
   if (!query) return [];
   try {
-    return await db.all<SearchHit>(
+    const rows = await db.all<SearchHit>(
       `SELECT d.id AS id,
               d.kind AS kind,
               d.title AS title,
@@ -132,6 +138,7 @@ export async function searchIndex(db: Sql, input: string): Promise<SearchHit[]> 
        LIMIT 40`,
       [query],
     );
+    return rows.map((row) => (row.kind === "library" ? { ...row, label: "Library" } : row));
   } catch {
     return [];
   }

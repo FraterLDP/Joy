@@ -1,11 +1,15 @@
 #[cfg(feature = "pioneer")]
 mod chat;
+#[cfg(feature = "pioneer")]
+#[path = "pioneer/chatgpt.rs"]
+mod chatgpt;
 mod backup;
 mod keychain;
 mod commands;
 mod continuity;
 mod error;
 mod frontmatter;
+mod library;
 mod model;
 mod paths;
 mod plot;
@@ -25,7 +29,7 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
 
     #[cfg(feature = "pioneer")]
-    let builder = builder.plugin(tauri_plugin_http::init());
+    let builder = builder.plugin(tauri_plugin_http::init()).manage(chatgpt::ChatGpt::default());
 
     let app = builder
         .manage(commands::Connector::default())
@@ -39,6 +43,18 @@ pub fn run() {
             chat::list_chats,
             #[cfg(feature = "pioneer")]
             chat::chat_file,
+            #[cfg(feature = "pioneer")]
+            chatgpt::chatgpt_status,
+            #[cfg(feature = "pioneer")]
+            chatgpt::chatgpt_sign_in,
+            #[cfg(feature = "pioneer")]
+            chatgpt::chatgpt_sign_out,
+            #[cfg(feature = "pioneer")]
+            chatgpt::chatgpt_models,
+            #[cfg(feature = "pioneer")]
+            chatgpt::chatgpt_complete,
+            #[cfg(feature = "pioneer")]
+            chatgpt::chatgpt_stop,
             commands::recent_projects,
             commands::create_project,
             commands::open_project,
@@ -86,6 +102,11 @@ pub fn run() {
             commands::start_mcp,
             commands::load_suggestions,
             commands::write_suggestions,
+            commands::list_library,
+            commands::read_library_doc,
+            commands::create_library_doc,
+            commands::update_library_doc,
+            commands::delete_library_doc,
         ])
         .build(tauri::generate_context!())
         .expect("Joy failed to start");
