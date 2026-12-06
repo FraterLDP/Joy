@@ -16,7 +16,8 @@
         { "url": "http://127.0.0.1:1234/v1/chat/completions" },
         { "url": "http://127.0.0.1:1234/v1/models" },
         { "url": "https://api.anthropic.com/v1/messages" },
-        { "url": "https://api.openai.com/v1/chat/completions" }
+        { "url": "https://api.openai.com/v1/chat/completions" },
+        { "url": "https://generativelanguage.googleapis.com/v1beta/models/*" }
       ]
     },
     "updater:default"

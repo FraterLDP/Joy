@@ -72,7 +72,7 @@ interface FillState {
 
 /** Parts sent to a model on this computer are smaller, because local context windows are. */
 export function chunkSizeFor(host: string): number {
-  return host === "anthropic" || host === "openai" ? 40_000 : 10_000;
+  return host === "anthropic" || host === "openai" || host === "gemini" ? 40_000 : 10_000;
 }
 
 function projectPath(): string | null {
@@ -273,7 +273,7 @@ export const useCanonFill = create<FillState>((set, get) => ({
     };
     if (stale()) return;
     const local = ai.host === "ollama" || ai.host === "lmstudio";
-    const cloud = ai.host === "openai" || ai.host === "anthropic";
+    const cloud = ai.host === "openai" || ai.host === "anthropic" || ai.host === "gemini";
     if (!(ai.privacy === "vault" && local) && !(ai.privacy === "connected" && cloud)) {
       set({
         phase: "failed",

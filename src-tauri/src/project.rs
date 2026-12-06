@@ -35,7 +35,7 @@ pub fn create_project(parent: &Path, name: &str) -> AppResult<OpenedProject> {
         }
     }
     fs::create_dir_all(&root)?;
-    for extra in ["canon", "maps", "timelines", "assets", ".joy"] {
+    for extra in ["canon", "maps", "timelines", "assets", "library", ".joy"] {
         fs::create_dir_all(root.join(extra))?;
     }
 
@@ -168,6 +168,19 @@ pub fn scan_index(root: &Path) -> AppResult<IndexDump> {
                 created_at: doc.front.created.clone(),
             });
         }
+    }
+    for doc in crate::library::list_library(root)? {
+        documents.push(IndexDocument {
+            id: doc.id.clone(),
+            kind: "library".into(),
+            title: doc.title.clone(),
+            parent_id: None,
+            path: format!("library/{}.md", doc.slug),
+            order_index: 0,
+            word_count: 0,
+            updated_at: doc.updated.clone(),
+            body: crate::library::index_body(&doc),
+        });
     }
     documents.sort_by(|a, b| a.order_index.cmp(&b.order_index));
     Ok(IndexDump {
@@ -816,7 +829,10 @@ fn walk_markdown(
             continue;
         }
         if meta.is_dir() {
-            if path.file_name().and_then(|name| name.to_str()) == Some(".joy") {
+            if matches!(
+                path.file_name().and_then(|name| name.to_str()),
+                Some(".joy" | "library")
+            ) {
                 continue;
             }
             walk_markdown(root, &path, seen, found)?;

@@ -17,6 +17,7 @@ const forbidden = [
   "list_chats",
   "api.openai.com",
   "api.anthropic.com",
+  "generativelanguage.googleapis.com",
   "127.0.0.1:11434",
   "127.0.0.1:1234",
 ];

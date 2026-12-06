@@ -55,7 +55,7 @@ export function listProviders(): AiProvider[] {
       label: "Connected",
       connected: false,
       summary:
-        "A ChatGPT plan for chat, or your own Anthropic or OpenAI key. Text goes to the selected provider.",
+        "A ChatGPT plan for chat, or your own Anthropic, OpenAI, or Gemini key. Text goes to the selected provider.",
     },
     {
       id: "mcp",
@@ -255,6 +255,7 @@ function PioneerSettings() {
           <option value="lmstudio">LM Studio (127.0.0.1:1234)</option>
           <option value="anthropic">Anthropic</option>
           <option value="openai">OpenAI</option>
+          <option value="gemini">Google Gemini</option>
         </select>
       </label>
       {ai.host === "ollama" || ai.host === "lmstudio" ? (
@@ -314,7 +315,8 @@ function PioneerSettings() {
       ) : null}
       <p className="quiet">
         Anthropic privacy: https://www.anthropic.com/legal/privacy. OpenAI privacy:
-        https://openai.com/privacy. Those pages are theirs. Joy does not open them for you.
+        https://openai.com/privacy. Google Gemini privacy: https://ai.google.dev/gemini-api/terms.
+        Those pages are theirs. Joy does not open them for you.
       </p>
       <ChatGptSettings connected={ai.privacy === "connected" && !ai.sanctuary} />
       <h2>External app connector</h2>

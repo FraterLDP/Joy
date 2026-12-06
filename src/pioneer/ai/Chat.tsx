@@ -1,11 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { buildPacket, gateAi, type AiPacket } from "@/data/aiPolicy";
 import { defaultProjectAi, type OpenedProject } from "@/data/types";
+import { useLibrary } from "@/state/library";
 import { useProject } from "@/state/project";
 import { useUi } from "@/state/ui";
 import { useWorld } from "@/state/world";
 import { currentKey, rememberKey, sendPacket } from "./index";
-import { contextPlan, manuscriptContext, scopes, type Scope } from "./chatContext";
+import {
+  DEFAULT_LIBRARY_TOKEN_BUDGET,
+  contextPlan,
+  manuscriptContext,
+  scopes,
+  selectLibraryContext,
+  type Scope,
+} from "./chatContext";
 import {
   deleteChat,
   focusedQuestion,
@@ -221,6 +229,8 @@ function ConversationPanel({
   const scene = useProject((state) => state.scene);
   const worldPath = useWorld((state) => state.path);
   const entries = useWorld((state) => state.bundle.entries);
+  const libraryPath = useLibrary((state) => state.path);
+  const libraryDocs = useLibrary((state) => state.docs);
   const [chats, setChats] = useState<Conversation[]>([]);
   const [id, setId] = useState("");
   const [loaded, setLoaded] = useState(false);
@@ -229,6 +239,7 @@ function ConversationPanel({
   const attached = offeredSelection !== ignoredOffer ? offeredSelection : null;
   const [scope, setScope] = useState<Scope>("scene");
   const [canon, setCanon] = useState(true);
+  const [includeLibrary, setIncludeLibrary] = useState(false);
   const [preview, setPreview] = useState<Pending | null>(null);
   const [running, setRunning] = useState<"preparing" | "answering" | null>(null);
   const [note, setNote] = useState("");
@@ -251,14 +262,24 @@ function ConversationPanel({
     canon,
     worldPath === project.path ? entries.filter((entry) => !entry.secret) : [],
     providerKey,
+    includeLibrary,
+    libraryPath === project.path ? libraryDocs : [],
   );
   const summaryScope = scope === "book" || scope === "series";
   const wordEstimate = plan.scenes.reduce((sum, node) => sum + node.wordCount, 0);
   const chapterCount = new Set(plan.scenes.map((node) => node.parentId)).size;
   const history = historyFor(turns, plan.key);
+  const libraryEstimate =
+    plan.library.length > 0
+      ? Math.min(
+          DEFAULT_LIBRARY_TOKEN_BUDGET * 4,
+          plan.library.reduce((sum, doc) => sum + doc.title.length + doc.body.length, 0),
+        )
+      : 0;
   const estimatedChars =
     (summaryScope ? Math.min(wordEstimate * 6, 24_000) + chapterCount * 620 : wordEstimate * 6) +
     plan.entries.reduce((sum, entry) => sum + entry.title.length + entry.body.length, 0) +
+    libraryEstimate +
     history.reduce((sum, message) => sum + message.content.length, 0) +
     question.length +
     (attached?.text.length ?? 0);
@@ -297,6 +318,7 @@ function ConversationPanel({
   function stillAllowed(value: string, context: string) {
     const { opened: current, scene: currentScene } = useProject.getState();
     const currentWorld = useWorld.getState();
+    const currentLibrary = useLibrary.getState();
     const focus = useUi.getState().focus;
     return (
       current &&
@@ -313,6 +335,8 @@ function ConversationPanel({
           ? currentWorld.bundle.entries.filter((entry) => !entry.secret)
           : [],
         providerKey,
+        includeLibrary,
+        currentLibrary.path === current.path ? currentLibrary.docs : [],
       ).key === context
     );
   }
@@ -445,14 +469,31 @@ function ConversationPanel({
       controller.signal.throwIfAborted();
       if (!stillAllowed(snapshot, plan.key))
         throw new Error("The available context changed. Review your message again.");
+      const selectedLibrary = selectLibraryContext(
+        plan.library,
+        {
+          question: turn.question,
+          selection: selected,
+          sceneText: scene?.body ?? "",
+        },
+        { ai },
+      );
+      const turnWithSources: Turn = selectedLibrary.sources.length
+        ? { ...turn, librarySources: selectedLibrary.sources }
+        : turn;
       const packet = buildPacket({
         purpose: brainstorm ? "Brainstorm" : "Writing chat",
         question: focusedQuestion(turn),
         entries: plan.entries,
         scenes: sources,
+        library: selectedLibrary.chunks.map((chunk) => ({
+          id: chunk.docId,
+          title: chunk.docTitle,
+          body: chunk.text,
+        })),
       });
       packet.history = historyFor(base, plan.key);
-      const pending = { packet, turn, base, policy: snapshot, target };
+      const pending = { packet, turn: turnWithSources, base, policy: snapshot, target };
       const gate = gateAi({ edition: "pioneer", ...ai, confirmed: false });
       if (gate.action === "preview") setPreview(pending);
       else if (gate.action === "send") await send(pending, controller);
@@ -582,6 +623,11 @@ function ConversationPanel({
               <>
                 <h3>Reply</h3>
                 <p>{turn.answer}</p>
+                {turn.librarySources?.length ? (
+                  <p className="quiet chat-sources">
+                    Library sources: {turn.librarySources.map((source) => source.title).join(", ")}
+                  </p>
+                ) : null}
                 <button
                   type="button"
                   className="texty"
@@ -696,6 +742,15 @@ function ConversationPanel({
             />{" "}
             Include canon
           </label>
+          <label className="chat-canon">
+            <input
+              type="checkbox"
+              checked={includeLibrary}
+              disabled={disabled}
+              onChange={(event) => setIncludeLibrary(event.target.checked)}
+            />{" "}
+            Library
+          </label>
         </div>
         <p className="quiet chat-estimate">
           About {estimatedChars.toLocaleString()} characters
@@ -784,6 +839,14 @@ function ConversationPanel({
                     {message.role === "user" ? "You" : "Reply"}: {message.content}
                   </pre>
                 ))}
+              </>
+            ) : null}
+            {preview.turn.librarySources?.length ? (
+              <>
+                <h3>Library documents</h3>
+                <p className="quiet">
+                  {preview.turn.librarySources.map((source) => source.title).join(", ")}
+                </p>
               </>
             ) : null}
             <h3>Manuscript and canon</h3>

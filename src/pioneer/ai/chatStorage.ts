@@ -6,6 +6,7 @@ export interface Turn {
   selection?: string;
   selectionSceneId?: string;
   answer?: string;
+  librarySources?: { id: string; title: string }[];
   context: string;
 }
 

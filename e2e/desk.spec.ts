@@ -291,3 +291,36 @@ test("Classic rescans an existing manuscript and restores a rejected canon name"
   await page.getByRole("button", { name: "Wiki", exact: true }).click();
   await expect(page.getByRole("button", { name: /Caelen/ })).toBeVisible();
 });
+
+test("Classic Library stores guides offline, indexes search as Library, and confirms delete", async ({
+  page,
+}) => {
+  await openDesk(page);
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page.getByLabel("Add library files").setInputFiles({
+    name: "Harbor Style Sheet.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from("Keep maritime terms authentic and avoid anachronisms.\n"),
+  });
+  await expect(page.getByLabel("Document title")).toHaveValue("Harbor Style Sheet");
+  await page.getByLabel("Add tag").fill("style");
+  await page.getByRole("button", { name: "Add tag" }).click();
+
+  await page.getByRole("button", { name: "New note" }).click();
+  await page.getByLabel("Note title").fill("Tide Tables");
+  await page.getByLabel("Note content").fill("High water reaches the jetty at dusk.");
+  await page.getByRole("button", { name: "Save note" }).click();
+  await expect(page.getByLabel("Document title")).toHaveValue("Tide Tables");
+
+  await page.getByLabel("Search", { exact: true }).fill("anachronisms");
+  const hit = page.locator(".search-hits button").filter({ hasText: "Harbor Style Sheet" });
+  await expect(hit).toBeVisible();
+  await expect(hit).toContainText("Library");
+  await hit.click();
+  await expect(page.getByLabel("Document title")).toHaveValue("Harbor Style Sheet");
+
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByText(/Delete “Harbor Style Sheet”/)).toBeVisible();
+  await page.getByRole("button", { name: "Confirm delete" }).click();
+  await expect(page.getByRole("button", { name: /Harbor Style Sheet/ })).toHaveCount(0);
+});
