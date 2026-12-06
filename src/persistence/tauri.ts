@@ -5,6 +5,7 @@ import {
   rebuildIndex,
   replaceSceneNotes,
   searchIndex,
+  serializeIndexWrite,
   upsertDocument,
   type Sql,
 } from "@/data/searchIndex";
@@ -75,9 +76,10 @@ function indexFor(projectPath: string): Promise<Sql> {
 }
 
 async function refreshIndex(projectPath: string): Promise<void> {
-  const dump = await invoke<IndexDump>("scan_index", { path: projectPath });
-  const db = await indexFor(projectPath);
-  await rebuildIndex(db, dump);
+  await serializeIndexWrite(sqliteUrl(projectPath), async () => {
+    const dump = await invoke<IndexDump>("scan_index", { path: projectPath });
+    await rebuildIndex(await indexFor(projectPath), dump);
+  });
 }
 
 export const tauriApi: ProjectApi = {
@@ -104,30 +106,32 @@ export const tauriApi: ProjectApi = {
     invoke<Manifest>("update_project", { path, update }),
   readScene: (path, id) => invoke<SceneContent>("read_scene", { path, id }),
   async writeScene(path, id, body, words, yjsBase64, notes, node) {
-    await invoke("write_scene", { path, id, body, words, yjsBase64, notes });
-    const db = await indexFor(path);
-    await upsertDocument(db, {
-      id,
-      kind: "scene",
-      title: node.title,
-      parentId: node.parentId,
-      path: node.path,
-      orderIndex: node.order,
-      wordCount: words,
-      updatedAt: new Date().toISOString(),
-      body,
+    await serializeIndexWrite(sqliteUrl(path), async () => {
+      await invoke("write_scene", { path, id, body, words, yjsBase64, notes });
+      const db = await indexFor(path);
+      await upsertDocument(db, {
+        id,
+        kind: "scene",
+        title: node.title,
+        parentId: node.parentId,
+        path: node.path,
+        orderIndex: node.order,
+        wordCount: words,
+        updatedAt: new Date().toISOString(),
+        body,
+      });
+      await replaceSceneNotes(
+        db,
+        id,
+        notes.map((note: MarginNote) => ({
+          id: note.id,
+          sceneId: id,
+          quote: note.quote,
+          body: note.body,
+          createdAt: note.created,
+        })),
+      );
     });
-    await replaceSceneNotes(
-      db,
-      id,
-      notes.map((note: MarginNote) => ({
-        id: note.id,
-        sceneId: id,
-        quote: note.quote,
-        body: note.body,
-        createdAt: note.created,
-      })),
-    );
   },
   createNode: (path, parentId, kind, title) =>
     invoke<NodeMeta>("create_node", { path, parentId, kind, title }),
