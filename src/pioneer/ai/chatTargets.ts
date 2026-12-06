@@ -8,6 +8,7 @@ export type ChatTarget =
 const labels: Partial<Record<ProjectAi["host"], string>> = {
   anthropic: "Claude",
   openai: "OpenAI API",
+  gemini: "Gemini",
   ollama: "Ollama",
   lmstudio: "LM Studio",
 };

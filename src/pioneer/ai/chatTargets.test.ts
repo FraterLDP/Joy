@@ -19,6 +19,19 @@ describe("available chat models", () => {
     expect(chatTargets(ai, null, catalog)).toHaveLength(1);
   });
 
+  it("lists a configured Gemini model only in Connected mode", () => {
+    const gemini = {
+      ...defaultProjectAi(),
+      host: "gemini",
+      model: "gemini-2.5-flash",
+      privacy: "connected",
+    } as const;
+    expect(chatTargets(gemini, null, catalog)).toMatchObject([
+      { kind: "configured", label: "Gemini · gemini-2.5-flash" },
+    ]);
+    expect(chatTargets({ ...gemini, privacy: "vault" }, null, catalog)).toEqual([]);
+  });
+
   it("keeps Vault local and removes every destination in Sanctuary", () => {
     const vault = {
       ...defaultProjectAi(),

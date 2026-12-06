@@ -502,3 +502,76 @@ test("Writing chat lists Claude and ChatGPT and sends only to the selected appro
   await preview.getByRole("button", { name: "Cancel" }).click();
   expect(await sends()).toHaveLength(1);
 });
+
+test("Connected sends to Google Gemini with the saved key and maps conversation history", async ({
+  page,
+}) => {
+  const calls: {
+    url: string;
+    key: string;
+    body: {
+      systemInstruction?: { parts?: { text?: string }[] };
+      contents?: { role: string; parts: { text: string }[] }[];
+    };
+  }[] = [];
+  await page.route(
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+    async (route) => {
+      const headers = {
+        "access-control-allow-origin": "*",
+        "access-control-allow-headers": "x-goog-api-key,content-type",
+        "access-control-allow-methods": "POST,OPTIONS",
+      };
+      if (route.request().method() === "OPTIONS") {
+        await route.fulfill({ status: 204, headers });
+        return;
+      }
+      calls.push({
+        url: route.request().url(),
+        key: route.request().headers()["x-goog-api-key"] ?? "",
+        body: route.request().postDataJSON(),
+      });
+      await route.fulfill({
+        status: 200,
+        headers,
+        json: {
+          candidates: [
+            {
+              content: {
+                role: "model",
+                parts: [{ text: "Gemini suggests raising the harbor stakes." }],
+              },
+            },
+          ],
+        },
+      });
+    },
+  );
+  await openDesk(page);
+  await openSettings(page);
+  await page.getByLabel("AI privacy").selectOption("connected");
+  await page.getByLabel("Model host").selectOption("gemini");
+  await page.getByLabel("Model name").fill("gemini-2.5-flash");
+  await page.getByLabel("API key", { exact: true }).fill("gemini-test-key");
+  await page.getByLabel("API key", { exact: true }).blur();
+  await brainstorm(page);
+  await page.getByLabel("Message", { exact: true }).fill("How should the harbor scene end?");
+  await page.getByRole("button", { name: "Send message" }).click();
+  const preview = page.getByRole("dialog", { name: "Send preview" });
+  await expect(preview).toContainText("Connected · Gemini · gemini-2.5-flash");
+  expect(calls).toHaveLength(0);
+  await preview.getByRole("button", { name: "Send", exact: true }).click();
+  const thread = page.getByRole("log");
+  await expect(thread).toContainText("Gemini suggests raising the harbor stakes.");
+  expect(calls).toHaveLength(1);
+  expect(calls[0]?.key).toBe("gemini-test-key");
+  expect(calls[0]?.url).not.toContain("gemini-test-key");
+  expect(JSON.stringify(calls[0]?.body)).not.toContain("gemini-test-key");
+  expect(calls[0]?.body.contents?.map(({ role }) => role)).toEqual(["user"]);
+
+  await page.getByLabel("Message", { exact: true }).fill("What follows from that choice?");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await preview.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(thread.getByRole("heading", { name: "Reply" })).toHaveCount(2);
+  expect(calls[1]?.body.contents?.map(({ role }) => role)).toEqual(["user", "model", "user"]);
+});

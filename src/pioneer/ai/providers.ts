@@ -100,6 +100,42 @@ export async function completeChat(
     const body = (await response.json()) as { content?: { text?: string }[] };
     return body.content?.map((part) => part.text ?? "").join("") ?? "";
   }
+  if (options.host === "gemini") {
+    if (!options.apiKey) throw new Error("Add your Gemini key in Settings, under AI.");
+    const model = options.model.trim().replace(/^models\//, "");
+    const generationConfig: Record<string, unknown> = {};
+    if (packet.maxTokens) generationConfig.maxOutputTokens = packet.maxTokens;
+    if (packet.json) generationConfig.responseMimeType = "application/json";
+    const response = await call(
+      fetcher,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-goog-api-key": options.apiKey,
+        },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
+          contents: messages.map((message) => ({
+            role: message.role === "assistant" ? "model" : "user",
+            parts: [{ text: message.content }],
+          })),
+          ...(Object.keys(generationConfig).length ? { generationConfig } : {}),
+        }),
+      },
+      options.signal,
+    );
+    const body = (await response.json()) as {
+      candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+    };
+    return (
+      body.candidates?.[0]?.content?.parts
+        ?.filter((part) => !part.thought)
+        .map((part) => part.text ?? "")
+        .join("") ?? ""
+    );
+  }
   throw new Error("Choose a model first.");
 }
 
@@ -151,18 +187,23 @@ async function call(
   }
   if (response.ok) return response;
   const body = (await response.json().catch(() => null)) as {
-    error?: { code?: string; message?: string };
+    error?: { code?: string | number; status?: string; message?: string };
   } | null;
   if (
     response.status === 402 ||
-    /quota|credit balance|billing/i.test(body?.error?.code ?? "") ||
+    /quota|credit balance|billing/i.test(String(body?.error?.code ?? "")) ||
     /credit balance|insufficient quota/i.test(body?.error?.message ?? "")
   ) {
     throw new Error(
       "The provider is out of credit. Check billing in your provider account, then retry.",
     );
   }
-  if (response.status === 401 || response.status === 403)
+  if (
+    response.status === 401 ||
+    response.status === 403 ||
+    (response.status === 400 &&
+      /api key not valid|api_key_invalid/i.test(body?.error?.message ?? ""))
+  )
     throw new Error(
       "The provider turned the key down. Check your API key and model permissions in AI settings.",
     );
@@ -173,12 +214,12 @@ async function call(
 }
 export function checkModel(ai: ProjectAi) {
   const local = ai.host === "ollama" || ai.host === "lmstudio";
-  const cloud = ai.host === "anthropic" || ai.host === "openai";
+  const cloud = ai.host === "anthropic" || ai.host === "openai" || ai.host === "gemini";
   if (ai.privacy === "vault" && local && ai.model.trim()) return;
   if (ai.privacy === "connected" && cloud && ai.model.trim()) return;
   throw new Error(
     ai.privacy === "vault"
       ? "Choose an Ollama or LM Studio model in AI settings."
-      : "Choose an Anthropic or OpenAI model in AI settings.",
+      : "Choose an Anthropic, OpenAI, or Gemini model in AI settings.",
   );
 }

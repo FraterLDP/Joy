@@ -27,7 +27,7 @@ export interface ProjectAi {
   sanctuary: boolean;
   privacy: "off" | "vault" | "connected";
   preview: boolean;
-  host: "" | "ollama" | "lmstudio" | "anthropic" | "openai";
+  host: "" | "ollama" | "lmstudio" | "anthropic" | "openai" | "gemini";
   model: string;
   allowChatInFocus?: boolean;
   dontSaveChatHistory?: boolean;

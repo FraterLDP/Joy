@@ -1,7 +1,7 @@
 import type { NodeMeta } from "./types";
 
 export type PrivacyLevel = "off" | "vault" | "connected";
-export type AiHost = "" | "ollama" | "lmstudio" | "anthropic" | "openai";
+export type AiHost = "" | "ollama" | "lmstudio" | "anthropic" | "openai" | "gemini";
 
 export interface AiCitation {
   id: string;
