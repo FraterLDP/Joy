@@ -53,15 +53,15 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 
 ## Phase 4 — Canon engine and continuity
 
-- [ ] Import DOCX, PDF, TXT, Markdown, and images
-- [ ] Split an imported manuscript into chapters by headings
-- [ ] Rules-based extraction with no AI: candidate names, aliases, facts from typed fields
-- [ ] Review screen to accept, merge, or reject entities
-- [ ] Living series bible shared across the books in a series
-- [ ] Continuity checker, Warning mode: flag contradictions inline and in a panel
-- [ ] Continuity checker, Proactive mode: suggest fixes and keep open decisions
-- [ ] Starter rules: conflicting attributes, a character appearing after their death, events out of order, a place spelled two ways, a progression contradicted by a later scene
-- [ ] Rewrite compare: canon changes between two versions of a book or chapter
+- [x] Import DOCX, PDF, TXT, Markdown, and images
+- [x] Split an imported manuscript into chapters by headings
+- [x] Rules-based extraction with no AI: candidate names, aliases, facts from typed fields
+- [x] Review screen to accept, merge, or reject entities
+- [x] Living series bible shared across the books in a series
+- [x] Continuity checker, Warning mode: flag contradictions inline and in a panel
+- [x] Continuity checker, Proactive mode: suggest fixes and keep open decisions
+- [x] Starter rules: conflicting attributes, a character appearing after their death, events out of order, a place spelled two ways, a progression contradicted by a later scene
+- [x] Rewrite compare: canon changes between two versions of a book or chapter
 
 ## Phase 5 — Focus mode, first run, opening screen
 

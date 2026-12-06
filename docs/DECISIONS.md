@@ -73,6 +73,14 @@ Choices the product brief left open. The shortest option that keeps data on the 
 - The four built-in sheets use original wording. A writer can save another sheet in `plot/templates.json`. The board itself is `plot/board.json`.
 - Card status is "Not started", "On the page", or "Settled". Color is a short fixed palette. Filters match the point-of-view field and the tags.
 
+## Canon and continuity
+
+- Import reads DOCX and PDF on this computer. Headings and lines that start with "Chapter" or "Part" become chapters. Images are copied into `assets/`.
+- Name finding is rules only: repeated capitalized phrases, dialogue tags such as "said", and names that already match an entry. The writer accepts, merges, or rejects each one. Rejections are stored in `continuity/state.json`.
+- The wiki is the series bible. An entry records which books mention it. It is not copied per book.
+- Continuity has Warning and Proactive modes. Warning lists open contradictions. Proactive adds one plain suggestion and keeps resolved or ignored decisions in that same state file.
+- A rewrite compare lists canon names that appear or disappear between a snapshot and the current scene. The same comparison runs on any two texts, including a chapter assembled from its scenes.
+
 ## Not chosen
 
 - A single binary that downloads the AI module later. That would be a network feature in the default build.
