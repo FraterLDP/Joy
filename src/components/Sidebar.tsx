@@ -14,6 +14,7 @@ import {
   IconSearch,
   IconSettings,
   IconSidebar,
+  IconSlate,
   IconWorld,
 } from "./Icons";
 
@@ -45,6 +46,7 @@ export function Sidebar({
   const [query, setQuery] = useState("");
   const items: { id: Section; label: string; text: string; icon: ReactNode; show: boolean }[] = [
     { id: "composition", label: "Composition", text: "Write", icon: <IconCompose />, show: true },
+    { id: "slate", label: "Blank Slate", text: "Blank Slate", icon: <IconSlate />, show: true },
     { id: "plot", label: "Plot", text: "Plot", icon: <IconPlot />, show: features.plot },
     { id: "world", label: "World", text: "World", icon: <IconWorld />, show: features.world },
     { id: "library", label: "Library", text: "Library", icon: <IconLibrary />, show: true },

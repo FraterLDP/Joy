@@ -15,6 +15,7 @@ mod model;
 mod paths;
 mod plot;
 mod project;
+mod slate;
 mod suggestions;
 mod world;
 
@@ -113,6 +114,11 @@ pub fn run() {
             commands::create_library_doc,
             commands::update_library_doc,
             commands::delete_library_doc,
+            commands::list_slate_sessions,
+            commands::write_slate_session,
+            commands::delete_slate_session,
+            commands::load_idea_bank,
+            commands::write_idea_bank,
         ])
         .build(tauri::generate_context!())
         .expect("Joy failed to start");

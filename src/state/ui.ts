@@ -2,7 +2,8 @@ import { create } from "zustand";
 import type { FocusEnd, FocusMode, FocusSession } from "@/data/focus";
 
 export type ThemeChoice = "system" | "light" | "dark";
-export type Section = "composition" | "plot" | "world" | "library" | "brainstorm" | "settings";
+export type Section =
+  "composition" | "slate" | "plot" | "world" | "library" | "brainstorm" | "settings";
 
 /** The focus choices made before pressing Begin. Kept for the session, not saved. */
 export interface FocusDraft {

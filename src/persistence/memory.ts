@@ -29,6 +29,7 @@ import {
   type RecentProject,
   type SnapshotMeta,
 } from "@/data/types";
+import { emptyBank, normalizeBank, type IdeaBank, type SlateSession } from "@/data/slate";
 import type { ProjectApi } from "./api";
 
 interface MemoryBody {
@@ -52,6 +53,8 @@ interface MemoryProject {
 }
 
 const projects = new Map<string, MemoryProject>();
+const slateMemory = new Map<string, Map<string, SlateSession>>();
+const ideaMemory = new Map<string, IdeaBank>();
 const recent: RecentProject[] = [];
 
 function stamp(): string {
@@ -364,6 +367,14 @@ export const memoryApi: ProjectApi = {
         name: `library/${doc.slug}.md`,
         data: encoder.encode(formatLibraryMarkdown(doc)),
       })),
+      ...[...(slateMemory.get(path)?.values() ?? [])].map((session) => ({
+        name: `slate/sessions/${session.id}.md`,
+        data: encoder.encode(session.body),
+      })),
+      {
+        name: "slate/ideas.json",
+        data: encoder.encode(JSON.stringify(ideaMemory.get(path) ?? emptyBank(), null, 2)),
+      },
     ];
     const name = dest.split("/").pop() || "joy-backup.zip";
     download(name, zipStored(files), "application/zip");
@@ -527,6 +538,31 @@ export const memoryApi: ProjectApi = {
     if (!project.library.has(docId))
       throw new Error("That library document is not in the project.");
     project.library.delete(docId);
+  },
+  async listSlateSessions(path) {
+    requireProject(path);
+    return [...(slateMemory.get(path)?.values() ?? [])]
+      .map((session) => structuredClone(session))
+      .sort((a, b) => b.created.localeCompare(a.created));
+  },
+  async writeSlateSession(path, session) {
+    requireProject(path);
+    if (!/^[\w-]{1,80}$/u.test(session.id)) throw new Error("That session id is not valid.");
+    const sessions = slateMemory.get(path) ?? new Map<string, SlateSession>();
+    sessions.set(session.id, structuredClone(session));
+    slateMemory.set(path, sessions);
+  },
+  async deleteSlateSession(path, sessionId) {
+    requireProject(path);
+    slateMemory.get(path)?.delete(sessionId);
+  },
+  async loadIdeaBank(path) {
+    requireProject(path);
+    return normalizeBank(structuredClone(ideaMemory.get(path) ?? emptyBank()));
+  },
+  async writeIdeaBank(path, bank) {
+    requireProject(path);
+    ideaMemory.set(path, structuredClone(bank));
   },
 };
 

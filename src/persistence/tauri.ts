@@ -29,6 +29,7 @@ import type {
   SnapshotMeta,
 } from "@/data/types";
 import type { ContinuityState } from "@/data/continuityState";
+import { normalizeBank, type IdeaBank, type SlateSession } from "@/data/slate";
 import type { SuggestionFile } from "@/data/suggestions";
 import type { BeatTemplate, PlotBoard } from "@/data/plot";
 import type {
@@ -212,6 +213,14 @@ export const tauriApi: ProjectApi = {
     return searchIndex(db, query);
   },
   rebuildIndex: refreshIndex,
+  listSlateSessions: (path) => invoke<SlateSession[]>("list_slate_sessions", { path }),
+  writeSlateSession: (path, session: SlateSession) =>
+    invoke("write_slate_session", { path, session }),
+  deleteSlateSession: (path, id) => invoke("delete_slate_session", { path, id }),
+  async loadIdeaBank(path) {
+    return normalizeBank(await invoke<unknown>("load_idea_bank", { path }));
+  },
+  writeIdeaBank: (path, bank: IdeaBank) => invoke("write_idea_bank", { path, bank }),
 };
 
 async function indexScene(

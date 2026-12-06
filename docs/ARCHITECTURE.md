@@ -65,6 +65,10 @@ Phase 2 canon, maps, timelines, and graphs should land as new folders under `src
   maps/
   timelines/
   assets/
+  slate/
+    sessions/
+      <session-id>.md   (Blank Slate free writing, with stars and sprints in front matter)
+    ideas.json          (the idea bank)
   .joy/
     index.sqlite
     ui.json         (last open scene)
@@ -90,6 +94,8 @@ words: 0
 `kind` is `series`, `book`, `chapter`, or `scene`. `parent` is omitted on a series. `order` is the sibling index.
 
 The folder layout follows the parent chain. Front matter is authoritative for identity. On a move, Joy renames the file or directory so the folders match the binder. A full scan on open rebuilds the in-memory tree from front matter, so a rebuilt index does not depend on the SQLite file being intact.
+
+Blank Slate sits outside the series tree on purpose. A session is never part of a book, is not indexed with the manuscript, and is not exported with it. Sending an idea from the bank into a book copies it there as a new scene, a plot card, or a canon entry; the session and the bank entry are left as they were, apart from a note on the idea of where it was sent.
 
 Canon entries, when they arrive, will be Markdown with YAML front matter under `canon/<type>/<id>.md`, as the product brief describes. Images will be files under `assets/` or beside a map. The Phase 1 writer does not invent those files yet.
 

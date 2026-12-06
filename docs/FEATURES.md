@@ -96,6 +96,15 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [ ] Speech-to-text and handwriting import. Not part of this pass
 - [ ] Character interviews as a separate desk. Brainstorm covers character, plot, and what-if questions
 
+## Blank Slate
+
+- [x] Its own icon in the rail, not a series. A plain free-writing page with no AI while typing, a live word count, and an optional sprint timer (5, 10, 15, or 25 minutes) that records the words written
+- [x] New idea button (Ctrl or Cmd + Enter) drops a marker line, so one sitting can hold several ideas. The ideas in a session are listed under the page
+- [x] Every session is kept as a dated page under `slate/sessions/`, searchable from the session list, with stars on good passages. Empty sessions are not saved. Delete asks first
+- [x] Idea bank: bank a piece or a starred passage by hand, add an idea from scratch, edit, drop, search, and filter by not placed or sent
+- [x] Send to a book in one click: as a draft scene (in a chosen chapter, or a new chapter called From Blank Slate), a plot card, or a canon card. The idea is copied; the session is never changed
+- [x] Pull it apart (Pioneer): the model splits a session into ideas, which land in the idea bank. Same send preview, Stop, and gates as the other AI desks: Sanctuary and AI off block it, and the model never edits the session or a book. Classic has no button and no AI
+
 ## Explicitly out of scope
 
 - [ ] Accounts, servers, cloud sync, co-writing, phone apps, payments
