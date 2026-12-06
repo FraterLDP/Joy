@@ -271,7 +271,7 @@ test("Connected uses the chosen provider and explains a rejected API key", async
   await brainstorm(page);
   await page.getByRole("button", { name: "Plot", exact: true }).last().click();
   const preview = page.getByRole("dialog", { name: "Send preview" });
-  await expect(preview).toContainText("Connected · openai");
+  await expect(preview).toContainText("Connected · OpenAI API · story");
   expect(key).toBe("");
   await preview.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Check your API key");
@@ -422,4 +422,80 @@ test("Composition applies a punctuation suggestion only on request", async ({ pa
   await page.getByRole("button", { name: "Apply spacing change" }).click();
   await expect(manuscript).toHaveText("Wait, Maeve.");
   await expect(page.getByText(/Saved$/)).toBeVisible();
+});
+
+test("Writing chat lists Claude and ChatGPT and sends only to the selected approved model", async ({
+  page,
+}) => {
+  await openDesk(page);
+  await openSettings(page);
+  await page.getByLabel("AI privacy").selectOption("connected");
+  await page.getByLabel("Model host").selectOption("anthropic");
+  await page.getByLabel("Model name").fill("claude-story");
+  await page.getByLabel("API key", { exact: true }).fill("fake-claude-key");
+  await page.getByLabel("API key", { exact: true }).blur();
+  await page.evaluate(() => {
+    const calls: { command: string; payload: unknown }[] = [];
+    const profile = { clientId: "oaiapp_fixture", label: "Writer" };
+    const status = { active: profile, saved: [profile] };
+    Object.assign(window, {
+      joyTestCalls: calls,
+      __TAURI_INTERNALS__: {
+        invoke: async (command: string, payload: unknown) => {
+          calls.push({ command, payload });
+          switch (command) {
+            case "chatgpt_status":
+              return { active: null, saved: [] };
+            case "chatgpt_sign_in":
+              return status;
+            case "chatgpt_models":
+              return [{ slug: "gpt-story", display_name: "GPT Story" }];
+            case "list_chats":
+              return [];
+            case "chat_file":
+              return null;
+            case "chatgpt_complete":
+              return "ChatGPT replied with a plot suggestion.";
+          }
+          throw new Error("Unexpected native command: " + command);
+        },
+      },
+    });
+  });
+  const accountPanel = page.getByRole("region", { name: "ChatGPT account" });
+  // Reopen the panel after installing the desktop command mock.
+  await writing(page);
+  await openSettings(page);
+  await accountPanel.getByRole("button", { name: "Continue with ChatGPT" }).click();
+  await expect(accountPanel).toContainText("Signed in as Writer");
+  await writing(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const drawer = page.getByRole("complementary", { name: "Writing chat" });
+  const models = drawer.getByRole("combobox", { name: "Chat model" });
+  await expect(models).toContainText("Claude · claude-story");
+  await models.selectOption({ label: "ChatGPT · GPT Story" });
+  await expect(drawer.getByText("Using ChatGPT plan", { exact: true })).toBeVisible();
+  await drawer.getByLabel("Message", { exact: true }).fill("Help me develop the subplot.");
+  await drawer.getByRole("button", { name: "Send message" }).click();
+  const preview = page.getByRole("dialog", { name: "Send preview" });
+  await expect(preview).toContainText("ChatGPT · GPT Story");
+  const sends = () =>
+    page.evaluate(() =>
+      (window as unknown as { joyTestCalls: { command: string; payload: unknown }[] }).joyTestCalls
+        .filter((call) => call.command === "chatgpt_complete")
+        .map((call) => call.payload),
+    );
+  expect(await sends()).toEqual([]);
+  await preview.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(drawer.getByRole("log")).toContainText("ChatGPT replied with a plot suggestion.");
+  expect(await sends()).toMatchObject([
+    { account: "oaiapp_fixture", model: "gpt-story", input: [{ role: "user" }] },
+  ]);
+  await models.selectOption({ label: "Claude · claude-story" });
+  await drawer.getByLabel("Message", { exact: true }).fill("Check the character arc.");
+  await drawer.getByRole("button", { name: "Send message" }).click();
+  await expect(preview).toContainText("Claude · claude-story");
+  await expect(preview).not.toContainText("ChatGPT replied with a plot suggestion.");
+  await preview.getByRole("button", { name: "Cancel" }).click();
+  expect(await sends()).toHaveLength(1);
 });

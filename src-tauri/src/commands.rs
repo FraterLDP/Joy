@@ -328,11 +328,19 @@ pub fn write_suggestions(path: String, file: suggestions::SuggestionFile) -> Res
 
 #[tauri::command]
 pub fn keychain_set(account: String, secret: String) -> Result<(), String> {
+    #[cfg(feature = "pioneer")]
+    if account.eq_ignore_ascii_case(crate::chatgpt::KEY_ACCOUNT) {
+        return Err("That credential is managed by Joy.".into());
+    }
     crate::keychain::set_secret(&account, &secret)
 }
 
 #[tauri::command]
 pub fn keychain_get(account: String) -> Result<Option<String>, String> {
+    #[cfg(feature = "pioneer")]
+    if account.eq_ignore_ascii_case(crate::chatgpt::KEY_ACCOUNT) {
+        return Err("That credential is managed by Joy.".into());
+    }
     crate::keychain::get_secret(&account)
 }
 

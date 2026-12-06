@@ -43,6 +43,7 @@ export function contextPlan(
   ai: ProjectAi,
   canon: boolean,
   entries: PacketSource["entries"],
+  providerKey?: string,
 ) {
   const chapters = new Map(
     project.nodes.filter((node) => node.kind === "chapter").map((node) => [node.id, node.parentId]),
@@ -51,7 +52,7 @@ export function contextPlan(
   const visibleEntries = canon ? selectById(entries, ai.context.entryIds) : [];
   const key = JSON.stringify([
     ai.privacy,
-    ai.host,
+    providerKey ?? ai.host,
     scope,
     canon,
     scenes.map(({ id, parentId }) => [id, parentId, chapters.get(parentId ?? "")]).sort(),

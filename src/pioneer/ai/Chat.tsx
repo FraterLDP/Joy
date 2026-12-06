@@ -17,6 +17,8 @@ import {
   type Turn,
 } from "./chatStorage";
 import { checkModel } from "./providers";
+import { completeWithChatGpt, useChatGpt, useLoadChatGpt } from "./chatgpt";
+import { chatTargets, type ChatTarget } from "./chatTargets";
 import "./chat.css";
 
 const starters = [
@@ -188,6 +190,7 @@ interface Pending {
   packet: AiPacket;
   turn: Turn;
   base: Turn[];
+  target: ChatTarget;
   policy: string;
 }
 
@@ -206,6 +209,13 @@ function ConversationPanel({
 }) {
   const ai = project.manifest.ai ?? defaultProjectAi();
   const memory = ai.dontSaveChatHistory ?? false;
+  useLoadChatGpt();
+  const account = useChatGpt((state) => state.active?.clientId ?? null);
+  const models = useChatGpt((state) => state.models);
+  const [modelChoice, setModelChoice] = useState("");
+  const targets = chatTargets(ai, account, models);
+  const target = modelChoice ? targets.find((item) => item.key === modelChoice) : targets[0];
+  const providerKey = target?.kind === "chatgpt" ? target.key : undefined;
   const scene = useProject((state) => state.scene);
   const worldPath = useWorld((state) => state.path);
   const entries = useWorld((state) => state.bundle.entries);
@@ -237,7 +247,8 @@ function ConversationPanel({
     scope,
     ai,
     canon,
-    worldPath === project.path ? entries : [],
+    worldPath === project.path ? entries.filter((entry) => !entry.secret) : [],
+    providerKey,
   );
   const summaryScope = scope === "book" || scope === "series";
   const wordEstimate = plan.scenes.reduce((sum, node) => sum + node.wordCount, 0);
@@ -288,6 +299,7 @@ function ConversationPanel({
     return (
       current &&
       policy(current) === value &&
+      (target?.kind !== "chatgpt" || useChatGpt.getState().active?.clientId === target.account) &&
       (!focus || current.manifest.ai?.allowChatInFocus) &&
       contextPlan(
         current,
@@ -295,7 +307,10 @@ function ConversationPanel({
         scope,
         ai,
         canon,
-        currentWorld.path === current.path ? currentWorld.bundle.entries : [],
+        currentWorld.path === current.path
+          ? currentWorld.bundle.entries.filter((entry) => !entry.secret)
+          : [],
+        providerKey,
       ).key === context
     );
   }
@@ -326,13 +341,16 @@ function ConversationPanel({
 
   async function send(pending: Pending, controller: AbortController) {
     const signal = controller.signal;
-    checkModel(ai);
+    const model = pending.target;
+    if (model.kind === "configured") checkModel(ai);
     const apiKey =
-      ai.privacy === "connected" ? (currentKey(ai.host) ?? (await rememberKey(ai.host))) : null;
+      model.kind === "configured" && ai.privacy === "connected"
+        ? (currentKey(ai.host) ?? (await rememberKey(ai.host)))
+        : null;
     signal.throwIfAborted();
     if (!stillAllowed(pending.policy, pending.turn.context))
       throw new Error("The available context changed. Review your message again.");
-    if (ai.privacy === "connected" && !apiKey)
+    if (model.kind === "configured" && ai.privacy === "connected" && !apiKey)
       throw new Error("Add your API key in AI settings, then retry.");
 
     setPreview(null);
@@ -354,12 +372,10 @@ function ConversationPanel({
     if (!stillAllowed(pending.policy, pending.turn.context))
       throw new Error("The available context changed. Review your message again.");
 
-    const answer = await sendPacket(pending.packet, {
-      host: ai.host,
-      model: ai.model,
-      apiKey,
-      signal,
-    });
+    const answer =
+      model.kind === "chatgpt"
+        ? await completeWithChatGpt(pending.packet, model, project.path, signal)
+        : await sendPacket(pending.packet, { host: ai.host, model: ai.model, apiKey, signal });
     signal.throwIfAborted();
     if (!stillAllowed(pending.policy, pending.turn.context)) return;
     if (!answer.trim())
@@ -400,6 +416,10 @@ function ConversationPanel({
     retry = false,
   ) {
     if (disabled || !text.trim()) return;
+    if (!target) {
+      setNote("Choose a chat model or connect one in AI settings.");
+      return;
+    }
     const selected =
       attachment && plan.scenes.some((node) => node.id === attachment.sceneId)
         ? attachment.text
@@ -430,7 +450,7 @@ function ConversationPanel({
         scenes: sources,
       });
       packet.history = historyFor(base, plan.key);
-      const pending = { packet, turn, base, policy: snapshot };
+      const pending = { packet, turn, base, policy: snapshot, target };
       const gate = gateAi({ edition: "pioneer", ...ai, confirmed: false });
       if (gate.action === "preview") setPreview(pending);
       else if (gate.action === "send") await send(pending, controller);
@@ -622,6 +642,30 @@ function ConversationPanel({
           prepare(question);
         }}
       >
+        <div className="chat-model">
+          <label className="field">
+            <span>Model</span>
+            <select
+              aria-label="Chat model"
+              value={target?.key ?? ""}
+              disabled={disabled}
+              onChange={(event) => setModelChoice(event.target.value)}
+            >
+              {!target ? <option value="">Choose a model</option> : null}
+              {targets.map((choice) => (
+                <option key={choice.key} value={choice.key}>
+                  {choice.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {target?.kind === "chatgpt" ? <p className="quiet">Using ChatGPT plan</p> : null}
+          {targets.length === 0 ? (
+            <p className="quiet">
+              Connect a model in <SettingsLink />.
+            </p>
+          ) : null}
+        </div>
         <div className="chat-controls">
           <label className="field">
             <span>Manuscript scope</span>
@@ -720,7 +764,8 @@ function ConversationPanel({
           <div className="welcome-card chat-preview">
             <h2>This will be sent</h2>
             <p className="quiet">
-              {ai.privacy === "vault" ? "Vault" : "Connected"} · {ai.host || "No host selected"}
+              {ai.privacy === "vault" ? "Vault" : "Connected"} · {preview.target.label}
+              {preview.target.kind === "chatgpt" ? " · Using ChatGPT plan" : ""}
               {summaryScope && plan.scenes.length ? " · Includes local chapter summaries" : ""}
             </p>
             <h3>Message</h3>
