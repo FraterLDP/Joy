@@ -1,14 +1,25 @@
 {
   "$schema": "../../gen/schemas/desktop-schema.json",
   "identifier": "pioneer",
-  "description": "Pioneer Joy: classic permissions plus the HTTP plugin for a future optional model connection.",
+  "description": "Pioneer Joy: local project tools and access to the supported AI model endpoints.",
   "windows": ["main"],
   "permissions": [
     "core:default",
     "dialog:default",
     "sql:default",
     "sql:allow-execute",
-    "http:default",
+    {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "http://127.0.0.1:11434/api/chat" },
+        { "url": "http://127.0.0.1:11434/api/tags" },
+        { "url": "http://127.0.0.1:1234/v1/chat/completions" },
+        { "url": "http://127.0.0.1:1234/v1/models" },
+        { "url": "https://api.anthropic.com/v1/messages" },
+        { "url": "https://api.openai.com/v1/chat/completions" },
+        { "url": "https://generativelanguage.googleapis.com/v1beta/models/*" }
+      ]
+    },
     "updater:default"
   ]
 }

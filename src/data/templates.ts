@@ -43,6 +43,16 @@ export const BUILTIN_TEMPLATES: EntryTemplate[] = [
     fields: [field("purpose", "Purpose"), field("stance", "Stance"), field("seat", "Seat")],
   },
   {
+    id: "deity",
+    name: "Deity",
+    slug: "deity",
+    fields: [
+      field("domain", "Domain"),
+      field("worshippers", "Worshipped by"),
+      field("signs", "Signs and symbols"),
+    ],
+  },
+  {
     id: "item",
     name: "Item",
     slug: "item",

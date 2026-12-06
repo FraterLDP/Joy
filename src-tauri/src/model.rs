@@ -82,6 +82,10 @@ pub struct ProjectAi {
     pub model: String,
     #[serde(default)]
     pub context: AiContext,
+    #[serde(default)]
+    pub allow_chat_in_focus: bool,
+    #[serde(default)]
+    pub dont_save_chat_history: bool,
 }
 
 fn ai_off() -> String {
@@ -97,6 +101,8 @@ impl Default for ProjectAi {
             host: String::new(),
             model: String::new(),
             context: AiContext::default(),
+            allow_chat_in_focus: false,
+            dont_save_chat_history: false,
         }
     }
 }

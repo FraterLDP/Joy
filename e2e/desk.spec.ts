@@ -109,6 +109,49 @@ test("adds a canon entry, a map pin, a timeline event, and a beat sheet", async 
   await expect(page.getByText("The world as it stands")).toBeVisible();
 });
 
+test("plot board adds, edits and deletes cards, and renames and deletes plot lines", async ({
+  page,
+}) => {
+  await openDesk(page);
+  await page.getByRole("button", { name: "Plot", exact: true }).click();
+  await expect(page.getByText(/Click \+ in any square to add a card/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Add a card to Main, Chapter 1" }).click();
+  const editor = page.getByRole("form", { name: "Plot card" });
+  const title = editor.getByLabel("Title");
+  await expect(title).toBeFocused();
+  await expect(title).toHaveValue("New card");
+  await title.fill("The lamp");
+  await expect(page.getByRole("button", { name: /The lamp/ })).toBeVisible();
+  await expect(page.getByText(/Click \+ in any square to add a card/)).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Add a plot line" }).click();
+  await page.getByRole("button", { name: "Rename plot line Plot line" }).click();
+  const name = page.getByLabel("Plot line name");
+  await name.fill("Harbor");
+  await name.press("Enter");
+  await expect(page.getByRole("button", { name: "Rename plot line Harbor" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Add a card to Harbor, Unplaced" }).click();
+  await editor.getByLabel("Title").fill("Night watch");
+  await editor.getByRole("button", { name: "Close" }).click();
+
+  await page.getByRole("button", { name: "Plot line options for Harbor" }).click();
+  await page.getByRole("button", { name: "Color #3d5a73" }).click();
+  await page.getByRole("button", { name: "Delete plot line" }).click();
+  await expect(page.getByText(/Its 1 card moves to Main/)).toBeVisible();
+  await page.getByRole("button", { name: "Delete plot line" }).click();
+  await expect(page.getByRole("button", { name: "Rename plot line Harbor" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Night watch/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Plot line options for Main" })).toBeVisible();
+
+  await page.getByRole("button", { name: /The lamp/ }).click();
+  await editor.getByRole("button", { name: "Delete card" }).click();
+  await editor.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByRole("button", { name: /The lamp/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Draft cards from chapters" })).toHaveCount(0);
+});
+
 test("continuity warning hides the suggestion and proactive shows it", async ({ page }) => {
   await openDesk(page);
   await page.getByLabel("Manuscript").click();
@@ -162,6 +205,50 @@ test("imports a markdown file and a docx file", async ({ page }) => {
   await expect(page.getByText(/Found \d+ chapters\./)).toBeVisible();
   await page.getByRole("button", { name: "Add to this book" }).click();
   await expect(page.getByText("Added the chapters to this book.")).toBeVisible();
+});
+
+test("imports into a new book with front matter and a chosen entry type", async ({ page }) => {
+  await openDesk(page);
+  // A new project names its first book on its own, not after the series.
+  await expect(page.locator(".binder-tree").getByTitle("Book 1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByLabel("Import a file").setInputFiles({
+    name: "Nemeton.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from(
+      [
+        "NEMETON",
+        "Copyright 2026.",
+        "**Prologue**",
+        "Brigid said the grove was old. Brigid said it twice.",
+        "Chapter Forty-Seven",
+        "If you stay, we eat. What now? There was rain.",
+      ].join("\n\n"),
+    ),
+  });
+  await expect(page.getByText("Found 2 chapters.")).toBeVisible();
+  const front = page.getByRole("checkbox", { name: /Front matter/ });
+  await expect(front).toBeChecked();
+  await front.uncheck();
+  await expect(
+    page.locator(".import-panel li").filter({ hasText: /^Chapter Forty-Seven \d+ words$/ }),
+  ).toBeVisible();
+  await expect(page.locator(".import-panel li").filter({ hasText: /^Prologue/ })).toBeVisible();
+  for (const word of ["You", "If", "What", "There", "We"]) {
+    await expect(page.getByRole("strong").filter({ hasText: new RegExp(`^${word}$`) })).toHaveCount(
+      0,
+    );
+  }
+
+  await page.getByLabel("Add to book").selectOption({ label: "New book" });
+  await expect(page.getByLabel("New book title")).toHaveValue("Nemeton");
+  await page.getByRole("button", { name: "Add to this book" }).click();
+  await expect(page.getByText("Added the chapters to this book.")).toBeVisible();
+  await expect(page.getByLabel("Add to book")).toHaveCount(0);
+
+  await page.getByLabel("Entry type for Brigid").selectOption("deity");
+  await page.getByRole("button", { name: "Accept" }).first().click();
+  await expect(page.getByRole("strong").filter({ hasText: /^Brigid$/ })).toHaveCount(0);
 });
 
 test("focus mode ends on the button, words, pages, and a timer", async ({ page }) => {
@@ -220,4 +307,63 @@ test("a one-minute focus timer ends without waiting a minute", async ({ page }) 
   await page.clock.fastForward(60_000);
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.getByRole("button", { name: "Keep writing" }).click();
+});
+
+test("Classic rescans an existing manuscript and restores a rejected canon name", async ({
+  page,
+}) => {
+  await openDesk(page);
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.insertText(
+    "At dawn, Caelen crossed the courtyard. By noon, Caelen had returned.",
+  );
+  await expect(page.getByText(/· Saved$/)).toBeVisible();
+  await page.getByRole("button", { name: "World", exact: true }).click();
+  await page.getByRole("button", { name: "Fill from book", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Fill cards with AI" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Scan chapters for names" }).click();
+  const proposals = page.getByRole("region", { name: "Proposed cards" });
+  await expect(proposals).toContainText("Caelen");
+  await proposals.getByRole("button", { name: "Reject", exact: true }).click();
+  await expect(proposals).toHaveCount(0);
+  await page.getByText(/Set-aside names/).click();
+  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await page.getByRole("button", { name: "Scan chapters for names" }).click();
+  await expect(proposals).toContainText("Caelen");
+  await proposals.getByRole("button", { name: "Accept", exact: true }).click();
+  await page.getByRole("button", { name: "Wiki", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Caelen/ })).toBeVisible();
+});
+
+test("Classic Library stores guides offline, indexes search as Library, and confirms delete", async ({
+  page,
+}) => {
+  await openDesk(page);
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page.getByLabel("Add library files").setInputFiles({
+    name: "Harbor Style Sheet.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from("Keep maritime terms authentic and avoid anachronisms.\n"),
+  });
+  await expect(page.getByLabel("Document title")).toHaveValue("Harbor Style Sheet");
+  await page.getByLabel("Add tag").fill("style");
+  await page.getByRole("button", { name: "Add tag" }).click();
+
+  await page.getByRole("button", { name: "New note" }).click();
+  await page.getByLabel("Note title").fill("Tide Tables");
+  await page.getByLabel("Note content").fill("High water reaches the jetty at dusk.");
+  await page.getByRole("button", { name: "Save note" }).click();
+  await expect(page.getByLabel("Document title")).toHaveValue("Tide Tables");
+
+  await page.getByLabel("Search", { exact: true }).fill("anachronisms");
+  const hit = page.locator(".search-hits button").filter({ hasText: "Harbor Style Sheet" });
+  await expect(hit).toBeVisible();
+  await expect(hit).toContainText("Library");
+  await hit.click();
+  await expect(page.getByLabel("Document title")).toHaveValue("Harbor Style Sheet");
+
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByText(/Delete “Harbor Style Sheet”/)).toBeVisible();
+  await page.getByRole("button", { name: "Confirm delete" }).click();
+  await expect(page.getByRole("button", { name: /Harbor Style Sheet/ })).toHaveCount(0);
 });

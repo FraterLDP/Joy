@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
-import { aiAvailable } from "@joy/ai";
+import { aiAvailable, AskSelection, WritingChat, WritingChatButton } from "@joy/ai";
 import { AskBox } from "@/components/AskBox";
 import { repeatedNewNames } from "@/data/focus";
-import { defaultProjectAi } from "@/data/types";
 import { fieldsFor } from "@/data/templates";
 import { sessionWords, useProject } from "@/state/project";
 import { useUi } from "@/state/ui";
@@ -14,6 +13,9 @@ import { IconClock } from "./Icons";
 import { PopoverPanel } from "./Popover";
 import { usePopover } from "./usePopover";
 import { SceneEditor } from "./SceneEditor";
+import { SceneSuggestions } from "./SuggestionCards";
+import { openSuggestions, suggestionsForScene } from "@/data/suggestions";
+import { useSuggestions } from "@/state/suggestions";
 import { TopBar } from "./TopBar";
 
 export function Composition() {
@@ -21,6 +23,8 @@ export function Composition() {
   const scene = useProject((state) => state.scene);
   const saveState = useProject((state) => state.saveState);
   const compare = useProject((state) => state.compare);
+  const sceneEpoch = useProject((state) => state.sceneEpoch);
+  const suggestionFile = useSuggestions((state) => state.file);
   const features = opened?.manifest.features;
   const baselines = useProject((state) => state.baselines);
   const liveWords = useProject((state) => state.liveWords);
@@ -44,6 +48,10 @@ export function Composition() {
   const maps = useWorld((state) => state.bundle.maps);
   const saveEntry = useWorld((state) => state.saveEntry);
   const saveMap = useWorld((state) => state.saveMap);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatSelection, setChatSelection] = useState<{ sceneId: string; text: string } | null>(
+    null,
+  );
   const [passed, setPassed] = useState<string[]>([]);
   const offer = useMemo(() => {
     if (!scene) return null;
@@ -157,7 +165,6 @@ export function Composition() {
           label="Ask the margin"
           purpose="Margin note"
           question="Leave a short note about this scene. Do not rewrite the prose."
-          ai={opened.manifest.ai ?? defaultProjectAi()}
           source={{
             entries: entries.map((entry) => ({
               id: entry.id,
@@ -171,8 +178,14 @@ export function Composition() {
         />
       </div>
     ) : null;
+  const claudeHere = scene ? suggestionsForScene(suggestionFile, scene.id).length : 0;
+  const claudeWaiting = openSuggestions(suggestionFile).length;
   const hasMargin =
-    features.marginNotes || features.continuity || Boolean(askMargin) || Boolean(offerCard);
+    features.marginNotes ||
+    features.continuity ||
+    Boolean(askMargin) ||
+    Boolean(offerCard) ||
+    claudeHere > 0;
 
   return (
     <div className="composition view">
@@ -204,6 +217,31 @@ export function Composition() {
               {saveText}
             </span>
           </div>
+        ) : null}
+        {import.meta.env.VITE_JOY_EDITION === "pioneer" ? (
+          <WritingChatButton
+            open={chatOpen}
+            onOpen={(open) => {
+              setChatSelection(null);
+              setChatOpen(open);
+            }}
+          />
+        ) : null}
+        {claudeWaiting > claudeHere ? (
+          <button
+            type="button"
+            className="ghost claude-waiting"
+            onClick={() => {
+              useUi.getState().setSection("settings");
+              requestAnimationFrame(() =>
+                document.getElementById("suggestions")?.scrollIntoView({ block: "start" }),
+              );
+            }}
+          >
+            {claudeWaiting === 1
+              ? "1 suggestion from Claude"
+              : `${claudeWaiting} suggestions from Claude`}
+          </button>
         ) : null}
         {scene && features.snapshots && !compare ? (
           <VersionsMenu
@@ -241,7 +279,7 @@ export function Composition() {
             </div>
           ) : (
             <SceneEditor
-              key={scene.id}
+              key={`${scene.id}:${sceneEpoch}`}
               scene={scene}
               notesEnabled={features.marginNotes}
               onDirty={markDirty}
@@ -253,6 +291,18 @@ export function Composition() {
                 useUi.getState().setSection("world");
               }}
               showMargin={hasMargin}
+              selectionAction={
+                import.meta.env.VITE_JOY_EDITION === "pioneer"
+                  ? (text) => (
+                      <AskSelection
+                        onAsk={() => {
+                          setChatSelection({ sceneId: scene.id, text });
+                          setChatOpen(true);
+                        }}
+                      />
+                    )
+                  : undefined
+              }
               header={
                 <input
                   key={scene.id}
@@ -265,7 +315,12 @@ export function Composition() {
                   }}
                 />
               }
-              marginTop={<ContinuityPanel />}
+              marginTop={
+                <>
+                  <SceneSuggestions />
+                  <ContinuityPanel />
+                </>
+              }
               marginBottom={
                 <>
                   {askMargin}
@@ -281,6 +336,16 @@ export function Composition() {
           </div>
         )}
       </div>
+      {import.meta.env.VITE_JOY_EDITION === "pioneer" ? (
+        <WritingChat
+          open={chatOpen}
+          onOpen={(open) => {
+            setChatSelection(null);
+            setChatOpen(open);
+          }}
+          selection={chatSelection}
+        />
+      ) : null}
     </div>
   );
 }

@@ -2,12 +2,20 @@ import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import Database from "@tauri-apps/plugin-sql";
 import {
+  deleteDocument,
   rebuildIndex,
   replaceSceneNotes,
   searchIndex,
+  serializeIndexWrite,
   upsertDocument,
   type Sql,
 } from "@/data/searchIndex";
+import {
+  libraryIndexDocument,
+  type LibraryDoc,
+  type LibraryDocInput,
+  type LibraryDocUpdate,
+} from "@/data/library";
 import { sqliteUrl } from "@/data/sqliteUrl";
 import type {
   BookExport,
@@ -75,9 +83,10 @@ function indexFor(projectPath: string): Promise<Sql> {
 }
 
 async function refreshIndex(projectPath: string): Promise<void> {
-  const dump = await invoke<IndexDump>("scan_index", { path: projectPath });
-  const db = await indexFor(projectPath);
-  await rebuildIndex(db, dump);
+  await serializeIndexWrite(sqliteUrl(projectPath), async () => {
+    const dump = await invoke<IndexDump>("scan_index", { path: projectPath });
+    await rebuildIndex(await indexFor(projectPath), dump);
+  });
 }
 
 export const tauriApi: ProjectApi = {
@@ -104,30 +113,24 @@ export const tauriApi: ProjectApi = {
     invoke<Manifest>("update_project", { path, update }),
   readScene: (path, id) => invoke<SceneContent>("read_scene", { path, id }),
   async writeScene(path, id, body, words, yjsBase64, notes, node) {
-    await invoke("write_scene", { path, id, body, words, yjsBase64, notes });
-    const db = await indexFor(path);
-    await upsertDocument(db, {
-      id,
-      kind: "scene",
-      title: node.title,
-      parentId: node.parentId,
-      path: node.path,
-      orderIndex: node.order,
-      wordCount: words,
-      updatedAt: new Date().toISOString(),
-      body,
+    return serializeIndexWrite(sqliteUrl(path), async () => {
+      await invoke("write_scene", { path, id, body, words, yjsBase64, notes });
+      await indexScene(path, id, body, words, notes, node);
     });
-    await replaceSceneNotes(
-      db,
-      id,
-      notes.map((note: MarginNote) => ({
-        id: note.id,
-        sceneId: id,
-        quote: note.quote,
-        body: note.body,
-        createdAt: note.created,
-      })),
-    );
+  },
+  async replaceSceneText(path, id, body, words, notes, node, label) {
+    return serializeIndexWrite(sqliteUrl(path), async () => {
+      const scene = await invoke<SceneContent>("replace_scene_text", {
+        path,
+        id,
+        body,
+        words,
+        notes,
+        label,
+      });
+      await indexScene(path, id, body, words, notes, node);
+      return scene;
+    });
   },
   createNode: (path, parentId, kind, title) =>
     invoke<NodeMeta>("create_node", { path, parentId, kind, title }),
@@ -179,9 +182,67 @@ export const tauriApi: ProjectApi = {
   writeSuggestions: (path, file: SuggestionFile) => invoke("write_suggestions", { path, file }),
   writeAsset: (path, fileName, bytesBase64) =>
     invoke<string>("write_asset", { path, fileName, bytesBase64 }),
+  listLibrary: (path) => invoke<LibraryDoc[]>("list_library", { path }),
+  readLibraryDoc: (path, id) => invoke<LibraryDoc>("read_library_doc", { path, id }),
+  async createLibraryDoc(path, input: LibraryDocInput) {
+    return serializeIndexWrite(sqliteUrl(path), async () => {
+      const created = await invoke<LibraryDoc>("create_library_doc", { path, input });
+      const db = await indexFor(path);
+      await upsertDocument(db, libraryIndexDocument(created));
+      return created;
+    });
+  },
+  async updateLibraryDoc(path, id, update: LibraryDocUpdate) {
+    return serializeIndexWrite(sqliteUrl(path), async () => {
+      const updated = await invoke<LibraryDoc>("update_library_doc", { path, id, update });
+      const db = await indexFor(path);
+      await upsertDocument(db, libraryIndexDocument(updated));
+      return updated;
+    });
+  },
+  async deleteLibraryDoc(path, id) {
+    return serializeIndexWrite(sqliteUrl(path), async () => {
+      await invoke("delete_library_doc", { path, id });
+      const db = await indexFor(path);
+      await deleteDocument(db, id);
+    });
+  },
   async search(path, query) {
     const db = await indexFor(path);
     return searchIndex(db, query);
   },
   rebuildIndex: refreshIndex,
 };
+
+async function indexScene(
+  path: string,
+  id: string,
+  body: string,
+  words: number,
+  notes: MarginNote[],
+  node: NodeMeta,
+) {
+  const db = await indexFor(path);
+  await upsertDocument(db, {
+    id,
+    kind: "scene",
+    title: node.title,
+    parentId: node.parentId,
+    path: node.path,
+    orderIndex: node.order,
+    wordCount: words,
+    updatedAt: new Date().toISOString(),
+    body,
+  });
+  await replaceSceneNotes(
+    db,
+    id,
+    notes.map((note: MarginNote) => ({
+      id: note.id,
+      sceneId: id,
+      quote: note.quote,
+      body: note.body,
+      createdAt: note.created,
+    })),
+  );
+}

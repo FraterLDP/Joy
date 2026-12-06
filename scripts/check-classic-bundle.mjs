@@ -12,8 +12,12 @@ try {
 
 const forbidden = [
   "JOY_PIONEER_AI_MODULE",
+  "plugin:http|fetch",
+  "Ask about selection",
+  "list_chats",
   "api.openai.com",
   "api.anthropic.com",
+  "generativelanguage.googleapis.com",
   "127.0.0.1:11434",
   "127.0.0.1:1234",
 ];

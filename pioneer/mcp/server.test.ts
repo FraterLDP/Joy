@@ -47,7 +47,7 @@ describe("local connector", () => {
       name: "propose_canon_update",
       arguments: { title: "Bram", body: "Mends nets." },
     });
-    expect(refused.body.result.content[0].text).toContain("read-only");
+    expect(refused.body.result.content[0].text).toContain("turned off");
     server.close();
 
     const writing = await startServer({ project: root, token: "desk-token", port: 0, write: true });

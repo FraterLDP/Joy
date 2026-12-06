@@ -27,8 +27,10 @@ export interface ProjectAi {
   sanctuary: boolean;
   privacy: "off" | "vault" | "connected";
   preview: boolean;
-  host: "" | "ollama" | "lmstudio" | "anthropic" | "openai";
+  host: "" | "ollama" | "lmstudio" | "anthropic" | "openai" | "gemini";
   model: string;
+  allowChatInFocus?: boolean;
+  dontSaveChatHistory?: boolean;
   context: AiContextChoice;
 }
 
@@ -158,6 +160,7 @@ export interface SearchHit {
   title: string;
   parentId: string | null;
   snippet: string;
+  label?: string;
 }
 
 export const defaultFeatures = (): Features => ({

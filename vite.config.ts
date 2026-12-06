@@ -10,6 +10,7 @@ const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  cacheDir: `node_modules/.vite-${edition}`,
   resolve: {
     alias: {
       "@": path.resolve(root, "src"),

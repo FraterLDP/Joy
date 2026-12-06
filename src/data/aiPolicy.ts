@@ -1,16 +1,40 @@
+import type { NodeMeta } from "./types";
+
 export type PrivacyLevel = "off" | "vault" | "connected";
-export type AiHost = "" | "ollama" | "lmstudio" | "anthropic" | "openai";
+export type AiHost = "" | "ollama" | "lmstudio" | "anthropic" | "openai" | "gemini";
 
 export interface AiCitation {
   id: string;
   title: string;
+  kind?: "entry" | "scene" | "library";
+}
+
+export interface AiMessage {
+  role: "user" | "assistant";
+  content: string;
 }
 
 export interface AiPacket {
+  history?: AiMessage[];
   purpose: string;
   prompt: string;
   sentText: string;
   citations: AiCitation[];
+  /** Replaces the default instruction to the model. Shown in the send preview. */
+  system?: string;
+  /** Longest answer to allow, in tokens. */
+  maxTokens?: number;
+  /** Ask a local model for a JSON answer. */
+  json?: boolean;
+  /** Context window to ask a local model for, in tokens. */
+  contextTokens?: number;
+}
+
+export interface SendOptions {
+  host: AiHost;
+  model: string;
+  apiKey: string | null;
+  signal?: AbortSignal;
 }
 
 export interface AiGateInput {
@@ -35,6 +59,7 @@ export interface PacketSource {
   question: string;
   entries: { id: string; title: string; entryType: string; body: string }[];
   scenes: { id: string; title: string; body: string }[];
+  library?: { id: string; title: string; body: string }[];
 }
 
 export function gateAi(input: AiGateInput): AiGate {
@@ -61,18 +86,46 @@ export function selectById<T extends { id: string }>(items: T[], ids: string[] |
   return items.filter((item) => allowed.has(item.id));
 }
 
+export function sceneAllowed(
+  nodes: ReadonlyMap<string, NodeMeta>,
+  id: string,
+  context: ContextChoice,
+) {
+  const scene = nodes.get(id);
+  const chapter = nodes.get(scene?.parentId ?? "");
+  const book = nodes.get(chapter?.parentId ?? "");
+  return (
+    scene?.kind === "scene" &&
+    chapter?.kind === "chapter" &&
+    book?.kind === "book" &&
+    (context.bookIds === null || context.bookIds.includes(book.id)) &&
+    (context.chapterIds === null || context.chapterIds.includes(chapter.id))
+  );
+}
+
 export function buildPacket(source: PacketSource): AiPacket {
   const entries = source.entries.map(
     (entry) => `Entry: ${entry.title} (${entry.entryType}, ${entry.id})\n${entry.body}`,
   );
   const scenes = source.scenes.map((scene) => `Scene: ${scene.title} (${scene.id})\n${scene.body}`);
+  const library = (source.library ?? []).map(
+    (doc) => `Library: ${doc.title} (${doc.id})\n${doc.body}`,
+  );
+  const seenLibrary = new Set<string>();
+  const libraryCitations: AiCitation[] = [];
+  for (const doc of source.library ?? []) {
+    if (seenLibrary.has(doc.id)) continue;
+    seenLibrary.add(doc.id);
+    libraryCitations.push({ id: doc.id, title: doc.title, kind: "library" });
+  }
   return {
     purpose: source.purpose,
     prompt: source.question,
-    sentText: [...entries, ...scenes].join("\n\n"),
+    sentText: [...entries, ...scenes, ...library].join("\n\n"),
     citations: [
       ...source.entries.map((entry) => ({ id: entry.id, title: entry.title })),
       ...source.scenes.map((scene) => ({ id: scene.id, title: scene.title })),
+      ...libraryCitations,
     ],
   };
 }
@@ -83,6 +136,8 @@ export interface SavedAi {
   preview: boolean;
   host: AiHost;
   model: string;
+  allowChatInFocus?: boolean;
+  dontSaveChatHistory?: boolean;
   context: ContextChoice;
 }
 
@@ -106,5 +161,7 @@ export function savedAi(ai: SavedAi): SavedAi {
     host: ai.host,
     model: ai.model,
     context: ai.context,
+    allowChatInFocus: ai.allowChatInFocus,
+    dontSaveChatHistory: ai.dontSaveChatHistory,
   };
 }

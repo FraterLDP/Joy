@@ -7,10 +7,17 @@ import {
   type AskInput,
   type PrivacyLevel,
   type SavedAi,
+  type SendOptions,
 } from "@/data/aiPolicy";
 import { isTauri } from "@/persistence/api";
 import { useProject } from "@/state/project";
-import { completeChat, listLocalModels } from "./providers";
+import { ChatGptSettings } from "./ChatGptSettings";
+import { ClaudeDesktopSettings } from "./ClaudeDesktop";
+import { useFollowProject } from "./followProject";
+import { modelFetch } from "./modelFetch";
+import { checkModel, completeChat, listLocalModels } from "./providers";
+
+export { ChatDesk, WritingChat, WritingChatButton, AskSelection } from "./Chat";
 
 export interface AiProvider {
   id: "none" | "local" | "apikey" | "mcp";
@@ -49,7 +56,8 @@ export function listProviders(): AiProvider[] {
       id: "apikey",
       label: "Connected",
       connected: false,
-      summary: "Your own Anthropic or OpenAI key. Text goes to that company under your account.",
+      summary:
+        "A ChatGPT plan for chat, or your own Anthropic, OpenAI, or Gemini key. Text goes to the selected provider.",
     },
     {
       id: "mcp",
@@ -64,11 +72,14 @@ export function prepareAsk(input: Omit<AskInput, "edition">) {
   return prepare({ ...input, edition: "pioneer" });
 }
 
-export async function sendPacket(
-  packet: AiPacket,
-  options: { host: AiHost; model: string; apiKey: string | null },
-): Promise<string> {
-  return completeChat(packet, options, fetch);
+export async function sendPacket(packet: AiPacket, options: SendOptions): Promise<string> {
+  const ai = useProject.getState().opened?.manifest.ai;
+  if (!ai || ai.sanctuary || ai.privacy === "off")
+    throw new Error("AI is unavailable for this project.");
+  if (ai.host !== options.host || ai.model !== options.model)
+    throw new Error("AI settings changed. Review the message again.");
+  checkModel(ai);
+  return completeChat(packet, options, modelFetch);
 }
 
 export async function holdKey(host: string, secret: string) {
@@ -91,11 +102,17 @@ export async function rememberKey(host: string): Promise<string | null> {
 }
 
 export async function detectModels(host: "ollama" | "lmstudio"): Promise<string[]> {
-  return listLocalModels(host, fetch);
+  return listLocalModels(host, modelFetch);
 }
 
 export function AiSettings() {
   return <PioneerSettings />;
+}
+
+/** Work that runs while Joy is open, outside any screen. */
+export function AiBackground() {
+  useFollowProject();
+  return null;
 }
 
 function PioneerSettings() {
@@ -134,7 +151,7 @@ function PioneerSettings() {
   const connector = connectorSteps(token || "the-token-shown-when-you-start");
 
   return (
-    <section>
+    <section id="ai-settings" tabIndex={-1}>
       <h2>AI</h2>
       <p className="quiet">
         Off sends nothing. Vault talks only to Ollama or LM Studio on this computer. Connected uses
@@ -218,6 +235,22 @@ function PioneerSettings() {
           {ai.preview ? "On" : "Off"}
         </button>
       </label>
+      <label className="toggle">
+        <input
+          type="checkbox"
+          checked={ai.allowChatInFocus ?? false}
+          onChange={(event) => save({ ...ai, allowChatInFocus: event.target.checked })}
+        />
+        Allow chat in focus
+      </label>
+      <label className="toggle">
+        <input
+          type="checkbox"
+          checked={ai.dontSaveChatHistory ?? false}
+          onChange={(event) => save({ ...ai, dontSaveChatHistory: event.target.checked })}
+        />
+        Don’t save chat history
+      </label>
       <label className="field">
         <span>Model host</span>
         <select
@@ -230,6 +263,7 @@ function PioneerSettings() {
           <option value="lmstudio">LM Studio (127.0.0.1:1234)</option>
           <option value="anthropic">Anthropic</option>
           <option value="openai">OpenAI</option>
+          <option value="gemini">Google Gemini</option>
         </select>
       </label>
       {ai.host === "ollama" || ai.host === "lmstudio" ? (
@@ -289,30 +323,17 @@ function PioneerSettings() {
       ) : null}
       <p className="quiet">
         Anthropic privacy: https://www.anthropic.com/legal/privacy. OpenAI privacy:
-        https://openai.com/privacy. Those pages are theirs. Joy does not open them for you.
+        https://openai.com/privacy. Google Gemini privacy: https://ai.google.dev/gemini-api/terms.
+        Those pages are theirs. Joy does not open them for you.
       </p>
-      <h2>Connector</h2>
+      <ChatGptSettings connected={ai.privacy === "connected" && !ai.sanctuary} />
+      <ClaudeDesktopSettings sealed={ai.sanctuary} />
+      <h2>Connector for other apps</h2>
       <p>
-        Starts a reader on this computer only. Other apps need the token. Write access is off until
-        you turn it on, and a write becomes a suggestion. Accept or reject it under Suggestions.
+        Claude Desktop doesn&apos;t need this. Other apps, such as Codex, connect to a reader on
+        this computer with a token. Suggestions follow the switch above, and each one waits for you
+        under Suggestions.
       </p>
-      <label className="toggle">
-        <span>Allow suggestions</span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={localStorage.getItem("joy-mcp-write") === "1"}
-          onClick={() => {
-            localStorage.setItem(
-              "joy-mcp-write",
-              localStorage.getItem("joy-mcp-write") === "1" ? "0" : "1",
-            );
-            setNote("Suggestion access is remembered on this computer, not in the project.");
-          }}
-        >
-          {localStorage.getItem("joy-mcp-write") === "1" ? "On" : "Off"}
-        </button>
-      </label>
       <button
         className="ghost"
         type="button"
@@ -390,18 +411,7 @@ function emptyAi(): SavedAi {
 }
 
 function connectorSteps(token: string): string {
-  return `Claude Desktop, claude_desktop_config.json:
-{
-  "mcpServers": {
-    "joy": {
-      "type": "http",
-      "url": "http://127.0.0.1:47321/mcp",
-      "headers": { "Authorization": "Bearer ${token}" }
-    }
-  }
-}
-
-Codex, ~/.codex/config.toml:
+  return `Codex, ~/.codex/config.toml:
 [mcp_servers.joy]
 url = "http://127.0.0.1:47321/mcp"
 

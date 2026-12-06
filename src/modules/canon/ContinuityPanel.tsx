@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { aiAvailable } from "@joy/ai";
 import { AskBox } from "@/components/AskBox";
-import { defaultProjectAi } from "@/data/types";
 import type { ContinuityState } from "@/data/continuityState";
 import { useProject } from "@/state/project";
 import { useWorld } from "@/state/world";
@@ -16,6 +15,11 @@ export function ContinuityPanel() {
   const [expanded, setExpanded] = useState<boolean | null>(null);
 
   if (!opened || !enabled) return null;
+  const context = opened.manifest.ai?.context;
+  const issues =
+    context && (context.bookIds || context.chapterIds || context.entryIds)
+      ? ""
+      : ` Open issues: ${open.map((issue) => issue.summary).join(" ")}`;
   const isOpen = expanded ?? open.length > 0;
 
   return (
@@ -52,10 +56,9 @@ export function ContinuityPanel() {
           purpose={state.mode === "proactive" ? "Suggest a fix" : "Flag a contradiction"}
           question={
             state.mode === "proactive"
-              ? `Suggest a fix the writer can accept or reject. Open issues: ${open.map((issue) => issue.summary).join(" ")}`
-              : `Point at contradictions and name the canon entry. Do not rewrite the scene. Open issues: ${open.map((issue) => issue.summary).join(" ")}`
+              ? `Suggest a fix the writer can accept or reject.${issues}`
+              : `Point at contradictions and name the canon entry. Do not rewrite the scene.${issues}`
           }
-          ai={opened.manifest.ai ?? defaultProjectAi()}
           source={{
             entries: entries.map((entry) => ({
               id: entry.id,
