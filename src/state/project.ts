@@ -51,6 +51,9 @@ interface ProjectState {
   clearSearch: () => void;
   rebuildIndex: () => Promise<void>;
   takeSnapshot: (label: string) => Promise<void>;
+  snapshotChapter: () => Promise<void>;
+  snapshotProject: () => Promise<void>;
+  removeSnapshot: (snapshotId: string) => Promise<void>;
   openCompare: (snapshotId: string) => Promise<void>;
   closeCompare: () => void;
   restoreSnapshot: (snapshotId: string) => Promise<void>;
@@ -306,6 +309,43 @@ export const useProject = create<ProjectState>((set, get) => ({
     try {
       const meta = await (await api()).takeSnapshot(opened.path, scene.id, label);
       set({ scene: { ...scene, snapshots: [meta, ...scene.snapshots] }, error: null });
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
+  },
+  async snapshotChapter() {
+    const { opened, scene } = get();
+    const chapterId = opened?.nodes.find((node) => node.id === scene?.id)?.parentId;
+    if (!opened || !scene || !chapterId) return;
+    try {
+      await (await api()).snapshotChapter(opened.path, chapterId, "Chapter");
+      const fresh = await (await api()).readScene(opened.path, scene.id);
+      set({ scene: fresh, error: null });
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
+  },
+  async snapshotProject() {
+    const { opened, scene } = get();
+    if (!opened || !scene) return;
+    try {
+      await (await api()).snapshotProject(opened.path, "Project");
+      const fresh = await (await api()).readScene(opened.path, scene.id);
+      set({ scene: fresh, error: null });
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
+  },
+  async removeSnapshot(snapshotId) {
+    const { opened, scene } = get();
+    if (!opened || !scene) return;
+    try {
+      await (await api()).deleteSnapshot(opened.path, snapshotId);
+      set({
+        scene: { ...scene, snapshots: scene.snapshots.filter((item) => item.id !== snapshotId) },
+        compare: get().compare?.id === snapshotId ? null : get().compare,
+        error: null,
+      });
     } catch (error) {
       set({ error: errorMessage(error) });
     }

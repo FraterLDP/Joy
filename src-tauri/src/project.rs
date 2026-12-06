@@ -422,6 +422,7 @@ pub fn take_snapshot(root: &Path, scene_id: &str, label: &str) -> AppResult<Snap
             words: scene.front.words,
             scene: Some(scene_id.to_string()),
             label: Some(label.clone()),
+            group: None,
         },
         body: scene.body.clone(),
     });
@@ -434,7 +435,67 @@ pub fn take_snapshot(root: &Path, scene_id: &str, label: &str) -> AppResult<Snap
         label,
         word_count: scene.front.words,
         created: now,
+        group: None,
     })
+}
+
+pub fn snapshot_chapter(root: &Path, chapter_id: &str, label: &str) -> AppResult<Vec<SnapshotMeta>> {
+    let docs = scan_docs(root)?;
+    let chapter = find(&docs, chapter_id)?;
+    if chapter.front.kind != "chapter" {
+        return Err(AppError::new("Choose a chapter to snapshot."));
+    }
+    let mut scenes: Vec<String> = docs
+        .iter()
+        .filter(|doc| {
+            doc.front.kind == "scene" && doc.front.parent.as_deref() == Some(chapter_id)
+        })
+        .map(|doc| doc.front.id.clone())
+        .collect();
+    scenes.sort();
+    snapshot_scenes(root, &scenes, label)
+}
+
+pub fn snapshot_project(root: &Path, label: &str) -> AppResult<Vec<SnapshotMeta>> {
+    let docs = scan_docs(root)?;
+    let mut scenes: Vec<String> = docs
+        .iter()
+        .filter(|doc| doc.front.kind == "scene")
+        .map(|doc| doc.front.id.clone())
+        .collect();
+    scenes.sort();
+    snapshot_scenes(root, &scenes, label)
+}
+
+fn snapshot_scenes(root: &Path, scene_ids: &[String], label: &str) -> AppResult<Vec<SnapshotMeta>> {
+    let group = Uuid::new_v4().to_string();
+    let mut made = Vec::new();
+    for scene_id in scene_ids {
+        let mut meta = take_snapshot(root, scene_id, label)?;
+        let mut docs = scan_docs(root)?;
+        let rel = canonical_rel(&docs, &meta.id)?;
+        let doc = find_mut(&mut docs, &meta.id)?;
+        doc.front.group = Some(group.clone());
+        let stored = doc.clone();
+        write_stored(root, &rel, &stored)?;
+        meta.group = Some(group.clone());
+        made.push(meta);
+    }
+    Ok(made)
+}
+
+pub fn delete_snapshot(root: &Path, snapshot_id: &str) -> AppResult<()> {
+    let docs = scan_docs(root)?;
+    let doc = find(&docs, snapshot_id)?;
+    if doc.front.kind != "snapshot" {
+        return Err(AppError::new("That file is not a snapshot."));
+    }
+    let rel = canonical_rel(&docs, snapshot_id)?;
+    let path = inside(root, &rel)?;
+    if path.is_file() {
+        fs::remove_file(path)?;
+    }
+    Ok(())
 }
 
 pub fn read_snapshot(root: &Path, snapshot_id: &str) -> AppResult<(SnapshotMeta, String)> {
@@ -449,6 +510,7 @@ pub fn read_snapshot(root: &Path, snapshot_id: &str) -> AppResult<(SnapshotMeta,
         label: doc.front.label.clone().unwrap_or_else(|| "Snapshot".into()),
         word_count: doc.front.words,
         created: doc.front.created.clone(),
+        group: doc.front.group.clone(),
     };
     Ok((meta, doc.body.clone()))
 }
@@ -588,6 +650,7 @@ fn snapshot_metas(docs: &[Stored], scene_id: &str) -> Vec<SnapshotMeta> {
             label: doc.front.label.clone().unwrap_or_else(|| "Snapshot".into()),
             word_count: doc.front.words,
             created: doc.front.created.clone(),
+            group: doc.front.group.clone(),
         })
         .collect();
     metas.sort_by(|a, b| b.created.cmp(&a.created));
@@ -614,6 +677,7 @@ fn blank(
             words: 0,
             scene: None,
             label: None,
+            group: None,
         },
         body: String::new(),
     }
@@ -1255,5 +1319,32 @@ mod tests {
         );
         assert!(one_save.as_millis() < 500, "one save took {} ms", one_save.as_millis());
         assert!(reopen.as_millis() < 3_000, "reopen took {} ms", reopen.as_millis());
+    }
+
+    #[test]
+    fn a_project_snapshot_can_be_compared_and_only_deleted_on_purpose() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = create_project(dir.path(), "History").unwrap();
+        let root = PathBuf::from(&project.path);
+        let book = project.nodes.iter().find(|node| node.kind == "book").unwrap().id.clone();
+        let chapter = project.nodes.iter().find(|node| node.kind == "chapter").unwrap().id.clone();
+        let first = scene_id(&project);
+        write_scene(&root, &first, "First line.", 2, None, &[]).unwrap();
+        let second = create_node(&root, Some(chapter.clone()), "scene", "Scene 2").unwrap();
+        write_scene(&root, &second.id, "Second line.", 2, None, &[]).unwrap();
+        let made = snapshot_project(&root, "Dawn").unwrap();
+        assert_eq!(made.len(), 2);
+        assert!(made.iter().all(|item| item.group.is_some()));
+        let chapter_snaps = snapshot_chapter(&root, &book, "Wrong").unwrap_err();
+        assert!(chapter_snaps.to_string().contains("chapter"));
+        let saved = snapshot_chapter(&root, &chapter, "Chapter dawn").unwrap();
+        assert_eq!(saved.len(), 2);
+        let (meta, body) = read_snapshot(&root, &made[0].id).unwrap();
+        assert_eq!(meta.label, "Dawn");
+        assert!(body == "First line." || body == "Second line.");
+        delete_snapshot(&root, &made[0].id).unwrap();
+        assert!(read_snapshot(&root, &made[0].id).is_err());
+        assert!(read_snapshot(&root, &made[1].id).is_ok());
+        assert_eq!(read_scene(&root, &first).unwrap().body, "First line.");
     }
 }

@@ -53,6 +53,17 @@ test("settings lists connector suggestions before any are accepted", async ({ pa
   await expect(page.getByText("No suggestions waiting.")).toBeVisible();
 });
 
+test("a scene snapshot stays until the writer removes it", async ({ page }) => {
+  await openDesk(page);
+  await page.getByRole("button", { name: "Snapshot scene" }).click();
+  await expect(page.getByText("Versions")).toBeVisible();
+  await page.getByRole("button", { name: /Snapshot ·/ }).click();
+  await expect(page.getByRole("heading", { name: "Snapshot" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to the page" }).click();
+  await page.getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByText("Versions")).toHaveCount(0);
+});
+
 test("creates a project, autosaves a scene, and keeps the words", async ({ page }) => {
   await openDesk(page);
   const pageBox = page.getByLabel("Manuscript");

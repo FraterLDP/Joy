@@ -59,6 +59,9 @@ export interface ProjectApi {
   ): Promise<NodeMeta[]>;
   deleteNode(path: string, id: string): Promise<NodeMeta[]>;
   takeSnapshot(path: string, sceneId: string, label: string): Promise<SnapshotMeta>;
+  snapshotChapter(path: string, chapterId: string, label: string): Promise<SnapshotMeta[]>;
+  snapshotProject(path: string, label: string): Promise<SnapshotMeta[]>;
+  deleteSnapshot(path: string, snapshotId: string): Promise<void>;
   readSnapshot(path: string, snapshotId: string): Promise<{ meta: SnapshotMeta; body: string }>;
   restoreSnapshot(path: string, sceneId: string, snapshotId: string): Promise<SceneContent>;
   readBook(path: string, bookId: string): Promise<BookExport>;
