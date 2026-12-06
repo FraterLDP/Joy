@@ -9,6 +9,7 @@ use crate::library;
 use crate::model::*;
 use crate::plot;
 use crate::project;
+use crate::slate;
 use crate::suggestions;
 use crate::world;
 
@@ -370,6 +371,31 @@ pub fn update_library_doc(
 #[tauri::command]
 pub fn delete_library_doc(path: String, id: String) -> Result<(), String> {
     library::delete_library_doc(Path::new(&path), &id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn list_slate_sessions(path: String) -> Result<Vec<slate::SlateSession>, String> {
+    slate::list_slate_sessions(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_slate_session(path: String, session: slate::SlateSession) -> Result<(), String> {
+    slate::write_slate_session(Path::new(&path), &session).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn delete_slate_session(path: String, id: String) -> Result<(), String> {
+    slate::delete_slate_session(Path::new(&path), &id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn load_idea_bank(path: String) -> Result<serde_json::Value, String> {
+    slate::load_idea_bank(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_idea_bank(path: String, bank: serde_json::Value) -> Result<(), String> {
+    slate::write_idea_bank(Path::new(&path), &bank).map_err(|error| error.to_string())
 }
 
 #[tauri::command]

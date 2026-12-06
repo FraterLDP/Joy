@@ -12,6 +12,7 @@ import type {
 import type { BeatTemplate, PlotBoard } from "@/data/plot";
 import type { ContinuityState } from "@/data/continuityState";
 import type { LibraryDoc, LibraryDocInput, LibraryDocUpdate } from "@/data/library";
+import type { IdeaBank, SlateSession } from "@/data/slate";
 import type { SuggestionFile } from "@/data/suggestions";
 import type {
   CanonEntry,
@@ -113,6 +114,12 @@ export interface ProjectApi {
   createLibraryDoc(path: string, input: LibraryDocInput): Promise<LibraryDoc>;
   updateLibraryDoc(path: string, id: string, update: LibraryDocUpdate): Promise<LibraryDoc>;
   deleteLibraryDoc(path: string, id: string): Promise<void>;
+  /** Blank Slate sessions, newest first. They sit outside every series. */
+  listSlateSessions(path: string): Promise<SlateSession[]>;
+  writeSlateSession(path: string, session: SlateSession): Promise<void>;
+  deleteSlateSession(path: string, id: string): Promise<void>;
+  loadIdeaBank(path: string): Promise<IdeaBank>;
+  writeIdeaBank(path: string, bank: IdeaBank): Promise<void>;
 }
 
 export function isTauri(): boolean {

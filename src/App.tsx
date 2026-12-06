@@ -11,10 +11,12 @@ import { Desk } from "@/components/TopBar";
 import { Welcome } from "@/components/Welcome";
 import { BrainstormPanel } from "@/modules/brainstorm/BrainstormPanel";
 import { LibraryView } from "@/modules/library/LibraryView";
+import { SlateView } from "@/modules/slate/SlateView";
 import { PlotView } from "@/modules/plot/PlotView";
 import { WorldView } from "@/modules/world/WorldView";
 import { useLibrary } from "@/state/library";
 import { useProject } from "@/state/project";
+import { useSlate } from "@/state/slate";
 import { applyTheme, useUi } from "@/state/ui";
 import { useWorld } from "@/state/world";
 
@@ -36,6 +38,7 @@ export function App() {
     if (projectPath) {
       void useWorld.getState().load(projectPath);
       void useLibrary.getState().load(projectPath);
+      void useSlate.getState().load(projectPath);
     }
   }, [projectPath]);
   useSuggestionWatch();
@@ -129,6 +132,7 @@ export function App() {
           </p>
         ) : null}
         {section === "composition" ? <Composition /> : null}
+        {section === "slate" ? <SlateView /> : null}
         {section === "plot" ? <PlotView /> : null}
         {section === "world" ? <WorldView /> : null}
         {section === "library" ? <LibraryView /> : null}

@@ -53,7 +53,10 @@ export function IconLibrary() {
     <Icon>
       <path {...common} d="M5 19.5V5.5A1.5 1.5 0 0 1 6.5 4h2A1.5 1.5 0 0 1 10 5.5v14" />
       <path {...common} d="M10 19.5V7a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 15 7v12.5" />
-      <path {...common} d="m15 19.5 3.6-13.2a1.2 1.2 0 0 1 1.5-.8l1 .3a1.2 1.2 0 0 1 .8 1.5L18.5 19.5" />
+      <path
+        {...common}
+        d="m15 19.5 3.6-13.2a1.2 1.2 0 0 1 1.5-.8l1 .3a1.2 1.2 0 0 1 .8 1.5L18.5 19.5"
+      />
       <path {...common} d="M4 19.5h16.5" />
     </Icon>
   );
@@ -124,6 +127,20 @@ export function IconPlus() {
   return (
     <Icon size={15}>
       <path {...common} d="M12 5v14M5 12h14" />
+    </Icon>
+  );
+}
+
+/** Blank Slate: a clean sheet with a spark at its corner. */
+export function IconSlate() {
+  return (
+    <Icon>
+      <path
+        {...common}
+        d="M6.5 4h7.5l4 4v10.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 18.5v-13A1.5 1.5 0 0 1 6.5 4Z"
+      />
+      <path {...common} d="M9 13.5h6M9 16.5h3.5" />
+      <path {...common} d="M10.5 6.8v3M9 8.3h3" />
     </Icon>
   );
 }
