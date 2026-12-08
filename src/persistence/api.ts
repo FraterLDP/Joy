@@ -32,6 +32,7 @@ export interface ProjectUpdate {
   sessionGoalWords?: number;
   lastSceneId?: string;
   ai?: Manifest["ai"];
+  dictionary?: string[];
 }
 
 export interface ProjectApi {

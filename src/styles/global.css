@@ -1164,6 +1164,122 @@ textarea {
   cursor: pointer;
 }
 
+.proofread-spelling {
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: color-mix(in srgb, var(--clay) 74%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.proofread-spelling:hover {
+  background: color-mix(in srgb, var(--clay-wash) 75%, transparent);
+  border-radius: 3px;
+}
+
+.proofread-punctuation {
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: color-mix(in srgb, var(--ember) 85%, transparent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.proofread-punctuation:hover {
+  background: color-mix(in srgb, var(--wash) 75%, transparent);
+  border-radius: 3px;
+}
+
+.proofread-popover {
+  position: absolute;
+  z-index: 35;
+  width: 264px;
+  border: 1px solid var(--field-line);
+  border-radius: 10px;
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-pop);
+  padding: 6px;
+  color: var(--ink);
+  font-size: 13px;
+  transform: translateX(-50%);
+  animation: pop-in 120ms ease-out;
+}
+
+.proofread-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 6px;
+  font-size: 11.5px;
+}
+
+.proofread-badge {
+  flex: none;
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.proofread-badge.spelling {
+  background: var(--clay-wash);
+  color: var(--clay-ink);
+}
+
+.proofread-badge.punctuation {
+  background: var(--wash);
+  color: var(--wash-ink);
+}
+
+.proofread-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.proofread-choice {
+  justify-content: space-between;
+  font-weight: 500;
+}
+
+.proofread-none {
+  margin: 0;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+.proofread-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 4px 8px 2px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+}
+
+.dictionary-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dictionary-chip button {
+  border: 0;
+  background: transparent;
+  padding: 0 2px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.dictionary-chip button:hover {
+  color: var(--clay-ink);
+}
+
 .format-float {
   position: absolute;
   z-index: 30;

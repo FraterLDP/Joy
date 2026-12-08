@@ -18,6 +18,7 @@ export default defineConfig({
         edition === "pioneer"
           ? path.resolve(root, "src/pioneer/ai/index.tsx")
           : path.resolve(root, "src/ai/stub.tsx"),
+      "@joy/dict-en": path.resolve(root, "node_modules/dictionary-en"),
     },
   },
   define: {

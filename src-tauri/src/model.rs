@@ -18,6 +18,8 @@ pub struct Features {
     pub secrets: bool,
     pub continuity: bool,
     pub focus_mode: bool,
+    #[serde(default = "preview_on")]
+    pub live_proofreading: bool,
     pub ai: bool,
 }
 
@@ -37,6 +39,7 @@ impl Default for Features {
             secrets: true,
             continuity: true,
             focus_mode: true,
+            live_proofreading: true,
             ai: false,
         }
     }
@@ -119,6 +122,8 @@ pub struct Manifest {
     pub session_goal_words: u32,
     #[serde(default)]
     pub ai: ProjectAi,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dictionary: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -273,6 +278,8 @@ pub struct ProjectUpdate {
     pub last_scene_id: Option<String>,
     #[serde(default)]
     pub ai: Option<ProjectAi>,
+    #[serde(default)]
+    pub dictionary: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -55,6 +55,7 @@ pub fn create_project(parent: &Path, name: &str) -> AppResult<OpenedProject> {
         features: Features::default(),
         session_goal_words: 500,
         ai: ProjectAi::default(),
+        dictionary: Vec::new(),
     };
     write_manifest(&root, &manifest)?;
 
@@ -106,6 +107,21 @@ pub fn update_project(root: &Path, update: ProjectUpdate) -> AppResult<Manifest>
     }
     if let Some(ai) = update.ai {
         manifest.ai = ai;
+    }
+    if let Some(dictionary) = update.dictionary {
+        let mut seen = HashSet::new();
+        let mut clean = Vec::new();
+        for raw in dictionary {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let key = trimmed.replace('’', "'").to_lowercase();
+            if seen.insert(key) {
+                clean.push(trimmed.to_string());
+            }
+        }
+        manifest.dictionary = clean;
     }
     manifest.updated = stamp();
     write_manifest(root, &manifest)?;

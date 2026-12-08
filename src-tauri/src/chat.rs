@@ -131,6 +131,7 @@ mod tests {
                     features: None,
                     session_goal_words: None,
                     last_scene_id: None,
+                    dictionary: None,
                 },
             )
             .unwrap()
