@@ -8,6 +8,8 @@ import { useUi } from "@/state/ui";
 import { useWorld } from "@/state/world";
 import { ContinuityPanel } from "@/modules/canon/ContinuityPanel";
 import type { NodeMeta } from "@/data/types";
+import { conflictsForScene } from "@/data/continuity";
+import { useContinuity } from "@/modules/canon/useContinuity";
 import { CompareView } from "./CompareView";
 import { IconClock } from "./Icons";
 import { PopoverPanel } from "./Popover";
@@ -41,6 +43,7 @@ export function Composition() {
   const restoreSnapshot = useProject((state) => state.restoreSnapshot);
   const updateGoal = useProject((state) => state.updateGoal);
   const entries = useWorld((state) => state.bundle.entries);
+  const continuityOpen = useContinuity().open;
   const sceneTitle = opened?.nodes.find((node) => node.id === scene?.id)?.title ?? "";
   const words = sessionWords({ baselines, opened, scene, liveWords });
   const goal = opened?.manifest.sessionGoalWords ?? 500;
@@ -275,6 +278,7 @@ export function Composition() {
                 onBack={closeCompare}
                 onRestore={() => void restoreSnapshot(compare.id)}
                 mentions={mentionList}
+                conflicts={scene ? conflictsForScene(continuityOpen, scene.id) : []}
               />
             </div>
           ) : (

@@ -274,6 +274,16 @@ export function editDistance(left: string, right: string): number {
   return rows[left.length]?.[right.length] ?? 99;
 }
 
+/** Open continuity issues that touch this scene, for the newer side of a compare. */
+export function conflictsForScene(
+  issues: { sceneIds: string[]; status: string; summary: string }[],
+  sceneId: string,
+): string[] {
+  return issues
+    .filter((issue) => issue.status === "open" && issue.sceneIds.includes(sceneId))
+    .map((issue) => issue.summary);
+}
+
 export function canonChanges(
   before: string,
   after: string,
