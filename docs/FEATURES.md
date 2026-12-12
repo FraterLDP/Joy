@@ -57,7 +57,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 ## Phase 4 — Canon engine and continuity
 
 - [x] Import DOCX, PDF, TXT, Markdown, and images
-- [x] Split an imported manuscript into chapters by headings
+- [x] Split an imported manuscript into chapters by headings. The count says "1 chapter" or "2 chapters"
 - [x] Rules-based extraction with no AI: candidate names, aliases, facts from typed fields
 - [x] Review screen to accept, merge, or reject entities
 - [x] Fill from book (World desk): rescan the chapters already in the project, one book or every book, without uploading again. Name cards land in a review list with a type picker, the chapter each name first shows up in, and Accept, Edit, Merge, Reject, and Accept all of a type

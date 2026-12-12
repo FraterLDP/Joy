@@ -88,7 +88,7 @@ export function ImportReview() {
     const hasFront = nextChapters.some((chapter) => chapter.frontMatter);
     setNote(
       nextChapters.length
-        ? `Found ${count} chapters.${hasFront ? " The text before the first heading is front matter." : ""}`
+        ? `Found ${count} ${count === 1 ? "chapter" : "chapters"}.${hasFront ? " The text before the first heading is front matter." : ""}`
         : "Nothing to split.",
     );
   }
