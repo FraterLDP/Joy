@@ -1,10 +1,12 @@
 import type { Proposal, ProposedField } from "./canonFill";
+import type { SuggestedLink } from "./extract";
 import type { PlotProposal } from "./plotFill";
 
 export type ReviewKind = "canon" | "plot";
 
 export interface ReviewFile {
   proposals: unknown[];
+  links?: unknown[];
 }
 
 export function emptyReview(): ReviewFile {
@@ -93,6 +95,22 @@ export function normalizePlotProposals(raw: unknown): PlotProposal[] {
       chapterTitle: text(record.chapterTitle, 120),
       plotline: text(record.plotline, 80) || "Main",
     });
+  }
+  return out;
+}
+
+export function normalizeLinks(raw: unknown): SuggestedLink[] {
+  if (!Array.isArray(raw)) return [];
+  const out: SuggestedLink[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as Record<string, unknown>;
+    const left = text(record.left, 120).trim();
+    const right = text(record.right, 120).trim();
+    if (!left || !right || left.toLowerCase() === right.toLowerCase()) continue;
+    const count =
+      typeof record.count === "number" && record.count > 0 ? Math.round(record.count) : 1;
+    out.push({ left, right, count, sample: text(record.sample, 180) });
   }
   return out;
 }

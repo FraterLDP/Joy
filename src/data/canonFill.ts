@@ -1,4 +1,11 @@
-import { extractCandidates, stripNamePossessive, type KnownName } from "./extract";
+import {
+  extractCandidates,
+  mergeSuggestedLinks,
+  stripNamePossessive,
+  type KnownName,
+  type ManuscriptReading,
+  type SuggestedLink,
+} from "./extract";
 import { childrenOf } from "./tree";
 import { fieldsFor, templatesFor, type EntryTemplate } from "./templates";
 import type { NodeMeta } from "./types";
@@ -598,6 +605,44 @@ export function withoutDismissed(proposals: Proposal[], dismissed: string[]): Pr
   const set = new Set(dismissed.map((name) => normalizeName(name)));
   return proposals.filter((proposal) => !set.has(normalizeName(proposal.name)));
 }
+
+/** Cards for the review list: characters, places, mention counts, and a sample sentence. */
+export function proposalsFromReading(
+  reading: ManuscriptReading,
+  templates: EntryTemplate[],
+): Proposal[] {
+  const seen = new Map(reading.appearances.map((item) => [item.name, item]));
+  const card = (
+    candidate: ManuscriptReading["characters"][number],
+    entryType: string,
+  ): Proposal => {
+    const where = seen.get(candidate.name);
+    const sources = where ? [...new Set([where.first, where.last].filter(Boolean))] : [];
+    return {
+      key: normalizeName(candidate.name),
+      name: candidate.name,
+      entryType,
+      aliases: candidate.aliases ?? [],
+      summary: "",
+      fields: fieldsFor(entryType, templates).map((field) => ({
+        key: field.key,
+        label: field.label,
+        value: "",
+        sources: [],
+      })),
+      sources,
+      sample: candidate.sample,
+      count: candidate.count,
+      existingId: candidate.existingId ?? null,
+    };
+  };
+  return [
+    ...reading.characters.map((candidate) => card(candidate, "character")),
+    ...reading.places.map((candidate) => card(candidate, "place")),
+  ];
+}
+
+export { mergeSuggestedLinks, type SuggestedLink };
 
 export function dismissName(dismissed: string[], name: string): string[] {
   return [...new Set([...dismissed, name.toLowerCase()])];
