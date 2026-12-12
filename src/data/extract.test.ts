@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractCandidates } from "./extract";
+import { extractCandidates, readManuscript } from "./extract";
 
 const names = (text: string) => extractCandidates(text).map((candidate) => candidate.name);
 
@@ -58,4 +58,69 @@ it("counts straight and curly possessives under one canonical name", () => {
 
 it("keeps apostrophes that are part of a name", () => {
   expect(names("She met O’Connor. He greeted O’Connor again.")).toContain("O’Connor");
+});
+
+it("hears a name after said, and keeps a title with the surname", () => {
+  const found = names("Then she said Brigid. Brigid waited. Mr. Bennet sat. Mr. Bennet rose.");
+  expect(found).toContain("Brigid");
+  expect(found).toContain("Mr. Bennet");
+  expect(found).not.toContain("Bennet");
+});
+
+it("folds a short form into the longer name", () => {
+  const found = extractCandidates(
+    "Sreng mac Del rode. Sreng mac Del sang. Sreng waited. Sreng laughed.",
+  );
+  const sreng = found.find((candidate) => candidate.name === "Sreng mac Del");
+  expect(sreng?.aliases).toContain("Sreng");
+  expect(found.some((candidate) => candidate.name === "Sreng")).toBe(false);
+});
+
+it("finds a place after a preposition, a land word, and a gazetteer, and drops a one-off", () => {
+  const { places } = readManuscript([
+    {
+      title: "Chapter 1",
+      body: "They rode to Glenmora. Glenmora was wet. The Black River rose. The Black River fell. She was in London. London was loud. Bo went to Paris once.",
+    },
+  ]);
+  expect(places.map((place) => place.name)).toEqual(
+    expect.arrayContaining(["Glenmora", "Black River", "London"]),
+  );
+  expect(places.map((place) => place.name)).not.toContain("Paris");
+});
+
+it("records who shares a scene and who is seen first and last", () => {
+  const reading = readManuscript([
+    {
+      title: "Chapter 1",
+      body: "Ada met Bo in the hall.\n\n***\n\nAda walked on.",
+    },
+    { title: "Chapter 2", body: "Ada met Bo again by the gate." },
+  ]);
+  expect(reading.appearances.find((item) => item.name === "Ada")).toMatchObject({
+    first: "Chapter 1",
+    last: "Chapter 2",
+  });
+  expect(
+    reading.scenes.some(
+      (scene) => scene.characters.includes("Ada") && scene.characters.includes("Bo"),
+    ),
+  ).toBe(true);
+  expect(reading.links).toEqual([expect.objectContaining({ left: "Ada", right: "Bo", count: 2 })]);
+});
+
+it("leaves Hope, God and Sunday out, and any word the writer has set aside", () => {
+  const builtIn = readManuscript([
+    {
+      title: "Chapter 1",
+      body: "Hope said nothing. Hope waited. God said it. God said it again. Sunday came. Sunday came again. Ada met Ada.",
+    },
+  ]);
+  expect(builtIn.characters.map((candidate) => candidate.name)).toEqual(["Ada"]);
+  const reading = readManuscript(
+    [{ title: "Chapter 1", body: "Fortune said nothing. Fortune waited. Ada met Ada." }],
+    [],
+    ["Fortune"],
+  );
+  expect(reading.characters.map((candidate) => candidate.name)).toEqual(["Ada"]);
 });
