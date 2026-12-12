@@ -9,6 +9,7 @@ import type {
   SearchHit,
   SnapshotMeta,
 } from "@/data/types";
+import type { WritingHistory } from "@/data/history";
 import type { BeatTemplate, PlotBoard } from "@/data/plot";
 import type { ContinuityState } from "@/data/continuityState";
 import type { LibraryDoc, LibraryDocInput, LibraryDocUpdate } from "@/data/library";
@@ -106,6 +107,8 @@ export interface ProjectApi {
   writePlotTemplates(path: string, templates: BeatTemplate[]): Promise<void>;
   loadContinuity(path: string): Promise<ContinuityState>;
   writeContinuity(path: string, state: ContinuityState): Promise<void>;
+  loadHistory(path: string): Promise<WritingHistory>;
+  writeHistory(path: string, history: WritingHistory): Promise<WritingHistory>;
   loadSuggestions(path: string): Promise<SuggestionFile>;
   writeSuggestions(path: string, file: SuggestionFile): Promise<void>;
   writeAsset(path: string, fileName: string, bytesBase64: string): Promise<string>;

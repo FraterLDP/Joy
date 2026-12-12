@@ -8,6 +8,7 @@ mod claude_desktop;
 mod keychain;
 mod commands;
 mod continuity;
+mod history;
 mod error;
 mod frontmatter;
 mod library;
@@ -99,6 +100,8 @@ pub fn run() {
             commands::write_plot_templates,
             commands::load_continuity,
             commands::write_continuity,
+            commands::load_history,
+            commands::write_history,
             commands::write_asset,
             commands::keychain_set,
             commands::keychain_get,

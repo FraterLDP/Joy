@@ -17,6 +17,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Drag to reorder within a parent and to move onto a new parent of the right kind
 - [x] Snapshots and a side-by-side compare
 - [x] Word count and a session word goal
+- [x] A book word target and optional deadline, and a plain count of words written each day in `.joy/history.json`. The day list is a placeholder.
 - [x] Margin notes on a text range
 - [x] Settings with a toggle for every module
 - [x] Export a book as Markdown and as DOCX
