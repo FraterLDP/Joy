@@ -8,7 +8,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Zustand for UI and project state
 - [x] Tailwind and a small design system: warm paper palette, readable type, light and dark themes
 - [x] Left rail with Composition, Plot, World, and Brainstorm, able to hide completely
-- [x] Create a project folder and open an existing one
+- [x] Create a project folder, open an existing one, and close it from Settings back to the welcome screen. Closing saves the open scene first. The folder stays on disk
 - [x] On-disk layout: series, books, chapters, and scenes as Markdown with YAML front matter
 - [x] Yjs state saved beside each scene's Markdown
 - [x] SQLite search index in the project folder, rebuilt from files, queried through the Tauri SQL plugin
