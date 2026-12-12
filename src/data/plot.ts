@@ -117,6 +117,11 @@ export function emptyBoard(): PlotBoard {
   };
 }
 
+/** The plot line a beat sheet should land on. The chosen line wins; otherwise the first line. */
+export function plotlineForBeats(lines: { id: string }[], chosenId: string): string | null {
+  return lines.find((line) => line.id === chosenId)?.id ?? lines[0]?.id ?? null;
+}
+
 export function cardsFromTemplate(
   template: BeatTemplate,
   plotlineId: string,

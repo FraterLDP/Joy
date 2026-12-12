@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   BEAT_TEMPLATES,
   cardsFromTemplate,
+  plotlineForBeats,
   filterCards,
   outlineFromBoard,
   seriesRows,
@@ -22,6 +23,12 @@ describe("plot board", () => {
     expect(cards[1]?.chapterId).toBe("c2");
     expect(cards[2]?.chapterId).toBeNull();
     expect(cards[0]?.goal.length).toBeGreaterThan(10);
+  });
+
+  it("lands a beat sheet on the chosen plot line, not always the first", () => {
+    expect(plotlineForBeats([{ id: "main" }, { id: "harbor" }], "harbor")).toBe("harbor");
+    expect(plotlineForBeats([{ id: "main" }, { id: "harbor" }], "missing")).toBe("main");
+    expect(plotlineForBeats([], "harbor")).toBeNull();
   });
 
   it("filters by point of view and tag", () => {
