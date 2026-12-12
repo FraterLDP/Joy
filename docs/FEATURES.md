@@ -33,7 +33,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Auto-linking of names and aliases in the manuscript and in entries
 - [x] Backlinks ("mentioned in") on every entry
 - [x] Image maps with pins, layers, regions, and labels
-- [x] Pins linked to entries
+- [x] Pins linked to entries. A place in the wiki can be pinned on the first map, or on a new map named Places, from the entry itself
 - [x] Maps inside maps
 - [x] Timelines with a custom calendar
 - [x] Timeline events linked to entries and map locations
