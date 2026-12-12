@@ -188,6 +188,24 @@ pub fn backup_project(path: String, dest_path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn read_auto_backup(path: String) -> Result<backup::AutoBackupSettings, String> {
+    backup::read_auto_backup(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_auto_backup(
+    path: String,
+    settings: backup::AutoBackupSettings,
+) -> Result<backup::AutoBackupSettings, String> {
+    backup::write_auto_backup(Path::new(&path), &settings).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn run_auto_backup(path: String, moment: String) -> Result<Option<String>, String> {
+    backup::run_auto_backup(Path::new(&path), &moment).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn write_export_file(dest_path: String, bytes_base64: String) -> Result<(), String> {
     let bytes = STANDARD
         .decode(bytes_base64.trim())

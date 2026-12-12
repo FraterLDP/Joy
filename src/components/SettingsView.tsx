@@ -1,4 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { normalizeAutoBackup, type AutoBackupSettings } from "@/data/autoBackup";
+import { projectApi } from "@/persistence/api";
 import { AiSettings } from "@joy/ai";
 import { AppUpdates } from "@/components/AppUpdates";
 import { SuggestionReview } from "@/components/SuggestionReview";
@@ -8,6 +10,90 @@ import { useProject } from "@/state/project";
 import { useUi, type ThemeChoice } from "@/state/ui";
 
 const edition = import.meta.env.VITE_JOY_EDITION;
+
+function AutoBackup() {
+  const opened = useProject((state) => state.opened);
+  const path = opened?.path ?? "";
+  const [settings, setSettings] = useState<AutoBackupSettings | null>(null);
+
+  useEffect(() => {
+    if (!path) return;
+    let live = true;
+    void projectApi()
+      .then((api) => api.readAutoBackup(path))
+      .then((next) => {
+        if (live) setSettings(normalizeAutoBackup(next));
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [path]);
+
+  if (!opened || !settings) return null;
+
+  async function save(next: AutoBackupSettings) {
+    const saved = await (
+      await projectApi()
+    ).writeAutoBackup(opened!.path, normalizeAutoBackup(next));
+    setSettings(saved);
+  }
+
+  return (
+    <>
+      <label className="field">
+        <span>Automatic backup</span>
+        <select
+          aria-label="Automatic backup"
+          value={settings.when}
+          onChange={(event) =>
+            void save({ ...settings, when: event.target.value as AutoBackupSettings["when"] })
+          }
+        >
+          <option value="off">Off</option>
+          <option value="open">When the project opens</option>
+          <option value="close">When the project closes</option>
+        </select>
+      </label>
+      <label className="field">
+        <span>Backups to keep</span>
+        <input
+          type="number"
+          min={1}
+          max={50}
+          aria-label="Backups to keep"
+          value={settings.keep}
+          onChange={(event) => setSettings({ ...settings, keep: Number(event.target.value) })}
+          onBlur={() => void save(settings)}
+        />
+      </label>
+      <p className="quiet">{settings.folder || "Beside the project"}</p>
+      <div className="actions">
+        <button
+          className="ghost"
+          type="button"
+          onClick={() => {
+            void (async () => {
+              const folder = await (await projectApi()).pickDirectory();
+              if (folder) await save({ ...settings, folder });
+            })();
+          }}
+        >
+          Choose backup folder
+        </button>
+        {settings.folder ? (
+          <button
+            className="texty"
+            type="button"
+            onClick={() => void save({ ...settings, folder: "" })}
+          >
+            Use the folder beside the project
+          </button>
+        ) : null}
+      </div>
+    </>
+  );
+}
 
 const groups: { title: string; items: { key: keyof Features; label: string; detail: string }[] }[] =
   [
@@ -168,6 +254,7 @@ export function SettingsView() {
             Back up the project
           </button>
         </div>
+        <AutoBackup />
       </section>
     </div>
   );

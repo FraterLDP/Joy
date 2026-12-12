@@ -16,6 +16,7 @@ import {
   type LibraryDocInput,
   type LibraryDocUpdate,
 } from "@/data/library";
+import type { AutoBackupSettings } from "@/data/autoBackup";
 import { sqliteUrl } from "@/data/sqliteUrl";
 import type {
   BookExport,
@@ -151,6 +152,10 @@ export const tauriApi: ProjectApi = {
     invoke<SceneContent>("restore_snapshot", { path, sceneId, snapshotId }),
   readBook: (path, bookId) => invoke<BookExport>("read_book", { path, bookId }),
   backup: (path, dest) => invoke("backup_project", { path, destPath: dest }),
+  readAutoBackup: (path) => invoke<AutoBackupSettings>("read_auto_backup", { path }),
+  writeAutoBackup: (path, settings) =>
+    invoke<AutoBackupSettings>("write_auto_backup", { path, settings }),
+  runAutoBackup: (path, moment) => invoke<string | null>("run_auto_backup", { path, moment }),
   async writeExportFile(dest, bytes) {
     await invoke("write_export_file", { destPath: dest, bytesBase64: encodeBase64(bytes) });
   },

@@ -6,6 +6,7 @@ import {
   type LibraryDoc,
 } from "@/data/library";
 import { emptySuggestions, type SuggestionFile } from "@/data/suggestions";
+import { normalizeAutoBackup, type AutoBackupSettings } from "@/data/autoBackup";
 import { emptyBoard, type BeatTemplate, type PlotBoard } from "@/data/plot";
 import { memoryWorldMethods } from "./memoryWorld";
 
@@ -53,6 +54,8 @@ interface MemoryProject {
 }
 
 const projects = new Map<string, MemoryProject>();
+const autoBackupSettings = new Map<string, AutoBackupSettings>();
+const autoBackupZips = new Map<string, string[]>();
 const slateMemory = new Map<string, Map<string, SlateSession>>();
 const ideaMemory = new Map<string, IdeaBank>();
 const recent: RecentProject[] = [];
@@ -378,6 +381,27 @@ export const memoryApi: ProjectApi = {
     ];
     const name = dest.split("/").pop() || "joy-backup.zip";
     download(name, zipStored(files), "application/zip");
+  },
+  async readAutoBackup(path) {
+    requireProject(path);
+    return normalizeAutoBackup(autoBackupSettings.get(path));
+  },
+  async writeAutoBackup(path, settings) {
+    requireProject(path);
+    const next = normalizeAutoBackup(settings);
+    autoBackupSettings.set(path, next);
+    return next;
+  },
+  async runAutoBackup(path, moment) {
+    const project = requireProject(path);
+    const settings = normalizeAutoBackup(autoBackupSettings.get(path));
+    if (settings.when !== moment) return null;
+    const folder = settings.folder || `${path} backups`;
+    const count = (autoBackupZips.get(path)?.length ?? 0) + 1;
+    const name = `${folder}/${project.manifest.name}-${count}.zip`;
+    const kept = [...(autoBackupZips.get(path) ?? []), name].slice(-settings.keep);
+    autoBackupZips.set(path, kept);
+    return name;
   },
   async writeExportFile(dest, bytes) {
     const name = dest.split("/").pop() || "export";

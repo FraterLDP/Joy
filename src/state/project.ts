@@ -182,6 +182,9 @@ export const useProject = create<ProjectState>((set, get) => ({
         const { useUi } = await import("@/state/ui");
         useUi.getState().showOpening();
       }
+      void client.runAutoBackup(opened.path, "open").catch((error: unknown) => {
+        set({ error: errorMessage(error) });
+      });
     } catch (error) {
       set({ busy: false, error: errorMessage(error) });
     }
