@@ -88,6 +88,10 @@ export interface SceneContent {
   yjsBase64: string | null;
   notes: MarginNote[];
   snapshots: SnapshotMeta[];
+  /** Optional. Empty when the scene file has no synopsis. Format version stays 1. */
+  synopsis: string;
+  status: string;
+  labels: string[];
 }
 
 export interface OpenedProject {

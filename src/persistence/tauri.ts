@@ -16,6 +16,7 @@ import {
   type LibraryDocInput,
   type LibraryDocUpdate,
 } from "@/data/library";
+import { searchableSceneText } from "@/data/sceneMeta";
 import { sqliteUrl } from "@/data/sqliteUrl";
 import type {
   BookExport,
@@ -116,8 +117,47 @@ export const tauriApi: ProjectApi = {
   async writeScene(path, id, body, words, yjsBase64, notes, node) {
     return serializeIndexWrite(sqliteUrl(path), async () => {
       await invoke("write_scene", { path, id, body, words, yjsBase64, notes });
-      await indexScene(path, id, body, words, notes, node);
+      const scene = await invoke<SceneContent>("read_scene", { path, id });
+      await indexScene(path, id, searchableSceneText(body, scene), words, notes, node);
     });
+  },
+  async writeSceneMeta(path, id, synopsis, status, labels) {
+    return serializeIndexWrite(sqliteUrl(path), async () => {
+      const scene = await invoke<SceneContent>("write_scene_meta", {
+        path,
+        id,
+        synopsis,
+        status,
+        labels,
+      });
+      const db = await indexFor(path);
+      const dump = await invoke<IndexDump>("scan_index", { path });
+      const doc = dump.documents.find((item) => item.id === id);
+      await upsertDocument(db, {
+        id,
+        kind: "scene",
+        title: doc?.title ?? "",
+        parentId: doc?.parentId ?? null,
+        path: doc?.path ?? "",
+        orderIndex: doc?.orderIndex ?? 0,
+        wordCount: doc?.wordCount ?? 0,
+        updatedAt: new Date().toISOString(),
+        body: searchableSceneText(scene.body, scene),
+      });
+      return scene;
+    });
+  },
+  readChapterBody: (path, chapterId) =>
+    invoke<string>("read_chapter_body", { path, id: chapterId }),
+  async writeChapterBody(path, chapterId, body) {
+    const stored = await invoke<string>("write_chapter_body", { path, id: chapterId, body });
+    const db = await indexFor(path);
+    const dump = await invoke<IndexDump>("scan_index", { path });
+    const doc = dump.documents.find((item) => item.id === chapterId);
+    if (doc) {
+      await upsertDocument(db, { ...doc, body: stored, updatedAt: new Date().toISOString() });
+    }
+    return stored;
   },
   async replaceSceneText(path, id, body, words, notes, node, label) {
     return serializeIndexWrite(sqliteUrl(path), async () => {
@@ -129,7 +169,7 @@ export const tauriApi: ProjectApi = {
         notes,
         label,
       });
-      await indexScene(path, id, body, words, notes, node);
+      await indexScene(path, id, searchableSceneText(body, scene), words, notes, node);
       return scene;
     });
   },

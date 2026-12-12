@@ -13,6 +13,7 @@ import { IconClock } from "./Icons";
 import { PopoverPanel } from "./Popover";
 import { usePopover } from "./usePopover";
 import { SceneEditor } from "./SceneEditor";
+import { SceneSynopsis } from "./SceneSynopsis";
 import { SceneSuggestions } from "./SuggestionCards";
 import { openSuggestions, suggestionsForScene } from "@/data/suggestions";
 import { useSuggestions } from "@/state/suggestions";
@@ -317,6 +318,11 @@ export function Composition() {
               }
               marginTop={
                 <>
+                  <SceneSynopsis
+                    key={scene.id}
+                    scene={scene}
+                    chapterId={sceneNode?.parentId ?? null}
+                  />
                   <SceneSuggestions />
                   <ContinuityPanel />
                 </>

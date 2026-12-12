@@ -18,6 +18,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Snapshots and a side-by-side compare
 - [x] Word count and a session word goal
 - [x] Margin notes on a text range
+- [x] Optional scene synopsis, status, and labels in front matter. Older files still open, and the format version stays 1. A chapter synopsis is the chapter's own text, which export already prints. Search includes these fields. The margin list is a plain placeholder.
 - [x] Settings with a toggle for every module
 - [x] Export a book as Markdown and as DOCX
 - [x] Export the project folder as a zip
