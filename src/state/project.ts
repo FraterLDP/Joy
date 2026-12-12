@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { sessionDelta } from "@/data/words";
+import { sessionDelta, countWords } from "@/data/words";
 import type {
   Features,
   Manifest,
@@ -12,7 +12,17 @@ import type {
   SearchHit,
 } from "@/data/types";
 import { errorMessage } from "@/lib/message";
+import { holdEditor, readSceneSplit } from "@/state/editorBridge";
 import { projectApi, type ProjectApi } from "@/persistence/api";
+import {
+  assignNotes,
+  combineNotes,
+  copyNotes,
+  copyTitle,
+  mergeBodies,
+  nextSibling,
+  orderAfter,
+} from "@/data/structure";
 import { useWorld } from "@/state/world";
 
 interface ProjectState {
@@ -49,6 +59,9 @@ interface ProjectState {
   renameNode: (id: string, title: string) => Promise<void>;
   moveNode: (id: string, parentId: string | null, orderedIds: string[]) => Promise<void>;
   deleteNode: (id: string) => Promise<void>;
+  splitScene: (id: string) => Promise<void>;
+  mergeScene: (id: string) => Promise<void>;
+  duplicateNode: (id: string) => Promise<void>;
   updateFeatures: (features: Features) => Promise<void>;
   updateAi: (ai: ProjectAi) => Promise<void>;
   updateGoal: (words: number) => Promise<void>;
@@ -298,6 +311,150 @@ export const useProject = create<ProjectState>((set, get) => ({
         compare: null,
         error: null,
       });
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
+  },
+  async splitScene(id) {
+    const opened = get().opened;
+    if (!opened) return;
+    const split = readSceneSplit();
+    if (!split || split.sceneId !== id || !split.head.trim() || !split.tail.trim()) {
+      set({ error: "Open this scene and place the cursor where it should split." });
+      return;
+    }
+    const node = opened.nodes.find((item) => item.id === id);
+    if (!node || node.kind !== "scene") return;
+    try {
+      await holdEditor(id);
+      const client = await api();
+      const current = await client.readScene(opened.path, id);
+      const parts = assignNotes(current.notes, split.head, split.tail);
+      const scene = await client.replaceSceneText(
+        opened.path,
+        id,
+        split.head,
+        countWords(split.head),
+        parts.head,
+        node,
+        "Before the split",
+      );
+      get().sceneChanged(scene, countWords(split.head));
+      const created = await client.createNode(
+        opened.path,
+        node.parentId,
+        "scene",
+        `${node.title} continued`,
+      );
+      await client.writeScene(
+        opened.path,
+        created.id,
+        split.tail,
+        countWords(split.tail),
+        null,
+        parts.tail,
+        created,
+      );
+      const order = orderAfter(opened.nodes, id, created.id);
+      const nodes = order
+        ? await client.moveNode(opened.path, created.id, node.parentId, order)
+        : (await client.openProject(opened.path)).nodes;
+      const latest = get().opened;
+      if (!latest) return;
+      set({ opened: { ...latest, nodes }, error: null });
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
+  },
+  async mergeScene(id) {
+    const opened = get().opened;
+    if (!opened) return;
+    const next = nextSibling(opened.nodes, id);
+    const node = opened.nodes.find((item) => item.id === id);
+    if (!node || node.kind !== "scene" || !next || next.kind !== "scene") {
+      set({ error: "This scene has no next scene." });
+      return;
+    }
+    try {
+      await holdEditor(id);
+      const client = await api();
+      const current = await client.readScene(opened.path, id);
+      const following = await client.readScene(opened.path, next.id);
+      const merged = {
+        body: mergeBodies(current.body, following.body),
+        notes: combineNotes(current.notes, following.notes),
+      };
+      const scene = await client.replaceSceneText(
+        opened.path,
+        id,
+        merged.body,
+        countWords(merged.body),
+        merged.notes,
+        node,
+        `Before merging with ${next.title}`,
+      );
+      get().sceneChanged(scene, countWords(merged.body));
+      const nodes = await client.deleteNode(opened.path, next.id);
+      const latest = get().opened;
+      if (!latest) return;
+      set({
+        opened: { ...latest, nodes },
+        scene: get().scene?.id === id ? scene : get().scene,
+        error: null,
+      });
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
+  },
+  async duplicateNode(id) {
+    const opened = get().opened;
+    if (!opened) return;
+    const node = opened.nodes.find((item) => item.id === id);
+    if (!node || (node.kind !== "scene" && node.kind !== "chapter")) return;
+    try {
+      const client = await api();
+      const created = await client.createNode(
+        opened.path,
+        node.parentId,
+        node.kind,
+        copyTitle(node.title),
+      );
+      if (node.kind === "scene") {
+        const current = await client.readScene(opened.path, id);
+        await client.writeScene(
+          opened.path,
+          created.id,
+          current.body,
+          countWords(current.body),
+          null,
+          copyNotes(current.notes),
+          created,
+        );
+      } else {
+        const scenes = opened.nodes
+          .filter((item) => item.kind === "scene" && item.parentId === id)
+          .sort((a, b) => a.order - b.order);
+        for (const sceneNode of scenes) {
+          const current = await client.readScene(opened.path, sceneNode.id);
+          const copy = await client.createNode(opened.path, created.id, "scene", sceneNode.title);
+          await client.writeScene(
+            opened.path,
+            copy.id,
+            current.body,
+            countWords(current.body),
+            null,
+            copyNotes(current.notes),
+            copy,
+          );
+        }
+      }
+      const order = orderAfter(opened.nodes, id, created.id);
+      const nodes = order
+        ? await client.moveNode(opened.path, created.id, node.parentId, order)
+        : (await client.openProject(opened.path)).nodes;
+      const latest = get().opened;
+      if (!latest) return;
+      set({ opened: { ...latest, nodes }, error: null });
     } catch (error) {
       set({ error: errorMessage(error) });
     }

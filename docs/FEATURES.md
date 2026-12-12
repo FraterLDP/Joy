@@ -14,6 +14,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] SQLite search index in the project folder, rebuilt from files, queried through the Tauri SQL plugin
 - [x] Distraction-free TipTap editor with autosave
 - [x] Binder tree for books, chapters, and scenes
+- [x] Split a scene at the cursor, merge it with the next scene (a snapshot is kept first, and margin notes stay with the text that still contains their quote), and duplicate a scene or chapter without its snapshots
 - [x] Drag to reorder within a parent and to move onto a new parent of the right kind
 - [x] Snapshots and a side-by-side compare
 - [x] Word count and a session word goal

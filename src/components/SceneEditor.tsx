@@ -14,7 +14,7 @@ import { countWords } from "@/data/words";
 import { encodeBase64 } from "@/lib/base64";
 import { documentFromSidecar } from "@/data/sidecar";
 import { mentionExtension } from "@/modules/world/mentions";
-import { registerEditor } from "@/state/editorBridge";
+import { registerEditor, registerSplitReader } from "@/state/editorBridge";
 import { useUi } from "@/state/ui";
 import { PunctuationReview } from "./PunctuationReview";
 
@@ -199,6 +199,21 @@ export function SceneEditor({
       }),
     [scene.id],
   );
+
+  useEffect(() => {
+    if (!editor) return;
+    return registerSplitReader(() => {
+      const markdown = editor.markdown;
+      if (!markdown) return null;
+      const from = editor.state.selection.from;
+      const end = editor.state.doc.content.size;
+      return {
+        sceneId: scene.id,
+        head: stripNoteMarkup(markdown.serialize(editor.state.doc.cut(0, from).toJSON())),
+        tail: stripNoteMarkup(markdown.serialize(editor.state.doc.cut(from, end).toJSON())),
+      };
+    });
+  }, [editor, scene.id]);
 
   useEffect(() => {
     if (!editor) return;
