@@ -181,4 +181,23 @@ describe("plot fill desk", () => {
     usePlotFill.getState().clear();
     expect(usePlotFill.getState().proposals).toEqual([]);
   });
+
+  it("keeps unaccepted drafts in the project folder", async () => {
+    const { path, book } = await setup({ preview: false });
+    answers = ['{"cards":[{"title":"Arrival"},{"title":"Battle"}]}'];
+    await usePlotFill.getState().planAi(book.id, lines);
+    const titles = usePlotFill
+      .getState()
+      .proposals.map((item) => item.title)
+      .sort();
+    expect(titles).toEqual(["Arrival", "Battle"]);
+    usePlotFill.getState().reset(null);
+    await usePlotFill.getState().load(path);
+    expect(
+      usePlotFill
+        .getState()
+        .proposals.map((item) => item.title)
+        .sort(),
+    ).toEqual(titles);
+  });
 });

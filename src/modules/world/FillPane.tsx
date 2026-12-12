@@ -17,9 +17,10 @@ export function FillPane() {
   const [book, setBook] = useState<string>(ALL);
   const path = opened?.path ?? null;
   useEffect(() => {
+    if (!path) return;
     const state = useCanonFill.getState();
     if (state.forPath !== path) state.reset(path);
-    if (path) void useCanonFill.getState().loadDismissed();
+    void state.load(path);
   }, [path]);
 
   const allTemplates = templatesFor(templates);

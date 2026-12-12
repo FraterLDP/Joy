@@ -190,6 +190,25 @@ describe("canon fill desk", () => {
     expect(state.proposals.map((item) => item.name)).toEqual(["Caelen"]);
     expect(state.message).toMatch(/Stopped after 1 of 2/);
   });
+
+  it("keeps unaccepted name cards in the project folder", async () => {
+    const { path } = await setup();
+    await useCanonFill.getState().scanNames(null);
+    const names = useCanonFill
+      .getState()
+      .proposals.map((item) => item.name)
+      .sort();
+    expect(names).toEqual(["Caelen", "Pythia"]);
+    useCanonFill.getState().reset(null);
+    expect(useCanonFill.getState().proposals).toEqual([]);
+    await useCanonFill.getState().load(path);
+    expect(
+      useCanonFill
+        .getState()
+        .proposals.map((item) => item.name)
+        .sort(),
+    ).toEqual(names);
+  });
 });
 
 it("stops before sending a queued chapter when access is narrowed mid-run", async () => {
