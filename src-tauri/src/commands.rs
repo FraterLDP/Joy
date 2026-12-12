@@ -67,6 +67,11 @@ pub fn read_scene(path: String, id: String) -> Result<SceneContent, String> {
 }
 
 #[tauri::command]
+pub fn list_scene_meta(path: String) -> Result<Vec<crate::model::SceneMetaCard>, String> {
+    project::list_scene_meta(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn write_scene_meta(
     path: String,
     id: String,

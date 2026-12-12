@@ -536,6 +536,20 @@ export const memoryApi: ProjectApi = {
       }));
     return memoryWorldMethods.listProse(path, scenes);
   },
+  async listSceneMeta(path) {
+    const project = requireProject(path);
+    return project.nodes
+      .filter((node) => node.kind === "scene")
+      .map((node) => {
+        const body = project.bodies.get(node.id);
+        return {
+          id: node.id,
+          synopsis: body?.synopsis?.trim() ?? "",
+          status: body?.status?.trim() ?? "",
+          labels: body?.labels ?? [],
+        };
+      });
+  },
   async listLibrary(path) {
     const project = requireProject(path);
     return [...project.library.values()]

@@ -14,6 +14,7 @@ import { PopoverPanel } from "./Popover";
 import { usePopover } from "./usePopover";
 import { SceneEditor } from "./SceneEditor";
 import { SceneSynopsis } from "./SceneSynopsis";
+import { ManuscriptOutline } from "./ManuscriptOutline";
 import { SceneSuggestions } from "./SuggestionCards";
 import { openSuggestions, suggestionsForScene } from "@/data/suggestions";
 import { useSuggestions } from "@/state/suggestions";
@@ -54,6 +55,7 @@ export function Composition() {
     null,
   );
   const [passed, setPassed] = useState<string[]>([]);
+  const [outline, setOutline] = useState(false);
   const offer = useMemo(() => {
     if (!scene) return null;
     const known = entries.map((entry) => ({
@@ -244,7 +246,12 @@ export function Composition() {
               : `${claudeWaiting} suggestions from Claude`}
           </button>
         ) : null}
-        {scene && features.snapshots && !compare ? (
+        {opened ? (
+          <button className="ghost" type="button" onClick={() => setOutline((open) => !open)}>
+            {outline ? "Back to the page" : "Manuscript outline"}
+          </button>
+        ) : null}
+        {scene && features.snapshots && !compare && !outline ? (
           <VersionsMenu
             snapshots={scene.snapshots}
             onScene={() => void takeSnapshot("Snapshot")}
@@ -255,93 +262,99 @@ export function Composition() {
           />
         ) : null}
       </TopBar>
-      <div className={hasMargin && scene && !compare ? "work" : "work no-margin"}>
-        <div className="gutter">
-          {sceneNode && siblings.length > 0 ? (
-            <p>
-              Scene {position} of {siblings.length}
-            </p>
-          ) : null}
-          {scene && features.wordCount && features.sessionGoals ? (
-            <p>{liveWords.toLocaleString()} words</p>
-          ) : null}
-        </div>
-        {scene ? (
-          compare ? (
-            <div className="page-column compare-span">
-              <CompareView
-                label={compare.label}
-                before={compare.body}
-                after={scene.body}
-                onBack={closeCompare}
-                onRestore={() => void restoreSnapshot(compare.id)}
-                mentions={mentionList}
-              />
-            </div>
-          ) : (
-            <SceneEditor
-              key={`${scene.id}:${sceneEpoch}`}
-              scene={scene}
-              notesEnabled={features.marginNotes}
-              onDirty={markDirty}
-              onWords={setLiveWords}
-              onSave={saveScene}
-              mentions={mentionList}
-              onOpenMention={(id) => {
-                useWorld.getState().openEntry(id);
-                useUi.getState().setSection("world");
-              }}
-              showMargin={hasMargin}
-              selectionAction={
-                import.meta.env.VITE_JOY_EDITION === "pioneer"
-                  ? (text) => (
-                      <AskSelection
-                        onAsk={() => {
-                          setChatSelection({ sceneId: scene.id, text });
-                          setChatOpen(true);
-                        }}
-                      />
-                    )
-                  : undefined
-              }
-              header={
-                <input
-                  key={scene.id}
-                  className="title-input"
-                  aria-label="Scene title"
-                  defaultValue={sceneTitle}
-                  onBlur={(event) => {
-                    const next = event.target.value.trim();
-                    if (next && next !== sceneTitle) void renameNode(scene.id, next);
-                  }}
-                />
-              }
-              marginTop={
-                <>
-                  <SceneSynopsis
-                    key={scene.id}
-                    scene={scene}
-                    chapterId={sceneNode?.parentId ?? null}
-                  />
-                  <SceneSuggestions />
-                  <ContinuityPanel />
-                </>
-              }
-              marginBottom={
-                <>
-                  {askMargin}
-                  {offerCard}
-                </>
-              }
-            />
-          )
-        ) : (
-          <div className="page-column">
-            <h1>Choose a scene</h1>
-            <p className="lede">Or add one from the binder. The page will be empty until you do.</p>
+      {outline && opened ? (
+        <ManuscriptOutline path={opened.path} nodes={opened.nodes} />
+      ) : (
+        <div className={hasMargin && scene && !compare ? "work" : "work no-margin"}>
+          <div className="gutter">
+            {sceneNode && siblings.length > 0 ? (
+              <p>
+                Scene {position} of {siblings.length}
+              </p>
+            ) : null}
+            {scene && features.wordCount && features.sessionGoals ? (
+              <p>{liveWords.toLocaleString()} words</p>
+            ) : null}
           </div>
-        )}
-      </div>
+          {scene ? (
+            compare ? (
+              <div className="page-column compare-span">
+                <CompareView
+                  label={compare.label}
+                  before={compare.body}
+                  after={scene.body}
+                  onBack={closeCompare}
+                  onRestore={() => void restoreSnapshot(compare.id)}
+                  mentions={mentionList}
+                />
+              </div>
+            ) : (
+              <SceneEditor
+                key={`${scene.id}:${sceneEpoch}`}
+                scene={scene}
+                notesEnabled={features.marginNotes}
+                onDirty={markDirty}
+                onWords={setLiveWords}
+                onSave={saveScene}
+                mentions={mentionList}
+                onOpenMention={(id) => {
+                  useWorld.getState().openEntry(id);
+                  useUi.getState().setSection("world");
+                }}
+                showMargin={hasMargin}
+                selectionAction={
+                  import.meta.env.VITE_JOY_EDITION === "pioneer"
+                    ? (text) => (
+                        <AskSelection
+                          onAsk={() => {
+                            setChatSelection({ sceneId: scene.id, text });
+                            setChatOpen(true);
+                          }}
+                        />
+                      )
+                    : undefined
+                }
+                header={
+                  <input
+                    key={scene.id}
+                    className="title-input"
+                    aria-label="Scene title"
+                    defaultValue={sceneTitle}
+                    onBlur={(event) => {
+                      const next = event.target.value.trim();
+                      if (next && next !== sceneTitle) void renameNode(scene.id, next);
+                    }}
+                  />
+                }
+                marginTop={
+                  <>
+                    <SceneSynopsis
+                      key={scene.id}
+                      scene={scene}
+                      chapterId={sceneNode?.parentId ?? null}
+                    />
+                    <SceneSuggestions />
+                    <ContinuityPanel />
+                  </>
+                }
+                marginBottom={
+                  <>
+                    {askMargin}
+                    {offerCard}
+                  </>
+                }
+              />
+            )
+          ) : (
+            <div className="page-column">
+              <h1>Choose a scene</h1>
+              <p className="lede">
+                Or add one from the binder. The page will be empty until you do.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
       {import.meta.env.VITE_JOY_EDITION === "pioneer" ? (
         <WritingChat
           open={chatOpen}

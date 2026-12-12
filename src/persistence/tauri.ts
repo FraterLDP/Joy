@@ -212,6 +212,8 @@ export const tauriApi: ProjectApi = {
   writeGraph: (path, graph: StoryGraph) => invoke("write_graph", { path, graph }),
   deleteGraph: (path, id) => invoke("delete_graph", { path, id }),
   listProse: (path) => invoke<ProseDoc[]>("list_prose", { path }),
+  listSceneMeta: (path) =>
+    invoke<import("@/data/outline").SceneMetaCard[]>("list_scene_meta", { path }),
   loadBoard: (path) => invoke<PlotBoard>("load_board", { path }),
   writeBoard: (path, board: PlotBoard) => invoke("write_board", { path, board }),
   loadPlotTemplates: (path) => invoke<BeatTemplate[]>("load_plot_templates", { path }),
