@@ -16,5 +16,17 @@ it("suggests spacing before and after punctuation in prose", () => {
 });
 
 it("leaves numbers and expressive sentence punctuation alone", () => {
-  expect(punctuationSuggestions("Why?! The total was 1,250. Wait; she left.")).toEqual([]);
+  expect(
+    punctuationSuggestions(
+      'Why?! The total was 1,250.50. Wait; she left. "Wait..." she whispered… Mr.Smith saw Dr.Voss.',
+    ),
+  ).toEqual([]);
+});
+
+it("catches missing space after a sentence period without touching ellipses or decimals", () => {
+  expect(
+    punctuationSuggestions("The harbor was quiet.She raised the lamp.").map(
+      ({ from, to, replacement }) => [from, to, replacement],
+    ),
+  ).toEqual([[21, 21, " "]]);
 });

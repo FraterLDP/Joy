@@ -30,6 +30,11 @@ const groups: { title: string; items: { key: keyof Features; label: string; deta
           detail: "A quiet word goal for this sitting.",
         },
         { key: "wordCount", label: "Word count", detail: "Show how long the scene is." },
+        {
+          key: "liveProofreading",
+          label: "Live proofreading",
+          detail: "Flag likely misspellings and basic punctuation spacing as you type, offline.",
+        },
       ],
     },
     {
@@ -57,6 +62,7 @@ const groups: { title: string; items: { key: keyof Features; label: string; deta
 export function SettingsView() {
   const opened = useProject((state) => state.opened);
   const updateFeatures = useProject((state) => state.updateFeatures);
+  const unignoreWord = useProject((state) => state.unignoreWord);
   const updateGoal = useProject((state) => state.updateGoal);
   const renameProject = useProject((state) => state.renameProject);
   const rebuildIndex = useProject((state) => state.rebuildIndex);
@@ -76,7 +82,8 @@ export function SettingsView() {
   const features = opened.manifest.features;
 
   function toggle(key: keyof Features) {
-    void updateFeatures({ ...features, [key]: !features[key] });
+    const current = key === "liveProofreading" ? (features.liveProofreading ?? true) : features[key];
+    void updateFeatures({ ...features, [key]: !current });
   }
 
   return (
@@ -101,6 +108,10 @@ export function SettingsView() {
           <h2>{group.title}</h2>
           {group.items.map((item) => {
             const locked = item.key === "ai" && edition !== "pioneer";
+            const enabled =
+              item.key === "liveProofreading"
+                ? (features.liveProofreading ?? true)
+                : Boolean(features[item.key]);
             return (
               <div className="toggle" key={item.key}>
                 <div>
@@ -113,11 +124,11 @@ export function SettingsView() {
                   type="button"
                   role="switch"
                   aria-label={item.label}
-                  aria-checked={features[item.key]}
+                  aria-checked={enabled}
                   disabled={locked}
                   onClick={() => toggle(item.key)}
                 >
-                  {features[item.key] ? "On" : "Off"}
+                  {enabled ? "On" : "Off"}
                 </button>
               </div>
             );
@@ -155,6 +166,25 @@ export function SettingsView() {
             onChange={(event) => void updateGoal(Number(event.target.value))}
           />
         </label>
+        {opened.manifest.dictionary?.length ? (
+          <div className="field">
+            <span>Ignored words in this project</span>
+            <div className="chips">
+              {opened.manifest.dictionary.map((word) => (
+                <span key={word} className="chip dictionary-chip">
+                  {word}
+                  <button
+                    type="button"
+                    aria-label={`Stop ignoring ${word}`}
+                    onClick={() => void unignoreWord(word)}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : null}
         <div className="actions">
           <button
             className="ghost"

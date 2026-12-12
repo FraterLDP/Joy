@@ -5,6 +5,7 @@ import {
   slugifyLibraryTitle,
   type LibraryDoc,
 } from "@/data/library";
+import { normalizeDictionary } from "@/data/proofread";
 import { emptySuggestions, type SuggestionFile } from "@/data/suggestions";
 import { emptyBoard, type BeatTemplate, type PlotBoard } from "@/data/plot";
 import { memoryWorldMethods } from "./memoryWorld";
@@ -173,6 +174,7 @@ export const memoryApi: ProjectApi = {
         features: defaultFeatures(),
         sessionGoalWords: 500,
         ai: defaultProjectAi(),
+        dictionary: [],
       },
       nodes: [series, book, chapter, scene],
       bodies: new Map([[scene.id, { body: "", yjsBase64: null, notes: [] }]]),
@@ -197,11 +199,16 @@ export const memoryApi: ProjectApi = {
       project.manifest.sessionGoalWords = Math.min(100000, Math.max(1, update.sessionGoalWords));
     }
     if (update.ai) project.manifest.ai = update.ai;
+    if (update.dictionary) project.manifest.dictionary = normalizeDictionary(update.dictionary);
     if (update.lastSceneId !== undefined) {
       project.lastSceneId = update.lastSceneId || null;
     }
     project.manifest.updated = stamp();
-    return { ...project.manifest, features: { ...project.manifest.features } };
+    return {
+      ...project.manifest,
+      features: { ...project.manifest.features },
+      dictionary: [...(project.manifest.dictionary ?? [])],
+    };
   },
   async readScene(path, sceneId) {
     const project = requireProject(path);

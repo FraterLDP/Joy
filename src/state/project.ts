@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { normalizeDictionary } from "@/data/proofread";
 import { sessionDelta } from "@/data/words";
 import type {
   Features,
@@ -51,6 +52,8 @@ interface ProjectState {
   deleteNode: (id: string) => Promise<void>;
   updateFeatures: (features: Features) => Promise<void>;
   updateAi: (ai: ProjectAi) => Promise<void>;
+  ignoreWord: (word: string) => Promise<void>;
+  unignoreWord: (word: string) => Promise<void>;
   updateGoal: (words: number) => Promise<void>;
   renameProject: (name: string) => Promise<void>;
   search: (query: string) => Promise<void>;
@@ -308,6 +311,21 @@ export const useProject = create<ProjectState>((set, get) => ({
   async updateAi(ai) {
     await patchManifest(set, get, { ai });
   },
+  async ignoreWord(word) {
+    const current = get().opened?.manifest.dictionary ?? [];
+    const next = normalizeDictionary([...current, word]);
+    if (next.length === current.length) return;
+    await patchManifest(set, get, { dictionary: next });
+  },
+  async unignoreWord(word) {
+    const current = get().opened?.manifest.dictionary ?? [];
+    const target = word.trim().replace(/['’]/g, "'").toLowerCase();
+    const next = current.filter(
+      (item) => item.trim().replace(/['’]/g, "'").toLowerCase() !== target,
+    );
+    if (next.length === current.length) return;
+    await patchManifest(set, get, { dictionary: next });
+  },
   async updateGoal(words) {
     await patchManifest(set, get, { sessionGoalWords: words });
   },
@@ -460,7 +478,13 @@ export const useProject = create<ProjectState>((set, get) => ({
 async function patchManifest(
   set: (partial: Partial<ProjectState>) => void,
   get: () => ProjectState,
-  update: { features?: Features; sessionGoalWords?: number; name?: string; ai?: ProjectAi },
+  update: {
+    features?: Features;
+    sessionGoalWords?: number;
+    name?: string;
+    ai?: ProjectAi;
+    dictionary?: string[];
+  },
 ) {
   const opened = get().opened;
   if (!opened) return;

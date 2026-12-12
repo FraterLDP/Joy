@@ -102,7 +102,7 @@ export async function completeChat(
   }
   if (options.host === "gemini") {
     if (!options.apiKey) throw new Error("Add your Gemini key in Settings, under AI.");
-    const model = options.model.trim().replace(/^models\//, "");
+    const model = geminiModelId(options.model);
     const generationConfig: Record<string, unknown> = {};
     if (packet.maxTokens) generationConfig.maxOutputTokens = packet.maxTokens;
     if (packet.json) generationConfig.responseMimeType = "application/json";
@@ -187,7 +187,12 @@ async function call(
   }
   if (response.ok) return response;
   const body = (await response.json().catch(() => null)) as {
-    error?: { code?: string | number; status?: string; message?: string };
+    error?: {
+      code?: string | number;
+      status?: string;
+      message?: string;
+      details?: { reason?: string }[];
+    };
   } | null;
   if (
     response.status === 402 ||
@@ -207,16 +212,52 @@ async function call(
     throw new Error(
       "The provider turned the key down. Check your API key and model permissions in AI settings.",
     );
+  if (response.status === 400 && url.startsWith("https://generativelanguage.googleapis.com/")) {
+    if (body?.error?.details?.some(({ reason }) => reason === "API_KEY_INVALID")) {
+      throw new Error("Google rejected the Gemini API key. Check it in AI settings.");
+    }
+    if (/billing|paid plan/i.test(body?.error?.message ?? "")) {
+      throw new Error(
+        "Gemini requires billing for this request. Check the project attached to your API key in Google AI Studio.",
+      );
+    }
+    if (body?.error?.status === "FAILED_PRECONDITION") {
+      throw new Error(
+        "Gemini could not run this request. Check your Google AI Studio project, region, and billing settings.",
+      );
+    }
+    if (/context length|input token|token limit/i.test(body?.error?.message ?? "")) {
+      throw new Error(
+        "Gemini rejected the amount of text. Try a smaller manuscript scope or start a new conversation.",
+      );
+    }
+    throw new Error(
+      "Gemini rejected the request (400). Check that the model ID supports text generation and try a new chat with a smaller manuscript scope.",
+    );
+  }
   if (response.status === 404) throw new Error("That model was not found. Check the model name.");
   if (response.status === 429)
     throw new Error("The provider is limiting requests. Wait a moment and retry.");
   throw new Error(`The model server answered with an error (${response.status}).`);
 }
+export function geminiModelId(value: string): string {
+  const model = value.trim().replace(/^models\//, "");
+  if (!/^[a-z0-9]+(?:-[a-z0-9.]+)+$/.test(model)) {
+    throw new Error(
+      "Enter a Gemini API model ID in AI settings, for example gemini-3.5-flash-lite.",
+    );
+  }
+  return model;
+}
+
 export function checkModel(ai: ProjectAi) {
   const local = ai.host === "ollama" || ai.host === "lmstudio";
   const cloud = ai.host === "anthropic" || ai.host === "openai" || ai.host === "gemini";
   if (ai.privacy === "vault" && local && ai.model.trim()) return;
-  if (ai.privacy === "connected" && cloud && ai.model.trim()) return;
+  if (ai.privacy === "connected" && cloud && ai.model.trim()) {
+    if (ai.host === "gemini") geminiModelId(ai.model);
+    return;
+  }
   throw new Error(
     ai.privacy === "vault"
       ? "Choose an Ollama or LM Studio model in AI settings."
