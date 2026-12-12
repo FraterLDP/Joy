@@ -135,12 +135,19 @@ export const usePlotFill = create<PlotFillState>((set, get) => ({
           opened.nodes.filter((node) => node.kind === "book" && node.id === bookId),
           ai.context.bookIds,
         ).length > 0;
-      const chapters = bookAllowed
+      const allowed = bookAllowed
         ? selectById(
             all.map((chapter) => ({ ...chapter, id: chapter.chapterId })),
             ai.context.chapterIds,
           )
         : [];
+      const chapters = allowed.filter((chapter) => !(ai.sealedChapters ?? []).includes(chapter.id));
+      if (allowed.length > 0 && chapters.length === 0) {
+        set({
+          message: `Sanctuary seals ${allowed[0]?.chapterTitle ?? "that chapter"}. That chapter is not sent.`,
+        });
+        return;
+      }
       if (chapters.length === 0) {
         set({
           message:
@@ -231,11 +238,14 @@ export const usePlotFill = create<PlotFillState>((set, get) => ({
         purpose: PLOT_FILL_PURPOSE,
         question: plan.question,
         entries: [],
-        scenes: [{ id: chunk.chapterId, title: label, body: chunk.text }],
+        scenes: [
+          { id: chunk.chapterId, title: label, body: chunk.text, chapterId: chunk.chapterId },
+        ],
         sanctuary: now.sanctuary,
         privacy: now.privacy,
         preview: now.preview,
         confirmed: true,
+        sealedChapterIds: now.sealedChapters ?? [],
       });
       if (prepared.gate.action === "block") {
         set({ phase: "stopped", controller: null, message: prepared.gate.reason, plan: null });

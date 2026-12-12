@@ -31,6 +31,17 @@ export function AskBox({
     const privateIds = new Set(
       world.bundle.entries.filter((entry) => entry.secret).map((entry) => entry.id),
     );
+    const wanted = source.scenes.filter((scene) => sceneAllowed(nodes, scene.id, ai.context));
+    const openScenes = wanted.filter((scene) => {
+      const node = nodes.get(scene.id);
+      const chapterId = node?.kind === "chapter" ? node.id : node?.parentId;
+      return !chapterId || !(ai.sealedChapters ?? []).includes(chapterId);
+    });
+    if (wanted.length > 0 && openScenes.length === 0) {
+      setNote("Sanctuary seals that chapter. Nothing is sent.");
+      setPreview(null);
+      return;
+    }
     const prepared = prepareAsk({
       purpose,
       question,
@@ -40,11 +51,16 @@ export function AskBox({
               (entry) => !privateIds.has(entry.id),
             )
           : [],
-      scenes: source.scenes.filter((scene) => sceneAllowed(nodes, scene.id, ai.context)),
+      scenes: openScenes.map((scene) => {
+        const node = nodes.get(scene.id);
+        const chapterId = node?.kind === "chapter" ? node.id : (node?.parentId ?? undefined);
+        return { ...scene, chapterId };
+      }),
       sanctuary: ai.sanctuary,
       privacy: ai.privacy,
       preview: ai.preview,
       confirmed,
+      sealedChapterIds: ai.sealedChapters ?? [],
     });
     if (prepared.gate.action === "block") {
       setNote(prepared.gate.reason);

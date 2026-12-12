@@ -465,6 +465,7 @@ function ConversationPanel({
         scope,
         focusedQuestion(turn),
         controller.signal,
+        project.manifest.ai?.sealedChapters ?? [],
       );
       controller.signal.throwIfAborted();
       if (!stillAllowed(snapshot, plan.key))

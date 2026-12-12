@@ -43,6 +43,8 @@ export interface AiGateInput {
   privacy: PrivacyLevel;
   preview: boolean;
   confirmed: boolean;
+  scenes?: { id: string; title: string; chapterId?: string }[];
+  sealedChapterIds?: string[];
 }
 
 export type AiGate =
@@ -58,7 +60,7 @@ export interface PacketSource {
   purpose: string;
   question: string;
   entries: { id: string; title: string; entryType: string; body: string }[];
-  scenes: { id: string; title: string; body: string }[];
+  scenes: { id: string; title: string; body: string; chapterId?: string }[];
   library?: { id: string; title: string; body: string }[];
 }
 
@@ -68,6 +70,13 @@ export function gateAi(input: AiGateInput): AiGate {
   }
   if (input.sanctuary) {
     return { action: "block", reason: "Sanctuary seals this project. AI stays off." };
+  }
+  const sealedChapter = sealedScene(input.scenes ?? [], input.sealedChapterIds);
+  if (sealedChapter) {
+    return {
+      action: "block",
+      reason: `Sanctuary seals ${sealedChapter}. That chapter is not sent.`,
+    };
   }
   if (input.privacy === "off") {
     return { action: "block", reason: "AI is off for this project." };
@@ -138,6 +147,7 @@ export interface SavedAi {
   model: string;
   allowChatInFocus?: boolean;
   dontSaveChatHistory?: boolean;
+  sealedChapters?: string[];
   context: ContextChoice;
 }
 
@@ -147,10 +157,51 @@ export interface AskInput extends PacketSource {
   privacy: PrivacyLevel;
   preview: boolean;
   confirmed: boolean;
+  sealedChapterIds?: string[];
 }
 
 export function prepareAsk(input: AskInput): { gate: AiGate; packet: AiPacket } {
-  return { gate: gateAi(input), packet: buildPacket(input) };
+  return {
+    gate: gateAi({
+      edition: input.edition,
+      sanctuary: input.sanctuary,
+      privacy: input.privacy,
+      preview: input.preview,
+      confirmed: input.confirmed,
+      scenes: input.scenes,
+      sealedChapterIds: input.sealedChapterIds,
+    }),
+    packet: buildPacket(input),
+  };
+}
+
+/** A scene or a chapter id in this request that Sanctuary has sealed. */
+export function sealedScene(
+  scenes: { id: string; title: string; chapterId?: string }[],
+  sealedChapterIds: string[] | undefined,
+): string | null {
+  const sealed = new Set(sealedChapterIds ?? []);
+  if (!sealed.size) return null;
+  for (const scene of scenes) {
+    if ((scene.chapterId && sealed.has(scene.chapterId)) || sealed.has(scene.id))
+      return scene.title;
+  }
+  return null;
+}
+
+export function packetTouchesSeal(
+  nodes: { id: string; kind: string; parentId: string | null }[],
+  citations: { id: string }[],
+  sealedChapterIds: string[] | undefined,
+): boolean {
+  const sealed = new Set(sealedChapterIds ?? []);
+  if (!sealed.size) return false;
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  return citations.some((citation) => {
+    if (sealed.has(citation.id)) return true;
+    const node = byId.get(citation.id);
+    return Boolean(node?.kind === "scene" && node.parentId && sealed.has(node.parentId));
+  });
 }
 
 export function savedAi(ai: SavedAi): SavedAi {
@@ -163,5 +214,6 @@ export function savedAi(ai: SavedAi): SavedAi {
     context: ai.context,
     allowChatInFocus: ai.allowChatInFocus,
     dontSaveChatHistory: ai.dontSaveChatHistory,
+    sealedChapters: ai.sealedChapters,
   };
 }

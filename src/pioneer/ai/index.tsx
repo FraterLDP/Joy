@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
+  packetTouchesSeal,
   prepareAsk as prepare,
   savedAi,
   type AiHost,
@@ -73,9 +74,12 @@ export function prepareAsk(input: Omit<AskInput, "edition">) {
 }
 
 export async function sendPacket(packet: AiPacket, options: SendOptions): Promise<string> {
-  const ai = useProject.getState().opened?.manifest.ai;
+  const opened = useProject.getState().opened;
+  const ai = opened?.manifest.ai;
   if (!ai || ai.sanctuary || ai.privacy === "off")
     throw new Error("AI is unavailable for this project.");
+  if (packetTouchesSeal(opened?.nodes ?? [], packet.citations, ai.sealedChapters))
+    throw new Error("Sanctuary seals a chapter in this request. Nothing was sent.");
   if (ai.host !== options.host || ai.model !== options.model)
     throw new Error("AI settings changed. Review the message again.");
   checkModel(ai);
@@ -192,34 +196,56 @@ function PioneerSettings() {
             {opened.nodes
               .filter((node) => node.kind === kind)
               .map((node) => (
-                <label key={node.id} className="quiet">
-                  <input
-                    type="checkbox"
-                    checked={
-                      (kind === "book" ? ai.context.bookIds : ai.context.chapterIds) === null ||
-                      (kind === "book" ? ai.context.bookIds : ai.context.chapterIds)?.includes(
-                        node.id,
-                      ) === true
-                    }
-                    onChange={(event) => {
-                      const key = kind === "book" ? "bookIds" : "chapterIds";
-                      const current =
-                        ai.context[key] ??
-                        opened.nodes.filter((item) => item.kind === kind).map((item) => item.id);
-                      const next = event.target.checked
-                        ? [...new Set([...current, node.id])]
-                        : current.filter((id) => id !== node.id);
-                      const all = opened.nodes
-                        .filter((item) => item.kind === kind)
-                        .map((item) => item.id);
-                      save({
-                        ...ai,
-                        context: { ...ai.context, [key]: next.length === all.length ? null : next },
-                      });
-                    }}
-                  />{" "}
-                  {node.title}
-                </label>
+                <Fragment key={node.id}>
+                  <label className="quiet">
+                    <input
+                      type="checkbox"
+                      checked={
+                        (kind === "book" ? ai.context.bookIds : ai.context.chapterIds) === null ||
+                        (kind === "book" ? ai.context.bookIds : ai.context.chapterIds)?.includes(
+                          node.id,
+                        ) === true
+                      }
+                      onChange={(event) => {
+                        const key = kind === "book" ? "bookIds" : "chapterIds";
+                        const current =
+                          ai.context[key] ??
+                          opened.nodes.filter((item) => item.kind === kind).map((item) => item.id);
+                        const next = event.target.checked
+                          ? [...new Set([...current, node.id])]
+                          : current.filter((id) => id !== node.id);
+                        const all = opened.nodes
+                          .filter((item) => item.kind === kind)
+                          .map((item) => item.id);
+                        save({
+                          ...ai,
+                          context: {
+                            ...ai.context,
+                            [key]: next.length === all.length ? null : next,
+                          },
+                        });
+                      }}
+                    />{" "}
+                    {node.title}
+                  </label>
+                  {kind === "chapter" ? (
+                    <label className="quiet">
+                      <input
+                        type="checkbox"
+                        aria-label={`Sanctuary for ${node.title}`}
+                        checked={(ai.sealedChapters ?? []).includes(node.id)}
+                        onChange={(event) => {
+                          const current = ai.sealedChapters ?? [];
+                          const sealedChapters = event.target.checked
+                            ? [...new Set([...current, node.id])]
+                            : current.filter((id) => id !== node.id);
+                          save({ ...ai, sealedChapters });
+                        }}
+                      />{" "}
+                      Sanctuary
+                    </label>
+                  ) : null}
+                </Fragment>
               ))}
           </div>
         ))}

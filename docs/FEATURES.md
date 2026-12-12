@@ -85,7 +85,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 
 - [x] Classic build has no AI client. Pioneer keeps AI off until the writer turns it on for that project
 - [x] A preview of the text and canon that would be sent, with Send and Cancel. The preview can be turned off
-- [x] Sanctuary seals a project against AI, with no override
+- [x] Sanctuary seals a project against AI, with no override. A chapter can be sealed on its own from Settings, under AI. Chat, fill, plot drafts, and any other send that would include that chapter are blocked in the request itself, not only in the button
 - [x] API keys go to the operating system keychain, not the project, logs, or exports
 - [x] Privacy switch: Off, Vault (Ollama or LM Studio on this computer), Connected (the writer's own Anthropic or OpenAI key)
 - [x] Local connector on 127.0.0.1 with a token. Read tools for chapters, canon, timelines, the beat sheet, and continuity notes. Writes are suggestions, off until allowed
