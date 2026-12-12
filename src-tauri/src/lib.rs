@@ -63,6 +63,7 @@ pub fn run() {
             commands::update_project,
             commands::scan_index,
             commands::read_scene,
+            commands::list_scene_meta,
             commands::write_scene_meta,
             commands::read_chapter_body,
             commands::write_chapter_body,

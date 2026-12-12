@@ -215,6 +215,20 @@ pub fn read_scene(root: &Path, id: &str) -> AppResult<SceneContent> {
     })
 }
 
+pub fn list_scene_meta(root: &Path) -> AppResult<Vec<SceneMetaCard>> {
+    let docs = scan_docs(root)?;
+    Ok(docs
+        .iter()
+        .filter(|doc| doc.front.kind == "scene")
+        .map(|doc| SceneMetaCard {
+            id: doc.front.id.clone(),
+            synopsis: clean_optional(doc.front.synopsis.as_deref()),
+            status: clean_optional(doc.front.status.as_deref()),
+            labels: clean_labels(&doc.front.labels),
+        })
+        .collect())
+}
+
 pub fn write_scene_meta(
     root: &Path,
     id: &str,
@@ -1568,6 +1582,10 @@ mod tests {
         assert_eq!(saved.synopsis, "A light on the water.");
         assert_eq!(saved.status, "draft");
         assert_eq!(saved.labels, vec!["night", "harbor"]);
+        let cards = list_scene_meta(&root).unwrap();
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].synopsis, "A light on the water.");
+        assert_eq!(cards[0].labels, vec!["night", "harbor"]);
         assert_eq!(saved.body, "The harbor was quiet.");
         write_chapter_body(&root, &chapter, "The town before the storm.").unwrap();
         assert_eq!(read_chapter_body(&root, &chapter).unwrap(), "The town before the storm.");
