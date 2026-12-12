@@ -4,6 +4,7 @@ import {
   booksForEntry,
   canonChanges,
   findContinuityIssues,
+  readingOrder,
   type ContinuityEntry,
   type ContinuityScene,
 } from "./continuity";
@@ -67,6 +68,76 @@ describe("findContinuityIssues", () => {
       "proactive",
     );
     expect(proactive.find((item) => item.type === "after-death")?.suggestion).toContain("memory");
+  });
+
+  it("treats a later chapter as later even when its scene order is smaller", () => {
+    const nodes = [
+      { id: "series", parentId: null, order: 0 },
+      { id: "book", parentId: "series", order: 0 },
+      { id: "ch1", parentId: "book", order: 0 },
+      { id: "ch2", parentId: "book", order: 1 },
+      { id: "early", parentId: "ch1", order: 5 },
+      { id: "death", parentId: "ch2", order: 0 },
+    ];
+    const ranks = readingOrder(nodes);
+    expect(ranks.get("early")).toBeLessThan(ranks.get("death") ?? 0);
+    const issues = findContinuityIssues(
+      {
+        entries: [
+          {
+            ...ada,
+            progressions: [{ fieldKey: "status", value: "dead", sceneId: "death" }],
+          },
+        ],
+        scenes: [
+          {
+            id: "early",
+            title: "Chapter 1",
+            body: "Ada Voss lived.",
+            order: ranks.get("early") ?? 0,
+          },
+          {
+            id: "death",
+            title: "Chapter 2",
+            body: "Ada Voss died.",
+            order: ranks.get("death") ?? 0,
+          },
+        ],
+        events: [],
+        months: starterMonths(),
+      },
+      "warning",
+    );
+    expect(issues.some((item) => item.type === "after-death")).toBe(false);
+
+    const reversed = findContinuityIssues(
+      {
+        entries: [
+          {
+            ...ada,
+            progressions: [{ fieldKey: "status", value: "dead", sceneId: "early" }],
+          },
+        ],
+        scenes: [
+          {
+            id: "early",
+            title: "Chapter 1",
+            body: "Ada Voss died.",
+            order: ranks.get("early") ?? 0,
+          },
+          {
+            id: "death",
+            title: "Chapter 2",
+            body: "Ada Voss was remembered.",
+            order: ranks.get("death") ?? 0,
+          },
+        ],
+        events: [],
+        months: starterMonths(),
+      },
+      "warning",
+    );
+    expect(reversed.some((item) => item.type === "after-death")).toBe(true);
   });
 });
 
