@@ -38,7 +38,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Timelines with a custom calendar
 - [x] Timeline events linked to entries and map locations
 - [x] Chronicle view that pans the map as the timeline moves
-- [x] Family trees and faction webs (React Flow)
+- [x] Family trees and faction webs (React Flow). A node keeps its place if the desk redraws while it is being dragged
 - [x] Secret and spoiler flags, hidden in a reader preview
 - [x] Procedural map draft from places in canon, still editable
 
