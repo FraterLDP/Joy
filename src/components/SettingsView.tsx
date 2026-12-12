@@ -9,6 +9,47 @@ import { useUi, type ThemeChoice } from "@/state/ui";
 
 const edition = import.meta.env.VITE_JOY_EDITION;
 
+function TrashList() {
+  const trash = useProject((state) => state.trash);
+  const restoreTrash = useProject((state) => state.restoreTrash);
+  const restoreAllTrash = useProject((state) => state.restoreAllTrash);
+  return (
+    <details className="fill-aside">
+      <summary>
+        Trash <span className="quiet">{trash.length}</span>
+      </summary>
+      <p className="quiet">
+        Deleted scenes, chapters, and books wait here with their notes and snapshots. Restore puts
+        them back where they were.
+      </p>
+      {trash.length === 0 ? (
+        <p className="quiet">Nothing in the trash.</p>
+      ) : (
+        <ul className="recent">
+          {trash.map((item) => (
+            <li key={item.id}>
+              <span>
+                {item.title}
+                {item.parentTitle ? (
+                  <span className="quiet"> was in {item.parentTitle}</span>
+                ) : null}
+              </span>
+              <button className="ghost" type="button" onClick={() => void restoreTrash(item.id)}>
+                Restore
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {trash.length > 0 ? (
+        <button className="texty" type="button" onClick={() => void restoreAllTrash()}>
+          Restore all
+        </button>
+      ) : null}
+    </details>
+  );
+}
+
 const groups: { title: string; items: { key: keyof Features; label: string; detail: string }[] }[] =
   [
     {
@@ -168,6 +209,7 @@ export function SettingsView() {
             Back up the project
           </button>
         </div>
+        <TrashList />
       </section>
     </div>
   );

@@ -17,6 +17,7 @@ mod plot;
 mod project;
 mod slate;
 mod suggestions;
+mod trash;
 mod world;
 
 use tauri::Manager;
@@ -69,6 +70,9 @@ pub fn run() {
             commands::rename_node,
             commands::move_node,
             commands::delete_node,
+            commands::list_trash,
+            commands::restore_trash,
+            commands::restore_all_trash,
             commands::take_snapshot,
             commands::snapshot_chapter,
             commands::snapshot_project,

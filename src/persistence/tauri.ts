@@ -17,6 +17,7 @@ import {
   type LibraryDocUpdate,
 } from "@/data/library";
 import { sqliteUrl } from "@/data/sqliteUrl";
+import type { TrashItem } from "@/data/trash";
 import type {
   BookExport,
   IndexDump,
@@ -139,6 +140,9 @@ export const tauriApi: ProjectApi = {
   moveNode: (path, id, parentId, orderedIds) =>
     invoke<NodeMeta[]>("move_node", { path, id, parentId, orderedIds }),
   deleteNode: (path, id) => invoke<NodeMeta[]>("delete_node", { path, id }),
+  listTrash: (path) => invoke<TrashItem[]>("list_trash", { path }),
+  restoreTrash: (path, trashId) => invoke<NodeMeta[]>("restore_trash", { path, trashId }),
+  restoreAllTrash: (path) => invoke<NodeMeta[]>("restore_all_trash", { path }),
   takeSnapshot: (path, sceneId, label) =>
     invoke<SnapshotMeta>("take_snapshot", { path, sceneId, label }),
   snapshotChapter: (path, chapterId, label) =>

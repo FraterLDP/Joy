@@ -394,6 +394,23 @@ pub fn delete_node(root: &Path, id: &str) -> AppResult<Vec<NodeMeta>> {
     let rel = canonical_rel(&docs, id)?;
     let kind = doc.front.kind.clone();
     let parent = doc.front.parent.clone();
+    let parent_title = parent
+        .as_ref()
+        .and_then(|parent_id| find(&docs, parent_id).ok())
+        .map(|parent_doc| parent_doc.front.title.clone())
+        .unwrap_or_default();
+    let title = doc.front.title.clone();
+    let order = doc.front.order;
+    crate::trash::stash(
+        root,
+        id,
+        &kind,
+        &title,
+        parent.clone(),
+        &parent_title,
+        order,
+        &rel,
+    )?;
     if kind == "scene" {
         let path = inside(root, &rel)?;
         if path.exists() {
@@ -431,6 +448,157 @@ pub fn delete_node(root: &Path, id: &str) -> AppResult<Vec<NodeMeta>> {
         write_stored(root, &rel, &stored)?;
     }
     Ok(tree_nodes(&docs))
+}
+
+pub fn list_trash(root: &Path) -> AppResult<Vec<crate::trash::TrashItem>> {
+    crate::trash::list(root)
+}
+
+pub fn restore_trash(root: &Path, trash_id: &str) -> AppResult<Vec<NodeMeta>> {
+    let item = crate::trash::read_item(root, trash_id)?;
+    let docs = scan_docs(root)?;
+    if find(&docs, &item.node_id).is_ok() {
+        return Err(AppError::new("That item is already in the project."));
+    }
+    let parent_ok = item
+        .parent_id
+        .as_ref()
+        .is_some_and(|parent| find(&docs, parent).is_ok());
+    if !parent_ok && fallback_parent(&docs, &item.kind).is_none() {
+        return Err(AppError::new(
+            "Restore its parent first. Nothing of the right kind is left to hold it.",
+        ));
+    }
+    crate::trash::copy_back(root, &item)?;
+    if let Err(error) = settle_restored(root, &item) {
+        let _ = remove_copied(root, &item);
+        return Err(error);
+    }
+    crate::trash::forget(root, &item.id)?;
+    Ok(tree_nodes(&scan_docs(root)?))
+}
+
+pub fn restore_all_trash(root: &Path) -> AppResult<Vec<NodeMeta>> {
+    loop {
+        let items = crate::trash::list(root)?;
+        if items.is_empty() {
+            break;
+        }
+        let docs = scan_docs(root)?;
+        let next = items.iter().find(|item| match &item.parent_id {
+            None => true,
+            Some(parent) => {
+                find(&docs, parent).is_ok()
+                    || !items.iter().any(|other| other.node_id == *parent)
+            }
+        });
+        let Some(next) = next else {
+            return Err(AppError::new("Some trashed items could not be restored."));
+        };
+        restore_trash(root, &next.id)?;
+    }
+    Ok(tree_nodes(&scan_docs(root)?))
+}
+
+fn fallback_parent(docs: &[Stored], kind: &str) -> Option<String> {
+    let want = match kind {
+        "scene" => "chapter",
+        "chapter" => "book",
+        "book" => "series",
+        _ => return None,
+    };
+    docs.iter()
+        .find(|doc| doc.front.kind == want)
+        .map(|doc| doc.front.id.clone())
+}
+
+fn settle_restored(root: &Path, item: &crate::trash::TrashItem) -> AppResult<()> {
+    let mut docs = scan_docs(root)?;
+    if find(&docs, &item.node_id).is_err() {
+        return Err(AppError::new("The trashed files could not be read back."));
+    }
+    let current_parent = find(&docs, &item.node_id)?.front.parent.clone();
+    let parent_ok = current_parent
+        .as_ref()
+        .is_some_and(|parent| find(&docs, parent).is_ok());
+    let parent = if parent_ok {
+        current_parent
+    } else {
+        let fallback = fallback_parent(&docs, &item.kind).ok_or_else(|| {
+            AppError::new("Restore its parent first. Nothing of the right kind is left to hold it.")
+        })?;
+        let node = find_mut(&mut docs, &item.node_id)?;
+        node.front.parent = Some(fallback.clone());
+        let new_rel = canonical_rel(&docs, &item.node_id)?;
+        if item.kind == "scene" {
+            move_scene_files(root, &item.relative_path, &new_rel, &item.node_id)?;
+        } else {
+            move_container(root, &item.relative_path, &new_rel)?;
+        }
+        let stored = find(&docs, &item.node_id)?.clone();
+        write_stored(root, &new_rel, &stored)?;
+        docs = scan_docs(root)?;
+        Some(fallback)
+    };
+    let mut siblings: Vec<String> = docs
+        .iter()
+        .filter(|doc| doc.front.kind == item.kind && doc.front.parent == parent && doc.front.id != item.node_id)
+        .map(|doc| doc.front.id.clone())
+        .collect();
+    siblings.sort_by_key(|id| find(&docs, id).map(|doc| doc.front.order).unwrap_or(0));
+    let at = usize::try_from(item.order.max(0)).unwrap_or(siblings.len()).min(siblings.len());
+    siblings.insert(at, item.node_id.clone());
+    for (index, id) in siblings.iter().enumerate() {
+        find_mut(&mut docs, id)?.front.order = index as i64;
+        let rel = canonical_rel(&docs, id)?;
+        let stored = find(&docs, id)?.clone();
+        write_stored(root, &rel, &stored)?;
+    }
+    Ok(())
+}
+
+fn remove_copied(root: &Path, item: &crate::trash::TrashItem) -> AppResult<()> {
+    let rel = safe_project_rel(&item.relative_path)?;
+    if item.kind == "scene" {
+        let path = root.join(&rel);
+        if path.exists() {
+            fs::remove_file(path)?;
+        }
+        if let Some(parent) = rel.parent() {
+            for name in [
+                format!("{}.yjs", item.node_id),
+                format!("{}.notes.json", item.node_id),
+            ] {
+                let extra = root.join(parent).join(name);
+                if extra.exists() {
+                    fs::remove_file(extra)?;
+                }
+            }
+            let snaps = root.join(parent).join("snapshots").join(&item.node_id);
+            if snaps.exists() {
+                fs::remove_dir_all(snaps)?;
+            }
+        }
+    } else if let Some(dir) = rel.parent() {
+        let path = root.join(dir);
+        if path.exists() {
+            fs::remove_dir_all(path)?;
+        }
+    }
+    Ok(())
+}
+
+fn safe_project_rel(rel: &str) -> AppResult<PathBuf> {
+    if rel.is_empty()
+        || rel.starts_with('/')
+        || rel.starts_with('\\')
+        || rel.split(['/', '\\']).any(|part| part == ".." || part == ".joy")
+    {
+        return Err(AppError::new(
+            "The trash record has a path Joy will not restore.",
+        ));
+    }
+    Ok(PathBuf::from(rel))
 }
 
 pub fn take_snapshot(root: &Path, scene_id: &str, label: &str) -> AppResult<SnapshotMeta> {
