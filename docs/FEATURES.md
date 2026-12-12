@@ -77,7 +77,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] On exit, show what changed and offer to log new facts to the bible
 - [x] Optional ambience from original or properly licensed audio only
 - [x] First-run wizard: blank slate or import
-- [x] First-run choice of AI off, Vault, or Connected, and the choice can be skipped
+- [x] First-run choice of AI off, Vault, or Connected, and the choice can be skipped. Vault and Connected are written onto the new project: Vault only uses Ollama or LM Studio on this computer, and Connected only uses the writer's own provider keys
 - [x] Opening screen for an existing project: the map, key characters, and the last line written
 - [x] Gentle unlocks: offer a character card when a new name repeats, offer to pin a place when it is mentioned
 
