@@ -82,7 +82,8 @@ export function SettingsView() {
   const features = opened.manifest.features;
 
   function toggle(key: keyof Features) {
-    const current = key === "liveProofreading" ? (features.liveProofreading ?? true) : features[key];
+    const current =
+      key === "liveProofreading" ? (features.liveProofreading ?? true) : features[key];
     void updateFeatures({ ...features, [key]: !current });
   }
 

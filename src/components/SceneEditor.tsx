@@ -119,7 +119,9 @@ export function SceneEditor({
   const readyRef = useRef(false);
   const capture = useUi((state) => state.capture);
   const mentionBox = useRef({ entries: mentions, open: onOpenMention });
-  const [spellchecker, setSpellchecker] = useState<Spellchecker | null>(() => getSpellcheckerSync());
+  const [spellchecker, setSpellchecker] = useState<Spellchecker | null>(() =>
+    getSpellcheckerSync(),
+  );
   const [activeIssue, setActiveIssue] = useState<{
     issue: DocProofreadIssue;
     position: { left: number; top: number };
@@ -340,8 +342,7 @@ export function SceneEditor({
               const { replaceFrom, replaceTo } = activeIssue.issue;
               setActiveIssue(null);
               const undoState = yUndoPluginKey.getState(editor.state) as
-                | { undoManager?: { stopCapturing: () => void } }
-                | undefined;
+                { undoManager?: { stopCapturing: () => void } } | undefined;
               undoState?.undoManager?.stopCapturing();
               editor.view.dispatch(editor.state.tr.insertText(replacement, replaceFrom, replaceTo));
               undoState?.undoManager?.stopCapturing();

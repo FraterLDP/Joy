@@ -68,7 +68,11 @@ export function createSpellchecker(aff: string, dic: string): Spellchecker {
     const cleaned = stripOuterQuotes(token);
     if (!cleaned || cleaned.length <= 1) return true;
     if (/\d/.test(cleaned)) return true;
-    if (cleaned.length <= 5 && cleaned === cleaned.toUpperCase() && cleaned !== cleaned.toLowerCase()) {
+    if (
+      cleaned.length <= 5 &&
+      cleaned === cleaned.toUpperCase() &&
+      cleaned !== cleaned.toLowerCase()
+    ) {
       return true;
     }
     if (ROMAN.test(cleaned) && cleaned.length <= 6) return true;
