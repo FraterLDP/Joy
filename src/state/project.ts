@@ -436,7 +436,13 @@ export const useProject = create<ProjectState>((set, get) => ({
       await useSlate.getState().flush();
       useSlate.getState().clear();
       const { useUi } = await import("@/state/ui");
-      useUi.setState({ focus: null, opening: false, report: null, capture: null });
+      useUi.setState({
+        focus: null,
+        opening: false,
+        report: null,
+        capture: null,
+        section: "composition",
+      });
       useWorld.getState().clear();
       const { useLibrary } = await import("@/state/library");
       useLibrary.getState().clear();

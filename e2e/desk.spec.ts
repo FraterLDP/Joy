@@ -90,6 +90,8 @@ test("closes the project and still has the sentence when it is opened again", as
   await page.getByRole("button", { name: "Close project" }).click();
   await expect(page.getByRole("heading", { name: "Joy" })).toBeVisible();
   await page.getByRole("button", { name: /Untitled novel/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("The lamp stayed lit.");
+  await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByLabel("Manuscript")).toContainText("The lamp stayed lit.");
 });
 
