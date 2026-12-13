@@ -81,6 +81,8 @@ interface SlateState {
   recordSprint: (id: string, sprint: SlateSprint) => void;
   removeSession: (id: string) => Promise<void>;
   flush: () => Promise<void>;
+  /** Drops Blank Slate from memory after a flush. Sessions on disk stay. */
+  clear: () => void;
   bankIdea: (input: {
     kind?: IdeaKind;
     title?: string;
@@ -345,6 +347,25 @@ export const useSlate = create<SlateState>((set, get) => {
       }
       await Promise.all(ids.map((id) => write(id)));
       await writes;
+    },
+
+    clear() {
+      get().controller?.abort();
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+      set({
+        path: null,
+        sessions: [],
+        bank: emptyBank(),
+        activeId: null,
+        view: "session",
+        error: null,
+        note: "",
+        pending: {},
+        pull: { phase: "idle", message: "", done: 0, total: 0 },
+        plan: null,
+        controller: null,
+      });
     },
 
     async bankIdea(input) {

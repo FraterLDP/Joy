@@ -43,6 +43,8 @@ interface WorldState {
   saveGraph: (graph: StoryGraph) => Promise<void>;
   removeGraph: (id: string) => Promise<void>;
   setFocusPin: (id: string | null) => void;
+  /** Drops the open world's memory. Files in the project folder stay where they are. */
+  clear: () => void;
 }
 
 const empty = (): WorldBundle => ({
@@ -209,5 +211,19 @@ export const useWorld = create<WorldState>((set, get) => ({
   },
   setFocusPin(id) {
     set({ focusPinId: id });
+  },
+  clear() {
+    set({
+      path: null,
+      bundle: empty(),
+      prose: [],
+      tab: "wiki",
+      entryId: null,
+      mapId: null,
+      timelineId: null,
+      graphId: null,
+      focusPinId: null,
+      error: null,
+    });
   },
 }));

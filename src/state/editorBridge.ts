@@ -28,3 +28,8 @@ export async function holdEditor(sceneId: string): Promise<void> {
 export function releaseEditor(sceneId: string): void {
   if (current?.sceneId === sceneId) current.hold(false);
 }
+
+/** Writes the open scene before the desk is closed, so the last sentence is on disk. */
+export async function flushEditor(): Promise<void> {
+  await current?.flush();
+}

@@ -67,6 +67,7 @@ export function SettingsView() {
   const renameProject = useProject((state) => state.renameProject);
   const rebuildIndex = useProject((state) => state.rebuildIndex);
   const backup = useProject((state) => state.backup);
+  const closeProject = useProject((state) => state.closeProject);
   const busy = useProject((state) => state.busy);
   const theme = useUi((state) => state.theme);
   const setTheme = useUi((state) => state.setTheme);
@@ -197,6 +198,14 @@ export function SettingsView() {
           </button>
           <button className="ghost" type="button" onClick={() => void backup()}>
             Back up the project
+          </button>
+          <button
+            className="ghost"
+            type="button"
+            disabled={busy}
+            onClick={() => void closeProject()}
+          >
+            Close project
           </button>
         </div>
       </section>

@@ -80,6 +80,21 @@ test("creates a project, autosaves a scene, and keeps the words", async ({ page 
   await expect(pageBox).toContainText("The harbor was quiet.");
 });
 
+test("closes the project and still has the sentence when it is opened again", async ({ page }) => {
+  await openDesk(page);
+  const pageBox = page.getByLabel("Manuscript");
+  await pageBox.click();
+  await page.keyboard.insertText("The lamp stayed lit.");
+  await expect(page.getByText("Saved")).toBeVisible();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Close project" }).click();
+  await expect(page.getByRole("heading", { name: "Joy" })).toBeVisible();
+  await page.getByRole("button", { name: /Untitled novel/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("The lamp stayed lit.");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByLabel("Manuscript")).toContainText("The lamp stayed lit.");
+});
+
 test("adds a canon entry, a map pin, a timeline event, and a beat sheet", async ({ page }) => {
   await openDesk(page);
   await page.getByRole("button", { name: "World", exact: true }).click();

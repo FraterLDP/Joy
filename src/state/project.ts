@@ -67,6 +67,8 @@ interface ProjectState {
   closeCompare: () => void;
   restoreSnapshot: (snapshotId: string) => Promise<void>;
   backup: () => Promise<void>;
+  /** Saves the open scene, then returns to the welcome screen. The folder stays on disk. */
+  closeProject: () => Promise<void>;
   exportBook: (
     bookId: string,
     format: "md" | "docx" | "epub" | "pdf",
@@ -440,6 +442,47 @@ export const useProject = create<ProjectState>((set, get) => ({
       set({ error: null });
     } catch (error) {
       set({ error: errorMessage(error) });
+    }
+  },
+  async closeProject() {
+    if (!get().opened) return;
+    set({ busy: true, error: null });
+    try {
+      const { flushEditor } = await import("@/state/editorBridge");
+      await flushEditor();
+      const { useSlate } = await import("@/state/slate");
+      await useSlate.getState().flush();
+      useSlate.getState().clear();
+      const { useUi } = await import("@/state/ui");
+      useUi.setState({
+        focus: null,
+        opening: false,
+        report: null,
+        capture: null,
+        section: "composition",
+      });
+      useWorld.getState().clear();
+      const { useLibrary } = await import("@/state/library");
+      useLibrary.getState().clear();
+      const { useSuggestions } = await import("@/state/suggestions");
+      useSuggestions.getState().clear();
+      const { useCanonFill } = await import("@/state/canonFill");
+      useCanonFill.getState().reset(null);
+      const { usePlotFill } = await import("@/state/plotFill");
+      usePlotFill.getState().reset(null);
+      set({
+        opened: null,
+        scene: null,
+        baselines: {},
+        liveWords: 0,
+        hits: [],
+        compare: null,
+        saveState: "saved",
+        busy: false,
+        error: null,
+      });
+    } catch (error) {
+      set({ busy: false, error: errorMessage(error) });
     }
   },
   async exportBook(bookId, format, options) {
