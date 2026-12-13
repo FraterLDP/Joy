@@ -3,6 +3,7 @@ import { starterMonths } from "./calendar";
 import {
   booksForEntry,
   canonChanges,
+  conflictsForScene,
   findContinuityIssues,
   readingOrder,
   type ContinuityEntry,
@@ -150,6 +151,23 @@ describe("canon changes and the shared bible", () => {
     const changes = canonChanges("Ada waited.", "Bo waited.", entries);
     expect(changes.added).toEqual(["Bo"]);
     expect(changes.removed).toEqual(["Ada Voss"]);
+  });
+
+  it("flags an open continuity conflict that touches the newer scene", () => {
+    expect(
+      conflictsForScene(
+        [
+          {
+            sceneIds: ["s2"],
+            status: "open",
+            summary: "Ada is mentioned in After after they die.",
+          },
+          { sceneIds: ["s1"], status: "open", summary: "An earlier scene." },
+          { sceneIds: ["s2"], status: "ignored", summary: "Set aside." },
+        ],
+        "s2",
+      ),
+    ).toEqual(["Ada is mentioned in After after they die."]);
   });
 
   it("reports every book that mentions an entry", () => {

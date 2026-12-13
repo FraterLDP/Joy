@@ -24,6 +24,7 @@ export function CompareView({
   onBack,
   onRestore,
   mentions = [],
+  conflicts = [],
 }: {
   label: string;
   before: string;
@@ -31,6 +32,7 @@ export function CompareView({
   onBack: () => void;
   onRestore: () => void;
   mentions?: MentionEntry[];
+  conflicts?: string[];
 }) {
   const diff = proseDiff(before, after);
   const changes = canonChanges(before, after, mentions);
@@ -64,6 +66,7 @@ export function CompareView({
       ) : (
         <p className="quiet">No canon names changed between these versions.</p>
       )}
+      {conflicts.length ? <p>Canon conflicts in this version: {conflicts.join(" ")}</p> : null}
     </section>
   );
 }
