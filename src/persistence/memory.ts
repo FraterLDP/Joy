@@ -9,6 +9,7 @@ import {
 import { normalizeDictionary } from "@/data/proofread";
 import { emptySuggestions, type SuggestionFile } from "@/data/suggestions";
 import { emptyBoard, type BeatTemplate, type PlotBoard } from "@/data/plot";
+import { restoreParent, type TrashItem } from "@/data/trash";
 import { memoryWorldMethods } from "./memoryWorld";
 
 /** Matches the Rust side and the binder, which names the next book "Book 2". */
@@ -46,6 +47,13 @@ interface MemorySnapshot {
   body: string;
 }
 
+interface MemoryTrash {
+  item: TrashItem;
+  nodes: NodeMeta[];
+  bodies: [string, MemoryBody][];
+  snapshots: [string, MemorySnapshot][];
+}
+
 interface MemoryProject {
   manifest: Manifest;
   nodes: NodeMeta[];
@@ -53,6 +61,7 @@ interface MemoryProject {
   snapshots: Map<string, MemorySnapshot>;
   library: Map<string, LibraryDoc>;
   lastSceneId: string | null;
+  trash: MemoryTrash[];
 }
 
 const projects = new Map<string, MemoryProject>();
@@ -183,6 +192,7 @@ export const memoryApi: ProjectApi = {
       snapshots: new Map(),
       library: new Map(),
       lastSceneId: scene.id,
+      trash: [],
     };
     projects.set(path, project);
     remember(path, trimmed);
@@ -281,6 +291,49 @@ export const memoryApi: ProjectApi = {
     const project = requireProject(path);
     const gone = descendants(project.nodes, nodeId);
     const removed = project.nodes.find((item) => item.id === nodeId);
+    if (
+      removed &&
+      (removed.kind === "scene" || removed.kind === "chapter" || removed.kind === "book")
+    ) {
+      const parent = project.nodes.find((item) => item.id === removed.parentId);
+      const bodies: [string, MemoryBody][] = [];
+      for (const goneId of gone) {
+        const body = project.bodies.get(goneId);
+        if (body) {
+          bodies.push([
+            goneId,
+            {
+              body: body.body,
+              yjsBase64: body.yjsBase64,
+              notes: body.notes.map((note) => ({ ...note })),
+            },
+          ]);
+        }
+      }
+      const snapshots: [string, MemorySnapshot][] = [];
+      for (const [snapId, snap] of project.snapshots) {
+        if (gone.has(snap.meta.sceneId)) {
+          snapshots.push([snapId, { meta: { ...snap.meta }, body: snap.body }]);
+        }
+      }
+      project.trash.push({
+        item: {
+          id: id(),
+          nodeId: removed.id,
+          kind: removed.kind,
+          title: removed.title,
+          parentId: removed.parentId,
+          parentTitle: parent?.title ?? "",
+          order: removed.order,
+          deletedAt: stamp(),
+          relativePath: removed.path,
+        },
+        nodes: project.nodes.filter((item) => gone.has(item.id)).map((item) => ({ ...item })),
+        bodies,
+        snapshots,
+      });
+      for (const [snapId] of snapshots) project.snapshots.delete(snapId);
+    }
     project.nodes = project.nodes.filter((item) => !gone.has(item.id));
     for (const goneId of gone) project.bodies.delete(goneId);
     if (removed) {
@@ -296,6 +349,66 @@ export const memoryApi: ProjectApi = {
       project.lastSceneId = project.nodes.find((item) => item.kind === "scene")?.id ?? null;
     }
     return project.nodes.map((item) => ({ ...item }));
+  },
+  async listTrash(path) {
+    return requireProject(path).trash.map((record) => ({ ...record.item }));
+  },
+  async restoreTrash(path, trashId) {
+    const project = requireProject(path);
+    const index = project.trash.findIndex((record) => record.item.id === trashId);
+    if (index < 0) throw new Error("That is not in the trash.");
+    const [record] = project.trash.splice(index, 1);
+    if (project.nodes.some((node) => node.id === record.item.nodeId)) {
+      project.trash.splice(index, 0, record);
+      throw new Error("That item is already in the project.");
+    }
+    const parent = restoreParent(project.nodes, record.item);
+    if (!parent) {
+      project.trash.splice(index, 0, record);
+      throw new Error("Restore its parent first. Nothing of the right kind is left to hold it.");
+    }
+    const nodes = record.nodes.map((node) =>
+      node.id === record.item.nodeId ? { ...node, parentId: parent } : { ...node },
+    );
+    project.nodes = [...project.nodes, ...nodes];
+    const siblings = project.nodes
+      .filter(
+        (node) =>
+          node.kind === record.item.kind &&
+          node.parentId === parent &&
+          node.id !== record.item.nodeId,
+      )
+      .sort((a, b) => a.order - b.order);
+    const ordered = siblings.map((node) => node.id);
+    const at = Math.min(Math.max(record.item.order, 0), ordered.length);
+    ordered.splice(at, 0, record.item.nodeId);
+    const orders = new Map(ordered.map((nodeId, position) => [nodeId, position]));
+    project.nodes = project.nodes.map((node) =>
+      orders.has(node.id) ? { ...node, order: orders.get(node.id) ?? node.order } : node,
+    );
+    for (const [bodyId, body] of record.bodies) project.bodies.set(bodyId, body);
+    for (const [snapId, snap] of record.snapshots) project.snapshots.set(snapId, snap);
+    return project.nodes.map((node) => ({ ...node }));
+  },
+  async restoreAllTrash(path) {
+    const project = requireProject(path);
+    let guard = project.trash.length + 1;
+    while (project.trash.length > 0 && guard > 0) {
+      guard -= 1;
+      const next = project.trash.find((record) => {
+        const parent = record.item.parentId;
+        if (!parent) return true;
+        if (project.nodes.some((node) => node.id === parent)) return true;
+        return !project.trash.some(
+          (other) =>
+            other.item.nodeId === parent ||
+            other.nodes.some((node) => node.id === parent && node.id !== record.item.nodeId),
+        );
+      });
+      if (!next) throw new Error("Some trashed items could not be restored.");
+      await memoryApi.restoreTrash(path, next.item.id);
+    }
+    return project.nodes.map((node) => ({ ...node }));
   },
   async takeSnapshot(path, sceneId, label) {
     const project = requireProject(path);

@@ -133,6 +133,21 @@ pub fn delete_node(path: String, id: String) -> Result<Vec<NodeMeta>, String> {
 }
 
 #[tauri::command]
+pub fn list_trash(path: String) -> Result<Vec<crate::trash::TrashItem>, String> {
+    project::list_trash(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn restore_trash(path: String, trash_id: String) -> Result<Vec<NodeMeta>, String> {
+    project::restore_trash(Path::new(&path), &trash_id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn restore_all_trash(path: String) -> Result<Vec<NodeMeta>, String> {
+    project::restore_all_trash(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn snapshot_chapter(
     path: String,
     chapter_id: String,

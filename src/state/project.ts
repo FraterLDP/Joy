@@ -13,6 +13,7 @@ import type {
   SceneContent,
   SearchHit,
 } from "@/data/types";
+import type { TrashItem } from "@/data/trash";
 import { errorMessage } from "@/lib/message";
 import { projectApi, type ProjectApi } from "@/persistence/api";
 import { useWorld } from "@/state/world";
@@ -27,6 +28,7 @@ interface ProjectState {
   baselines: Record<string, number>;
   liveWords: number;
   hits: SearchHit[];
+  trash: TrashItem[];
   compare: { id: string; label: string; body: string } | null;
   /** Bumped when the open scene's text was replaced from outside the editor, so it reloads. */
   sceneEpoch: number;
@@ -51,6 +53,8 @@ interface ProjectState {
   renameNode: (id: string, title: string) => Promise<void>;
   moveNode: (id: string, parentId: string | null, orderedIds: string[]) => Promise<void>;
   deleteNode: (id: string) => Promise<void>;
+  restoreTrash: (trashId: string) => Promise<void>;
+  restoreAllTrash: () => Promise<void>;
   updateFeatures: (features: Features) => Promise<void>;
   updateAi: (ai: ProjectAi) => Promise<void>;
   ignoreWord: (word: string) => Promise<void>;
@@ -101,6 +105,7 @@ export const useProject = create<ProjectState>((set, get) => ({
   baselines: {},
   liveWords: 0,
   hits: [],
+  trash: [],
   compare: null,
   sceneEpoch: 0,
   sceneChanged(scene, words) {
@@ -160,6 +165,7 @@ export const useProject = create<ProjectState>((set, get) => ({
         liveWords: scene ? (opened.nodes.find((node) => node.id === scene.id)?.wordCount ?? 0) : 0,
         compare: null,
         hits: [],
+        trash: [],
         recent: await client.recent(),
         busy: false,
       });
@@ -180,6 +186,7 @@ export const useProject = create<ProjectState>((set, get) => ({
       const sceneId =
         opened.lastSceneId ?? opened.nodes.find((node) => node.kind === "scene")?.id ?? null;
       const scene = sceneId ? await client.readScene(opened.path, sceneId) : null;
+      const trash = await client.listTrash(opened.path).catch(() => []);
       set({
         opened,
         scene,
@@ -187,6 +194,7 @@ export const useProject = create<ProjectState>((set, get) => ({
         liveWords: scene ? (opened.nodes.find((node) => node.id === scene.id)?.wordCount ?? 0) : 0,
         compare: null,
         hits: [],
+        trash,
         recent: await client.recent(),
         busy: false,
       });
@@ -304,12 +312,38 @@ export const useProject = create<ProjectState>((set, get) => ({
       let scene = sceneGone ? null : get().scene;
       const nextId = sceneGone ? (nodes.find((node) => node.kind === "scene")?.id ?? null) : null;
       if (nextId) scene = await client.readScene(opened.path, nextId);
+      const trash = await client.listTrash(opened.path).catch(() => get().trash);
       set({
         opened: { ...opened, nodes, lastSceneId: scene?.id ?? null },
         scene,
+        trash,
         compare: null,
         error: null,
       });
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
+  },
+  async restoreTrash(trashId) {
+    const opened = get().opened;
+    if (!opened) return;
+    try {
+      const client = await api();
+      const nodes = await client.restoreTrash(opened.path, trashId);
+      const trash = await client.listTrash(opened.path);
+      set({ opened: { ...opened, nodes }, trash, error: null });
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
+  },
+  async restoreAllTrash() {
+    const opened = get().opened;
+    if (!opened) return;
+    try {
+      const client = await api();
+      const nodes = await client.restoreAllTrash(opened.path);
+      const trash = await client.listTrash(opened.path);
+      set({ opened: { ...opened, nodes }, trash, error: null });
     } catch (error) {
       set({ error: errorMessage(error) });
     }

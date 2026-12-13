@@ -297,7 +297,13 @@ function TreeRow({
               type="button"
               onClick={(event) => closeMenu(event, confirming ? onDelete : onAskDelete)}
             >
-              {confirming ? "Confirm delete" : "Delete"}
+              {confirming
+                ? node.kind === "series"
+                  ? "Confirm delete"
+                  : "Confirm move to trash"
+                : node.kind === "series"
+                  ? "Delete"
+                  : "Move to trash"}
             </button>
           </div>
         </details>

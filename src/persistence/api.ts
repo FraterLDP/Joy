@@ -1,3 +1,4 @@
+import type { TrashItem } from "@/data/trash";
 import type {
   BookExport,
   Manifest,
@@ -76,6 +77,9 @@ export interface ProjectApi {
     orderedIds: string[],
   ): Promise<NodeMeta[]>;
   deleteNode(path: string, id: string): Promise<NodeMeta[]>;
+  listTrash(path: string): Promise<TrashItem[]>;
+  restoreTrash(path: string, trashId: string): Promise<NodeMeta[]>;
+  restoreAllTrash(path: string): Promise<NodeMeta[]>;
   takeSnapshot(path: string, sceneId: string, label: string): Promise<SnapshotMeta>;
   snapshotChapter(path: string, chapterId: string, label: string): Promise<SnapshotMeta[]>;
   snapshotProject(path: string, label: string): Promise<SnapshotMeta[]>;
