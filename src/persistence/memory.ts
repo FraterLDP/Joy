@@ -1,4 +1,5 @@
 import { emptyContinuity, type ContinuityState } from "@/data/continuityState";
+import { emptyReview, type ReviewFile, type ReviewKind } from "@/data/reviewFile";
 import {
   formatLibraryMarkdown,
   normalizeLibraryTags,
@@ -16,6 +17,7 @@ export const FIRST_BOOK_TITLE = "Book 1";
 const plotBoards = new Map<string, PlotBoard>();
 const plotTemplates = new Map<string, BeatTemplate[]>();
 const continuityMemory = new Map<string, ContinuityState>();
+const reviewMemory = new Map<string, Partial<Record<ReviewKind, ReviewFile>>>();
 const suggestionMemory = new Map<string, SuggestionFile>();
 import { zipStored } from "@/data/zipStore";
 import { applyMove } from "@/data/tree";
@@ -463,6 +465,16 @@ export const memoryApi: ProjectApi = {
   },
   async writeContinuity(path: string, state: ContinuityState) {
     continuityMemory.set(path, structuredClone(state));
+  },
+  async loadReview(path, kind) {
+    requireProject(path);
+    return structuredClone(reviewMemory.get(path)?.[kind] ?? emptyReview());
+  },
+  async writeReview(path, kind, file) {
+    requireProject(path);
+    const current = reviewMemory.get(path) ?? {};
+    current[kind] = structuredClone(file);
+    reviewMemory.set(path, current);
   },
   async loadSuggestions(path: string) {
     return structuredClone(suggestionMemory.get(path) ?? emptySuggestions());

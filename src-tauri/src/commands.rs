@@ -9,6 +9,7 @@ use crate::library;
 use crate::model::*;
 use crate::plot;
 use crate::project;
+use crate::review;
 use crate::slate;
 use crate::suggestions;
 use crate::world;
@@ -312,6 +313,16 @@ pub fn load_continuity(path: String) -> Result<continuity::ContinuityState, Stri
 #[tauri::command]
 pub fn write_continuity(path: String, state: continuity::ContinuityState) -> Result<(), String> {
     continuity::write_continuity(Path::new(&path), &state).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn load_review(path: String, kind: String) -> Result<serde_json::Value, String> {
+    review::load_review(Path::new(&path), &kind).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_review(path: String, kind: String, file: serde_json::Value) -> Result<(), String> {
+    review::write_review(Path::new(&path), &kind, &file).map_err(|error| error.to_string())
 }
 
 #[tauri::command]

@@ -14,7 +14,9 @@ import { LibraryView } from "@/modules/library/LibraryView";
 import { SlateView } from "@/modules/slate/SlateView";
 import { PlotView } from "@/modules/plot/PlotView";
 import { WorldView } from "@/modules/world/WorldView";
+import { useCanonFill } from "@/state/canonFill";
 import { useLibrary } from "@/state/library";
+import { usePlotFill } from "@/state/plotFill";
 import { useProject } from "@/state/project";
 import { useSlate } from "@/state/slate";
 import { applyTheme, useUi } from "@/state/ui";
@@ -39,6 +41,8 @@ export function App() {
       void useWorld.getState().load(projectPath);
       void useLibrary.getState().load(projectPath);
       void useSlate.getState().load(projectPath);
+      void useCanonFill.getState().load(projectPath);
+      void usePlotFill.getState().load(projectPath);
     }
   }, [projectPath]);
   useSuggestionWatch();

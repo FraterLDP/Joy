@@ -34,7 +34,10 @@ export function PlotFillPanel({
   const fill = usePlotFill();
   const path = opened?.path ?? null;
   useEffect(() => {
-    if (usePlotFill.getState().forPath !== path) usePlotFill.getState().reset(path);
+    if (!path) return;
+    const state = usePlotFill.getState();
+    if (state.forPath !== path) state.reset(path);
+    void state.load(path);
   }, [path]);
   const shown = useMemo(() => withoutExisting(fill.proposals, board), [fill.proposals, board]);
   const groups = useMemo(() => {

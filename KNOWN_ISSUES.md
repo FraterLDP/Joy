@@ -20,8 +20,6 @@ Fixed while hardening:
 
 - A scene of 120,000 words accepts a character in about a tenth of a second (three characters took 320 ms in the browser, and the save landed in 245 ms). Name matching on that same text with 300 entries took 84 ms. A chapter of a few thousand words does not show this. The stress project keeps 3,000 words in each of 40 scenes.
 - The import panel sits at the bottom of the manuscript page.
-- Draft cards from chapters keeps its drafts in memory too. Closing the app or opening another project drops drafts not yet accepted.
-- Fill from book keeps its review list in memory. Closing the app or opening another project drops cards not yet accepted; run the fill again to get them back.
 
 Fixed:
 

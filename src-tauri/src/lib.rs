@@ -15,6 +15,7 @@ mod model;
 mod paths;
 mod plot;
 mod project;
+mod review;
 mod slate;
 mod suggestions;
 mod world;
@@ -99,6 +100,8 @@ pub fn run() {
             commands::write_plot_templates,
             commands::load_continuity,
             commands::write_continuity,
+            commands::load_review,
+            commands::write_review,
             commands::write_asset,
             commands::keychain_set,
             commands::keychain_get,
