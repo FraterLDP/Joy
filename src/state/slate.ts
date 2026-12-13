@@ -508,6 +508,7 @@ export const useSlate = create<SlateState>((set, get) => {
         privacy: ai.privacy,
         preview: ai.preview,
         confirmed: false,
+        sealedChapterIds: ai.sealedChapters ?? [],
       }).gate;
       if (gate.action === "block") {
         set({
@@ -611,6 +612,7 @@ export const useSlate = create<SlateState>((set, get) => {
           privacy: now_.privacy,
           preview: now_.preview,
           confirmed: true,
+          sealedChapterIds: now_.sealedChapters ?? [],
         });
         if (prepared.gate.action === "block") {
           finish("stopped", pullBlockedReason(now_, prepared.gate.reason), done);

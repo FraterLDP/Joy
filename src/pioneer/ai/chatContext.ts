@@ -145,15 +145,23 @@ export async function manuscriptContext(
   scope: Scope,
   question: string,
   signal: AbortSignal,
+  sealedChapterIds: string[] = [],
 ): Promise<PacketSource["scenes"]> {
   const api = await projectApi();
+  const sealed = new Set(sealedChapterIds);
   const documents: PacketSource["scenes"] = [];
   const chapters = new Map<string, string[]>();
   for (const scene of scenes) {
     signal.throwIfAborted();
+    if (scene.parentId && sealed.has(scene.parentId)) continue;
     const body = (live?.id === scene.id ? live : await api.readScene(project.path, scene.id)).body;
     if (scope === "scene" || scope === "chapter") {
-      documents.push({ id: scene.id, title: scene.title, body });
+      documents.push({
+        id: scene.id,
+        title: scene.title,
+        body,
+        chapterId: scene.parentId ?? undefined,
+      });
     } else if (scene.parentId) {
       const parts = chapters.get(scene.parentId) ?? [];
       parts.push(`${scene.title}\n${body}`);
@@ -166,6 +174,7 @@ export async function manuscriptContext(
   const ranked: { id: string; title: string; body: string; score: number }[] = [];
   for (const [id, parts] of chapters) {
     signal.throwIfAborted();
+    if (sealed.has(id)) continue;
     const title = project.nodes.find((node) => node.id === id)?.title ?? "Chapter";
     const body = parts.join("\n\n");
     const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
@@ -182,7 +191,7 @@ export async function manuscriptContext(
     const search = `${title} ${body}`.toLowerCase();
     const score = terms.filter((term) => search.includes(term)).length;
     ranked.push({ id, title, body, score });
-    documents.push({ id, title: `${title} (local summary)`, body: text });
+    documents.push({ id, title: `${title} (local summary)`, body: text, chapterId: id });
   }
 
   const currentChapter = scenes.find((scene) => scene.id === live?.id)?.parentId;
@@ -295,9 +304,10 @@ interface Block {
 }
 
 function splitLongParagraph(text: string): string[] {
-  const sentences = text.match(/[^.!?]+(?:[.!?]+|$)/gu)?.map((s) => s.trim()).filter(Boolean) ?? [
-    text,
-  ];
+  const sentences = text
+    .match(/[^.!?]+(?:[.!?]+|$)/gu)
+    ?.map((s) => s.trim())
+    .filter(Boolean) ?? [text];
   const parts: string[] = [];
   let current = "";
   let currentWords = 0;
@@ -467,9 +477,7 @@ export function rankLibraryChunks(
 
   ranked.sort(
     (a, b) =>
-      b.score - a.score ||
-      a.docTitle.localeCompare(b.docTitle) ||
-      a.chunkIndex - b.chunkIndex,
+      b.score - a.score || a.docTitle.localeCompare(b.docTitle) || a.chunkIndex - b.chunkIndex,
   );
   return ranked;
 }

@@ -1,9 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect } from "react";
 import { create } from "zustand";
-import type { AiPacket } from "@/data/aiPolicy";
+import { packetTouchesSeal, type AiPacket } from "@/data/aiPolicy";
 import { errorMessage } from "@/lib/message";
 import { isTauri } from "@/persistence/api";
+import { useProject } from "@/state/project";
 import { DEFAULT_SYSTEM } from "./providers";
 
 interface Account {
@@ -107,6 +108,12 @@ export async function completeWithChatGpt(
   signal: AbortSignal,
 ) {
   signal.throwIfAborted();
+  const opened = useProject.getState().opened;
+  if (
+    packetTouchesSeal(opened?.nodes ?? [], packet.citations, opened?.manifest.ai?.sealedChapters)
+  ) {
+    throw new Error("Sanctuary seals a chapter in this request. Nothing was sent.");
+  }
   if (useChatGpt.getState().active?.clientId !== target.account) {
     throw new Error("The active ChatGPT account changed. Review your message again.");
   }

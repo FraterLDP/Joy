@@ -89,6 +89,8 @@ pub struct ProjectAi {
     pub allow_chat_in_focus: bool,
     #[serde(default)]
     pub dont_save_chat_history: bool,
+    #[serde(default)]
+    pub sealed_chapters: Vec<String>,
 }
 
 fn ai_off() -> String {
@@ -106,6 +108,7 @@ impl Default for ProjectAi {
             context: AiContext::default(),
             allow_chat_in_focus: false,
             dont_save_chat_history: false,
+            sealed_chapters: Vec::new(),
         }
     }
 }

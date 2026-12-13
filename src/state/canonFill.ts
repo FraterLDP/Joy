@@ -229,7 +229,7 @@ export const useCanonFill = create<FillState>((set, get) => {
             ai.context.bookIds,
           ).map((book) => book.id),
         );
-        const chapters = selectById(
+        const allowed = selectById(
           all
             .filter((chapter) => books.has(chapter.bookId))
             .map((chapter) => ({
@@ -238,6 +238,15 @@ export const useCanonFill = create<FillState>((set, get) => {
             })),
           ai.context.chapterIds,
         );
+        const chapters = allowed.filter(
+          (chapter) => !(ai.sealedChapters ?? []).includes(chapter.id),
+        );
+        if (allowed.length > 0 && chapters.length === 0) {
+          set({
+            message: `Sanctuary seals ${allowed[0]?.chapterTitle ?? "that chapter"}. That chapter is not sent.`,
+          });
+          return;
+        }
         if (chapters.length === 0) {
           set({
             message:
@@ -261,11 +270,17 @@ export const useCanonFill = create<FillState>((set, get) => {
           purpose: "Fill canon cards",
           question,
           entries: [],
-          scenes: [],
+          scenes: chapters.map((chapter) => ({
+            id: chapter.chapterId,
+            title: chapter.chapterTitle,
+            body: "",
+            chapterId: chapter.chapterId,
+          })),
           sanctuary: ai.sanctuary,
           privacy: ai.privacy,
           preview: ai.preview,
           confirmed: false,
+          sealedChapterIds: ai.sealedChapters ?? [],
         }).gate;
         if (gate.action === "block") {
           set({ message: gate.reason });
@@ -344,11 +359,14 @@ export const useCanonFill = create<FillState>((set, get) => {
           purpose: "Fill canon cards",
           question: plan.question,
           entries: [],
-          scenes: [{ id: chunk.chapterId, title: label, body: chunk.text }],
+          scenes: [
+            { id: chunk.chapterId, title: label, body: chunk.text, chapterId: chunk.chapterId },
+          ],
           sanctuary: now.sanctuary,
           privacy: now.privacy,
           preview: now.preview,
           confirmed: true,
+          sealedChapterIds: now.sealedChapters ?? [],
         });
         if (prepared.gate.action === "block") {
           set({ phase: "stopped", controller: null, message: prepared.gate.reason, plan: null });

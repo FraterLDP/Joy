@@ -32,6 +32,8 @@ export interface ProjectAi {
   model: string;
   allowChatInFocus?: boolean;
   dontSaveChatHistory?: boolean;
+  /** Chapters that must not be sent, even when the rest of the project is open. */
+  sealedChapters?: string[];
   context: AiContextChoice;
 }
 
