@@ -36,6 +36,51 @@ export interface ContinuityEvent {
   date: StoryDate;
 }
 
+/** A binder node, only the fields needed to put scenes in reading order. */
+export interface ManuscriptNode {
+  id: string;
+  parentId: string | null;
+  order: number;
+}
+
+/**
+ * Rank every node in reading order: series, then book, then chapter, then scene.
+ * A scene's own `order` is only its place among siblings, so chapter 2's first
+ * scene must sort after chapter 1's last scene.
+ */
+export function readingOrder(nodes: ManuscriptNode[]): Map<string, number> {
+  const ids = new Set(nodes.map((node) => node.id));
+  const children = new Map<string, ManuscriptNode[]>();
+  const roots: ManuscriptNode[] = [];
+  for (const node of nodes) {
+    if (node.parentId && ids.has(node.parentId)) {
+      const list = children.get(node.parentId) ?? [];
+      list.push(node);
+      children.set(node.parentId, list);
+    } else {
+      roots.push(node);
+    }
+  }
+  const bySibling = (a: ManuscriptNode, b: ManuscriptNode) =>
+    a.order - b.order || a.id.localeCompare(b.id);
+  for (const list of children.values()) list.sort(bySibling);
+  roots.sort(bySibling);
+  const ranks = new Map<string, number>();
+  let next = 0;
+  const walk = (node: ManuscriptNode) => {
+    if (ranks.has(node.id)) return;
+    ranks.set(node.id, next);
+    next += 1;
+    for (const child of children.get(node.id) ?? []) walk(child);
+  };
+  for (const root of roots) walk(root);
+  if (ranks.size < nodes.length) {
+    const left = nodes.filter((node) => !ranks.has(node.id)).sort(bySibling);
+    for (const node of left) walk(node);
+  }
+  return ranks;
+}
+
 const SUGGESTIONS: Record<IssueType, string> = {
   "conflicting-attribute": "Keep one value for that field.",
   "after-death": "Move the scene earlier, or mark the mention as a memory.",

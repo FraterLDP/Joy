@@ -66,7 +66,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Living series bible shared across the books in a series
 - [x] Continuity checker, Warning mode: flag contradictions inline and in a panel
 - [x] Continuity checker, Proactive mode: suggest fixes and keep open decisions
-- [x] Starter rules: conflicting attributes, a character appearing after their death, events out of order, a place spelled two ways, a progression contradicted by a later scene
+- [x] Starter rules: conflicting attributes, a character appearing after their death, events out of order, a place spelled two ways, a progression contradicted by a later scene. "Later" follows the book: series, then book, then chapter, then the scene inside that chapter
 - [x] Rewrite compare: canon changes between two versions of a book or chapter
 
 ## Phase 5 — Focus mode, first run, opening screen
