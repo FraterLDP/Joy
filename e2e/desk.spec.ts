@@ -217,7 +217,7 @@ test("imports a markdown file and a docx file", async ({ page }) => {
     mimeType: "text/markdown",
     buffer: Buffer.from("# Chapter 1\n\nAda Voss said nothing. Ada Voss waited.\n"),
   });
-  await expect(page.getByText("Found 1 chapters.")).toBeVisible();
+  await expect(page.getByText("Found 1 chapter.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Accept" }).first()).toBeVisible();
 
   const docx = await Packer.toBuffer(
@@ -237,7 +237,7 @@ test("imports a markdown file and a docx file", async ({ page }) => {
     mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     buffer: docx,
   });
-  await expect(page.getByText(/Found \d+ chapters\./)).toBeVisible();
+  await expect(page.getByText(/Found \d+ chapters?\./)).toBeVisible();
   await page.getByRole("button", { name: "Add to this book" }).click();
   await expect(page.getByText("Added the chapters to this book.")).toBeVisible();
 });

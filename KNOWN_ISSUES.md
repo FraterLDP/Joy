@@ -33,10 +33,13 @@ Fixed:
 ## Low
 
 - The browser preview (`npm run dev`) keeps the project in memory. A reload drops it. The desktop app writes the folder.
-- Import says "Found 1 chapters."
-- World tab buttons shift a few pixels when the active tab changes.
+- World tab buttons shift a few pixels when the active tab changes. The pressed tab uses font-weight 500, which makes the label a few pixels wider.
 - The opening screen appears when a recent project is opened by its path. Choosing a folder with the Open button skips it.
 - The first-run choice of Vault or Connected is stored on this computer and does not connect anything yet.
+
+Fixed:
+
+- Import said "Found 1 chapters." The count now says "1 chapter" or "2 chapters."
 
 ## Stress timings
 
