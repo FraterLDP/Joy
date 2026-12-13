@@ -33,7 +33,9 @@ Fixed:
 - The browser preview (`npm run dev`) keeps the project in memory. A reload drops it. The desktop app writes the folder.
 - World tab buttons shift a few pixels when the active tab changes. The pressed tab uses font-weight 500, which makes the label a few pixels wider.
 - The opening screen appears when a recent project is opened by its path. Choosing a folder with the Open button skips it.
-- The first-run choice of Vault or Connected is stored on this computer and does not connect anything yet.
+  Fixed:
+
+- The first-run choice of Vault or Connected used to be stored and then ignored. A new project now opens in that mode. Vault only offers a model on this computer. Connected only offers the writer's own provider.
 
 Fixed:
 

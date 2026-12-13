@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { normalizeDictionary } from "@/data/proofread";
+import { aiForFirstRun } from "@/data/firstRun";
 import { sessionDelta } from "@/data/words";
 import type {
   Features,
@@ -142,7 +143,13 @@ export const useProject = create<ProjectState>((set, get) => ({
         set({ busy: false });
         return;
       }
-      const opened = await client.createProject(parent, name);
+      const created = await client.createProject(parent, name);
+      const choice =
+        typeof localStorage === "undefined" ? null : localStorage.getItem("joy-ai-choice");
+      const ai = aiForFirstRun(choice);
+      const opened = ai
+        ? { ...created, manifest: await client.updateProject(created.path, { ai }) }
+        : created;
       const scene = opened.lastSceneId
         ? await client.readScene(opened.path, opened.lastSceneId)
         : null;
