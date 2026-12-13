@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { booksForEntry } from "@/data/continuity";
+import { pinPlace } from "@/data/mapPins";
 import { mentionedIn, type MentionEntry } from "@/data/mentions";
 import { readerView } from "@/data/secrets";
 import { fieldsFor, slugify, templatesFor } from "@/data/templates";
@@ -595,6 +596,29 @@ function EntryForm({
               ))}
             </select>
           </label>
+          {entry.entryType === "place" ? (
+            <button
+              className="ghost"
+              type="button"
+              onClick={() => {
+                const { bundle, saveMap } = useWorld.getState();
+                const map = bundle.maps[0] ?? null;
+                void saveMap(
+                  pinPlace(
+                    map,
+                    { id: entry.id, title: entry.title },
+                    {
+                      mapId: map?.id ?? crypto.randomUUID(),
+                      layerId: map?.layers[0]?.id ?? crypto.randomUUID(),
+                      pinId: crypto.randomUUID(),
+                    },
+                  ),
+                );
+              }}
+            >
+              Pin on the map
+            </button>
+          ) : null}
           <button className="texty" type="button" onClick={onDelete}>
             Delete entry
           </button>

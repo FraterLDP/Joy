@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { aiAvailable, AskSelection, WritingChat, WritingChatButton } from "@joy/ai";
 import { AskBox } from "@/components/AskBox";
 import { repeatedNewNames } from "@/data/focus";
+import { pinPlace } from "@/data/mapPins";
 import { fieldsFor } from "@/data/templates";
 import { sessionWords, useProject } from "@/state/project";
 import { useUi } from "@/state/ui";
@@ -124,27 +125,17 @@ export function Composition() {
             return;
           }
           const map = maps[0];
-          const layer = map?.layers[0] ?? { id: "base", name: "Places", visible: true };
-          void saveMap({
-            id: map?.id ?? crypto.randomUUID(),
-            title: map?.title ?? "Places",
-            parentId: map?.parentId ?? null,
-            imageName: map?.imageName ?? null,
-            layers: map?.layers.length ? map.layers : [layer],
-            regions: map?.regions ?? [],
-            pins: [
-              ...(map?.pins ?? []),
+          void saveMap(
+            pinPlace(
+              map ?? null,
+              { id: offer.place.id, title: offer.place.title },
               {
-                id: crypto.randomUUID(),
-                x: 0.5,
-                y: 0.5,
-                layerId: layer.id,
-                entryId: offer.place.id,
-                childMapId: null,
-                label: offer.place.title,
+                mapId: map?.id ?? crypto.randomUUID(),
+                layerId: map?.layers[0]?.id ?? crypto.randomUUID(),
+                pinId: crypto.randomUUID(),
               },
-            ],
-          });
+            ),
+          );
           setPassed((current) => [...current, offer.place.id]);
         }}
       >
