@@ -15,6 +15,7 @@ import { SlateView } from "@/modules/slate/SlateView";
 import { PlotView } from "@/modules/plot/PlotView";
 import { WorldView } from "@/modules/world/WorldView";
 import { useCanonFill } from "@/state/canonFill";
+import { projectApi } from "@/persistence/api";
 import { useLibrary } from "@/state/library";
 import { usePlotFill } from "@/state/plotFill";
 import { useProject } from "@/state/project";
@@ -44,6 +45,30 @@ export function App() {
       void useCanonFill.getState().load(projectPath);
       void usePlotFill.getState().load(projectPath);
     }
+  }, [projectPath]);
+
+  useEffect(() => {
+    if (!projectPath) return;
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { getCurrentWindow } = await import("@tauri-apps/api/window");
+        const unlisten = await getCurrentWindow().onCloseRequested(async () => {
+          const opened = useProject.getState().opened;
+          if (!opened) return;
+          await (await projectApi()).runAutoBackup(opened.path, "close");
+        });
+        if (cancelled) unlisten();
+        else stop = unlisten;
+      } catch {
+        stop = undefined;
+      }
+    })();
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
   }, [projectPath]);
   useSuggestionWatch();
 

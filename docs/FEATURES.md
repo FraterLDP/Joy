@@ -25,6 +25,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Settings with a toggle for every module
 - [x] Export a book as Markdown and as DOCX
 - [x] Export the project folder as a zip
+- [x] Automatic local zip backups when a project opens or closes, into a chosen folder or the folder beside the project, keeping the last few
 - [x] Classic and pioneer build targets, with the AI module and network permission only on pioneer
 - [x] Vitest and `cargo test` for the data layer
 - [x] ESLint and Prettier

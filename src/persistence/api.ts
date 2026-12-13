@@ -10,6 +10,7 @@ import type {
   SearchHit,
   SnapshotMeta,
 } from "@/data/types";
+import type { AutoBackupSettings } from "@/data/autoBackup";
 import type { BeatTemplate, PlotBoard } from "@/data/plot";
 import type { ContinuityState } from "@/data/continuityState";
 import type { ReviewFile, ReviewKind } from "@/data/reviewFile";
@@ -97,6 +98,9 @@ export interface ProjectApi {
   restoreSnapshot(path: string, sceneId: string, snapshotId: string): Promise<SceneContent>;
   readBook(path: string, bookId: string): Promise<BookExport>;
   backup(path: string, dest: string): Promise<void>;
+  readAutoBackup(path: string): Promise<AutoBackupSettings>;
+  writeAutoBackup(path: string, settings: AutoBackupSettings): Promise<AutoBackupSettings>;
+  runAutoBackup(path: string, moment: "open" | "close"): Promise<string | null>;
   writeExportFile(dest: string, bytes: Uint8Array): Promise<void>;
   search(path: string, query: string): Promise<SearchHit[]>;
   rebuildIndex(path: string): Promise<void>;
