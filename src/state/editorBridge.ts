@@ -19,6 +19,10 @@ export function registerEditor(handle: EditorHandle): () => void {
   };
 }
 
+export async function flushEditor(): Promise<void> {
+  await current?.flush();
+}
+
 export async function holdEditor(sceneId: string): Promise<void> {
   if (current?.sceneId !== sceneId) return;
   await current.flush();
