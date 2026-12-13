@@ -5,6 +5,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::backup;
 use crate::continuity;
+use crate::history;
 use crate::library;
 use crate::model::*;
 use crate::plot;
@@ -383,6 +384,19 @@ pub fn load_review(path: String, kind: String) -> Result<serde_json::Value, Stri
 #[tauri::command]
 pub fn write_review(path: String, kind: String, file: serde_json::Value) -> Result<(), String> {
     review::write_review(Path::new(&path), &kind, &file).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn load_history(path: String) -> Result<history::WritingHistory, String> {
+    history::load_history(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_history(
+    path: String,
+    history: history::WritingHistory,
+) -> Result<history::WritingHistory, String> {
+    history::write_history(Path::new(&path), &history).map_err(|error| error.to_string())
 }
 
 #[tauri::command]

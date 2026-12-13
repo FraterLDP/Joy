@@ -32,6 +32,7 @@ import type {
   SnapshotMeta,
 } from "@/data/types";
 import type { ContinuityState } from "@/data/continuityState";
+import type { WritingHistory } from "@/data/history";
 import type { ReviewFile, ReviewKind } from "@/data/reviewFile";
 import { normalizeBank, type IdeaBank, type SlateSession } from "@/data/slate";
 import type { SuggestionFile } from "@/data/suggestions";
@@ -231,6 +232,9 @@ export const tauriApi: ProjectApi = {
     invoke("write_plot_templates", { path, templates }),
   loadContinuity: (path) => invoke<ContinuityState>("load_continuity", { path }),
   writeContinuity: (path, state: ContinuityState) => invoke("write_continuity", { path, state }),
+  loadHistory: (path) => invoke<WritingHistory>("load_history", { path }),
+  writeHistory: (path, history: WritingHistory) =>
+    invoke<WritingHistory>("write_history", { path, history }),
   loadReview: (path, kind: ReviewKind) => invoke<ReviewFile>("load_review", { path, kind }),
   writeReview: (path, kind: ReviewKind, file: ReviewFile) =>
     invoke("write_review", { path, kind, file }),

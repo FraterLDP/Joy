@@ -20,6 +20,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Drag to reorder within a parent and to move onto a new parent of the right kind
 - [x] Snapshots and a side-by-side compare
 - [x] Word count and a session word goal
+- [x] A book word target and optional deadline, and a plain count of words written each day in `.joy/history.json`. The day list is a placeholder.
 - [x] Margin notes on a text range
 - [x] Optional scene synopsis, status, and labels in front matter. Older files still open, and the format version stays 1. A chapter synopsis is the chapter's own text, which export already prints. Search includes these fields. The margin list is a plain placeholder.
 - [x] Manuscript outline lists each chapter and scene with its synopsis, word count, status, and labels, plus chapter and book totals. It uses the plot outline's list.

@@ -5,6 +5,7 @@ import { repeatedNewNames } from "@/data/focus";
 import { pinPlace } from "@/data/mapPins";
 import { fieldsFor } from "@/data/templates";
 import { sessionWords, useProject } from "@/state/project";
+import { bookWordCount } from "@/data/history";
 import { useUi } from "@/state/ui";
 import { useWorld } from "@/state/world";
 import { ContinuityPanel } from "@/modules/canon/ContinuityPanel";
@@ -45,6 +46,7 @@ export function Composition() {
   const closeCompare = useProject((state) => state.closeCompare);
   const restoreSnapshot = useProject((state) => state.restoreSnapshot);
   const updateGoal = useProject((state) => state.updateGoal);
+  const history = useProject((state) => state.history);
   const ignoreWord = useProject((state) => state.ignoreWord);
   const entries = useWorld((state) => state.bundle.entries);
   const continuityOpen = useContinuity().open;
@@ -88,6 +90,15 @@ export function Composition() {
   const sceneNode = nodes.find((node) => node.id === scene?.id);
   const chapterNode = nodes.find((node) => node.id === sceneNode?.parentId);
   const bookNode = nodes.find((node) => node.id === chapterNode?.parentId);
+  const bookGoal = bookNode ? history.books[bookNode.id] : undefined;
+  const bookTotal = bookNode
+    ? bookWordCount(nodes, bookNode.id, scene ? { id: scene.id, words: liveWords } : undefined)
+    : 0;
+  const bookLine = bookGoal?.target
+    ? `Book ${bookTotal.toLocaleString()} of ${bookGoal.target.toLocaleString()}${bookGoal.deadline ? ` · due ${bookGoal.deadline}` : ""} · `
+    : bookGoal?.deadline
+      ? `Due ${bookGoal.deadline} · `
+      : "";
   const siblings = sceneNode ? siblingScenes(nodes, sceneNode) : [];
   const position = sceneNode ? siblings.findIndex((node) => node.id === sceneNode.id) + 1 : 0;
   const saveText = saveState === "saving" ? "Saving" : saveState === "dirty" ? "Unsaved" : "Saved";
@@ -212,6 +223,7 @@ export function Composition() {
                 : features.wordCount
                   ? `${liveWords.toLocaleString()} words · `
                   : null}
+              {bookLine}
               {saveText}
             </span>
           </div>

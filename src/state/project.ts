@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { normalizeDictionary } from "@/data/proofread";
 import { aiForFirstRun } from "@/data/firstRun";
 import { sessionDelta, countWords } from "@/data/words";
+import { emptyHistory, recordWords, todayKey, type WritingHistory } from "@/data/history";
 import type {
   Features,
   Manifest,
@@ -38,6 +39,7 @@ interface ProjectState {
   baselines: Record<string, number>;
   liveWords: number;
   hits: SearchHit[];
+  history: WritingHistory;
   trash: TrashItem[];
   compare: { id: string; label: string; body: string } | null;
   /** Bumped when the open scene's text was replaced from outside the editor, so it reloads. */
@@ -73,6 +75,7 @@ interface ProjectState {
   ignoreWord: (word: string) => Promise<void>;
   unignoreWord: (word: string) => Promise<void>;
   updateGoal: (words: number) => Promise<void>;
+  updateBookGoal: (bookId: string, target: number, deadline: string) => Promise<void>;
   renameProject: (name: string) => Promise<void>;
   search: (query: string) => Promise<void>;
   clearSearch: () => void;
@@ -121,6 +124,7 @@ export const useProject = create<ProjectState>((set, get) => ({
   trash: [],
   compare: null,
   sceneEpoch: 0,
+  history: emptyHistory(),
   sceneChanged(scene, words) {
     const opened = get().opened;
     if (!opened) return;
@@ -179,6 +183,7 @@ export const useProject = create<ProjectState>((set, get) => ({
         compare: null,
         hits: [],
         trash: [],
+        history: emptyHistory(),
         recent: await client.recent(),
         busy: false,
       });
@@ -200,6 +205,7 @@ export const useProject = create<ProjectState>((set, get) => ({
         opened.lastSceneId ?? opened.nodes.find((node) => node.kind === "scene")?.id ?? null;
       const scene = sceneId ? await client.readScene(opened.path, sceneId) : null;
       const trash = await client.listTrash(opened.path).catch(() => []);
+      const history = await client.loadHistory(opened.path).catch(() => emptyHistory());
       set({
         opened,
         scene,
@@ -208,6 +214,7 @@ export const useProject = create<ProjectState>((set, get) => ({
         compare: null,
         hits: [],
         trash,
+        history,
         recent: await client.recent(),
         busy: false,
       });
@@ -269,6 +276,12 @@ export const useProject = create<ProjectState>((set, get) => ({
         scene: scene?.id === id ? { ...scene, body, yjsBase64, notes } : scene,
         saveState: "saved",
       });
+      const delta = words - node.wordCount;
+      if (delta !== 0) {
+        const history = recordWords(get().history, todayKey(), delta);
+        set({ history });
+        void client.writeHistory(opened.path, history).catch(() => undefined);
+      }
       const world = useWorld.getState();
       if (world.path === opened.path) {
         const title = get().opened?.nodes.find((item) => item.id === id)?.title ?? node.title;
@@ -531,6 +544,26 @@ export const useProject = create<ProjectState>((set, get) => ({
   },
   async updateGoal(words) {
     await patchManifest(set, get, { sessionGoalWords: words });
+  },
+  async updateBookGoal(bookId, target, deadline) {
+    const opened = get().opened;
+    if (!opened) return;
+    const history = {
+      ...get().history,
+      books: {
+        ...get().history.books,
+        [bookId]: {
+          target: Math.min(5_000_000, Math.max(0, Math.round(target) || 0)),
+          deadline: deadline.trim(),
+        },
+      },
+    };
+    try {
+      const saved = await (await api()).writeHistory(opened.path, history);
+      set({ history: saved, error: null });
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
   },
   async renameProject(name) {
     await patchManifest(set, get, { name });

@@ -136,6 +136,77 @@ function AutoBackup() {
   );
 }
 
+function BookGoalFields() {
+  const opened = useProject((state) => state.opened);
+  const sceneId = useProject((state) => state.scene?.id ?? null);
+  const history = useProject((state) => state.history);
+  const updateBookGoal = useProject((state) => state.updateBookGoal);
+  const books = opened?.nodes.filter((node) => node.kind === "book") ?? [];
+  const scene = opened?.nodes.find((node) => node.id === sceneId);
+  const chapter = opened?.nodes.find((node) => node.id === scene?.parentId);
+  const inferred = books.find((book) => book.id === chapter?.parentId)?.id ?? books[0]?.id ?? "";
+  const [picked, setPicked] = useState(inferred);
+  const bookId = books.some((book) => book.id === picked) ? picked : inferred;
+  const goal = history.books[bookId] ?? { target: 0, deadline: "" };
+  const days = Object.entries(history.days).sort(([a], [b]) => b.localeCompare(a));
+  if (!opened || !bookId) return null;
+  return (
+    <>
+      {books.length > 1 ? (
+        <label className="field">
+          <span>Book</span>
+          <select
+            aria-label="Book for the word target"
+            value={bookId}
+            onChange={(event) => setPicked(event.target.value)}
+          >
+            {books.map((book) => (
+              <option key={book.id} value={book.id}>
+                {book.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      <label className="field">
+        <span>Book word target</span>
+        <input
+          type="number"
+          min={0}
+          aria-label="Book word target"
+          value={goal.target || ""}
+          onChange={(event) =>
+            void updateBookGoal(bookId, Number(event.target.value), goal.deadline)
+          }
+        />
+      </label>
+      <label className="field">
+        <span>Deadline</span>
+        <input
+          type="date"
+          aria-label="Book deadline"
+          value={goal.deadline}
+          onChange={(event) => void updateBookGoal(bookId, goal.target, event.target.value)}
+        />
+      </label>
+      <details className="fill-aside">
+        <summary>
+          Words per day <span className="quiet">{days.length}</span>
+        </summary>
+        {days.length === 0 ? <p className="quiet">No days recorded yet.</p> : null}
+        <ul className="recent">
+          {days.map(([day, words]) => (
+            <li key={day}>
+              <span>{day}</span>
+              <span className="quiet">{words.toLocaleString()}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </>
+  );
+}
+
 const groups: { title: string; items: { key: keyof Features; label: string; detail: string }[] }[] =
   [
     {
@@ -295,6 +366,7 @@ export function SettingsView() {
             onChange={(event) => void updateGoal(Number(event.target.value))}
           />
         </label>
+        <BookGoalFields />
         {opened.manifest.dictionary?.length ? (
           <div className="field">
             <span>Ignored words in this project</span>

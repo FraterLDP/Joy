@@ -1,4 +1,5 @@
 import { emptyContinuity, type ContinuityState } from "@/data/continuityState";
+import { normalizeHistory, type WritingHistory } from "@/data/history";
 import { emptyReview, type ReviewFile, type ReviewKind } from "@/data/reviewFile";
 import {
   formatLibraryMarkdown,
@@ -20,6 +21,7 @@ export const FIRST_BOOK_TITLE = "Book 1";
 const plotBoards = new Map<string, PlotBoard>();
 const plotTemplates = new Map<string, BeatTemplate[]>();
 const continuityMemory = new Map<string, ContinuityState>();
+const historyMemory = new Map<string, WritingHistory>();
 const reviewMemory = new Map<string, Partial<Record<ReviewKind, ReviewFile>>>();
 const suggestionMemory = new Map<string, SuggestionFile>();
 import { zipStored } from "@/data/zipStore";
@@ -657,6 +659,16 @@ export const memoryApi: ProjectApi = {
   },
   async writeContinuity(path: string, state: ContinuityState) {
     continuityMemory.set(path, structuredClone(state));
+  },
+  async loadHistory(path) {
+    requireProject(path);
+    return normalizeHistory(historyMemory.get(path) ?? null);
+  },
+  async writeHistory(path, history) {
+    requireProject(path);
+    const next = normalizeHistory(history);
+    historyMemory.set(path, next);
+    return next;
   },
   async loadReview(path, kind) {
     requireProject(path);
