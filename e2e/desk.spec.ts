@@ -124,6 +124,26 @@ test("adds a canon entry, a map pin, a timeline event, and a beat sheet", async 
   await expect(page.getByText("The world as it stands")).toBeVisible();
 });
 
+test("a beat sheet lands on the plot line that is chosen", async ({ page }) => {
+  await openDesk(page);
+  await page.getByRole("button", { name: "Plot", exact: true }).click();
+  await page.getByRole("button", { name: "Add a plot line" }).click();
+  await page.getByRole("button", { name: "Rename plot line Plot line" }).click();
+  const name = page.getByLabel("Plot line name");
+  await name.fill("Harbor");
+  await name.press("Enter");
+  await page.getByLabel("Plot line for the beat sheet").selectOption("Harbor");
+  await page.getByLabel("Beat template").selectOption({ label: "Three act" });
+  const harborRow = page.locator(".board-row").filter({
+    has: page.getByRole("button", { name: "Rename plot line Harbor" }),
+  });
+  const mainRow = page.locator(".board-row").filter({
+    has: page.getByRole("button", { name: "Rename plot line Main" }),
+  });
+  await expect(harborRow.getByText("The world as it stands")).toBeVisible();
+  await expect(mainRow.getByText("The world as it stands")).toHaveCount(0);
+});
+
 test("plot board adds, edits and deletes cards, and renames and deletes plot lines", async ({
   page,
 }) => {

@@ -21,7 +21,6 @@ Fixed while hardening:
 - A scene of 120,000 words accepts a character in about a tenth of a second (three characters took 320 ms in the browser, and the save landed in 245 ms). Name matching on that same text with 300 entries took 84 ms. A chapter of a few thousand words does not show this. The stress project keeps 3,000 words in each of 40 scenes.
 - The import panel sits at the bottom of the manuscript page.
 - Draft cards from chapters keeps its drafts in memory too. Closing the app or opening another project drops drafts not yet accepted.
-- A beat sheet always lands on the first plot line.
 - Fill from book keeps its review list in memory. Closing the app or opening another project drops cards not yet accepted; run the fill again to get them back.
 
 Fixed:
@@ -29,6 +28,7 @@ Fixed:
 - Continuity used each scene's order inside its chapter, so a death in a later chapter could be compared as if it had happened first. Scenes are now ranked in reading order: series, then book, then chapter, then the scene.
 - There was no Close project control, so leaving a project meant opening the folder again. Settings now has Close project, beside Back up the project. It saves the open scene, then returns to the welcome screen. The folder stays on disk.
 - Dragging a node on the family or faction graph snapped back to its saved place if the desk redrawn mid-drag. A node that is still under the pointer keeps that place until the drag ends.
+- A beat sheet always landed on the first plot line. The board now has a plot-line menu beside the beat sheet, and the cards land on the line that is chosen.
 
 ## Low
 
