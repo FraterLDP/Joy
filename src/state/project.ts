@@ -16,7 +16,7 @@ import type {
 } from "@/data/types";
 import type { TrashItem } from "@/data/trash";
 import { errorMessage } from "@/lib/message";
-import { holdEditor, readSceneSplit } from "@/state/editorBridge";
+import { holdEditor, readSceneSplit, releaseEditor } from "@/state/editorBridge";
 import { projectApi, type ProjectApi } from "@/persistence/api";
 import {
   assignNotes,
@@ -387,6 +387,8 @@ export const useProject = create<ProjectState>((set, get) => ({
     }
     const node = opened.nodes.find((item) => item.id === id);
     if (!node || node.kind !== "scene") return;
+    // Set once the scene has been rewritten; until then a failure must let the editor save again.
+    let replaced = false;
     try {
       await holdEditor(id);
       const client = await api();
@@ -402,6 +404,7 @@ export const useProject = create<ProjectState>((set, get) => ({
         "Before the split",
       );
       get().sceneChanged(scene, countWords(split.head));
+      replaced = true;
       const created = await client.createNode(
         opened.path,
         node.parentId,
@@ -425,6 +428,7 @@ export const useProject = create<ProjectState>((set, get) => ({
       if (!latest) return;
       set({ opened: { ...latest, nodes }, error: null });
     } catch (error) {
+      if (!replaced) releaseEditor(id);
       set({ error: errorMessage(error) });
     }
   },
@@ -437,6 +441,8 @@ export const useProject = create<ProjectState>((set, get) => ({
       set({ error: "This scene has no next scene." });
       return;
     }
+    // Set once the scene has been rewritten; until then a failure must let the editor save again.
+    let replaced = false;
     try {
       await holdEditor(id);
       const client = await api();
@@ -456,6 +462,7 @@ export const useProject = create<ProjectState>((set, get) => ({
         `Before merging with ${next.title}`,
       );
       get().sceneChanged(scene, countWords(merged.body));
+      replaced = true;
       const nodes = await client.deleteNode(opened.path, next.id);
       const latest = get().opened;
       if (!latest) return;
@@ -465,6 +472,7 @@ export const useProject = create<ProjectState>((set, get) => ({
         error: null,
       });
     } catch (error) {
+      if (!replaced) releaseEditor(id);
       set({ error: errorMessage(error) });
     }
   },

@@ -9,7 +9,7 @@ import {
   type TextMatch,
 } from "@/data/replace";
 import { projectApi } from "@/persistence/api";
-import { flushEditor, holdEditor } from "@/state/editorBridge";
+import { flushEditor, holdEditor, releaseEditor } from "@/state/editorBridge";
 import { useProject } from "@/state/project";
 
 export function ReplaceReview() {
@@ -93,26 +93,36 @@ export function ReplaceReview() {
           skipped += ranges.length;
           continue;
         }
-        const current = await api.readScene(opened.path, sceneId);
-        const live = ranges.filter((match) =>
-          sameMatch(current.body, match, needle, caseSensitive),
-        );
-        skipped += ranges.length - live.length;
-        if (live.length === 0) continue;
-        const body = replaceRanges(current.body, live, replacement);
-        if (body === current.body) continue;
-        if (sceneId === openSceneId) await holdEditor(sceneId);
-        const scene = await api.replaceSceneText(
-          opened.path,
-          sceneId,
-          body,
-          countWords(body),
-          current.notes,
-          node,
-          `Before replacing “${needle.slice(0, 40)}”`,
-        );
-        sceneChanged(scene, countWords(body));
-        changed += 1;
+        // Hold the open scene's editor before reading, so what was just typed is saved
+        // first and the replacement starts from it. Release it again if nothing changes,
+        // or the editor would stop saving.
+        const open = sceneId === openSceneId;
+        if (open) await holdEditor(sceneId);
+        let replaced = false;
+        try {
+          const current = await api.readScene(opened.path, sceneId);
+          const live = ranges.filter((match) =>
+            sameMatch(current.body, match, needle, caseSensitive),
+          );
+          skipped += ranges.length - live.length;
+          if (live.length === 0) continue;
+          const body = replaceRanges(current.body, live, replacement);
+          if (body === current.body) continue;
+          const scene = await api.replaceSceneText(
+            opened.path,
+            sceneId,
+            body,
+            countWords(body),
+            current.notes,
+            node,
+            `Before replacing “${needle.slice(0, 40)}”`,
+          );
+          sceneChanged(scene, countWords(body));
+          replaced = true;
+          changed += 1;
+        } finally {
+          if (open && !replaced) releaseEditor(sceneId);
+        }
       }
       setMatches([]);
       setPicked([]);

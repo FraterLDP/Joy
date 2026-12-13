@@ -164,6 +164,9 @@ function handle(project, write, message) {
         true,
       );
     }
+    if (projectInSanctuary(project)) {
+      return text("The project open in Joy is in Sanctuary, so Joy doesn't share it.", true);
+    }
     try {
       return callTool(project, write, name, args);
     } catch (error) {
@@ -314,6 +317,10 @@ function callTool(project, write, name, args) {
     const { nodes } = readProject(project);
     const chapter = nodes.find((node) => node.id === args.id && node.kind === "chapter");
     if (!chapter) return text(`No chapter with id ${args.id}.`, true);
+    if (chapter.sealed)
+      return text(
+        `# ${chapter.title} (${chapter.id})\n\n(Sealed in Sanctuary. Joy doesn't share this chapter.)`,
+      );
     const scenes = childrenOf(nodes, chapter.id);
     return text(
       [`# ${chapter.title} (${chapter.id})`, ...scenes.map(sceneText)].join("\n\n---\n\n") ||
@@ -400,6 +407,8 @@ function proposal(project, name, args) {
   if (name === "propose_scene_edit") {
     const scene = nodes.find((node) => node.id === args.scene_id && node.kind === "scene");
     if (!scene) return `No scene with id ${args.scene_id}. Use get_binder for ids.`;
+    if (scene.sealed)
+      return "That scene is in a chapter sealed in Sanctuary. Joy doesn't share it.";
     const edits = Array.isArray(args.edits) ? args.edits : [];
     if (!edits.length) return "Give at least one edit.";
     const clean = [];
@@ -525,6 +534,8 @@ function excerpt(body, query) {
 }
 
 function sceneText(scene) {
+  if (scene.sealed)
+    return `## ${scene.title} (${scene.id})\n\n(Sealed in Sanctuary. Joy doesn't share this chapter.)`;
   return `## ${scene.title} (${scene.id})\n\n${scene.body || "(empty)"}`;
 }
 
@@ -539,7 +550,7 @@ function binderText(project) {
   const lines = [`Project: ${name}`];
   const walkTree = (parentId, depth) => {
     for (const node of childrenOf(nodes, parentId)) {
-      const words = node.kind === "scene" ? `, ${node.words} words` : "";
+      const words = node.sealed ? ", sealed" : node.kind === "scene" ? `, ${node.words} words` : "";
       lines.push(`${"  ".repeat(depth)}- ${node.kind}: ${node.title} (${node.id}${words})`);
       walkTree(node.id, depth + 1);
     }
@@ -551,8 +562,24 @@ function binderText(project) {
 
 // --- Reading the project folder ---------------------------------------------------------
 
+function readManifest(project) {
+  return (
+    readJsonFile(path.join(project, "joy.project.json")) ??
+    readJsonFile(path.join(project, "joy.json")) ??
+    {}
+  );
+}
+
+/** Sanctuary turned on for the whole project, read from the project itself. */
+function projectInSanctuary(project) {
+  return readManifest(project).ai?.sanctuary === true;
+}
+
 export function readProject(project) {
-  const manifest = readJsonFile(path.join(project, "joy.json")) ?? {};
+  const manifest = readManifest(project);
+  const sealedChapters = new Set(
+    Array.isArray(manifest.ai?.sealedChapters) ? manifest.ai.sealedChapters.map(String) : [],
+  );
   const nodes = [];
   walk(path.join(project, "series"), (file) => {
     const doc = readFront(file);
@@ -582,6 +609,16 @@ export function readProject(project) {
         body: doc.body,
       });
     });
+  }
+  // A chapter sealed in Sanctuary, and its scenes, keep their titles but never their text.
+  for (const node of nodes) {
+    const sealed =
+      (node.kind === "chapter" && sealedChapters.has(node.id)) ||
+      (node.kind === "scene" && sealedChapters.has(node.parent));
+    if (sealed) {
+      node.sealed = true;
+      node.body = "";
+    }
   }
   return { name: manifest.name || path.basename(project), nodes };
 }
