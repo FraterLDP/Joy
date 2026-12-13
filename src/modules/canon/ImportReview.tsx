@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { countWords } from "@/data/words";
-import { extractCandidates, type Candidate } from "@/data/extract";
+import { readManuscript, type Candidate } from "@/data/extract";
+import { proposalsFromReading } from "@/data/canonFill";
+import { useCanonFill } from "@/state/canonFill";
 import {
   docxToMarkdown,
   pdfToText,
@@ -79,11 +81,18 @@ export function ImportReview() {
       name: entry.title,
       aliases: entry.aliases,
     }));
-    setCandidates(
-      extractCandidates(text, known).filter(
-        (candidate) => !state.dismissed.includes(candidate.name.toLowerCase()),
-      ),
+    const reading = readManuscript(
+      nextChapters
+        .filter((chapter) => !chapter.frontMatter)
+        .map((chapter) => ({ title: chapter.title, body: chapter.body })),
+      known,
+      state.dismissed,
     );
+    setCandidates([...reading.characters, ...reading.places]);
+    await useCanonFill.getState().load(path);
+    await useCanonFill
+      .getState()
+      .offer(proposalsFromReading(reading, useWorld.getState().bundle.templates), reading.links);
     const count = nextChapters.filter((chapter) => !chapter.frontMatter).length;
     const hasFront = nextChapters.some((chapter) => chapter.frontMatter);
     setNote(
@@ -122,7 +131,7 @@ export function ImportReview() {
   }
 
   async function accept(candidate: Candidate) {
-    const entryType = types[candidate.name] ?? "character";
+    const entryType = types[candidate.name] ?? (candidate.kind === "place" ? "place" : "character");
     const now = new Date().toISOString();
     const entry: CanonEntry = {
       id: crypto.randomUUID(),
@@ -140,6 +149,7 @@ export function ImportReview() {
       updated: now,
     };
     await useWorld.getState().saveEntry(entry);
+    await useCanonFill.getState().dropName(candidate.name);
     setCandidates((current) => current.filter((item) => item.name !== candidate.name));
   }
 
@@ -154,14 +164,8 @@ export function ImportReview() {
   }
 
   async function reject(candidate: Candidate) {
-    const api = await projectApi();
-    const state = await api.loadContinuity(project.path);
-    const next = {
-      ...state,
-      dismissed: [...new Set([...state.dismissed, candidate.name.toLowerCase()])],
-    };
-    await api.writeContinuity(project.path, next);
-    setDismissed(next.dismissed);
+    await useCanonFill.getState().addStop(candidate.name);
+    setDismissed(useCanonFill.getState().dismissed);
     setCandidates((current) => current.filter((item) => item.name !== candidate.name));
   }
 
@@ -257,12 +261,16 @@ export function ImportReview() {
                 <strong>{candidate.name}</strong>
                 <span className="quiet">
                   {" "}
-                  {candidate.count} · {candidate.kind}
+                  {candidate.count} {candidate.count === 1 ? "mention" : "mentions"}
+                  {candidate.kind === "place" ? " · place" : ""}
                 </span>
+                {candidate.sample ? <p className="quiet">{candidate.sample}</p> : null}
                 <div className="actions">
                   <select
                     aria-label={`Entry type for ${candidate.name}`}
-                    value={types[candidate.name] ?? "character"}
+                    value={
+                      types[candidate.name] ?? (candidate.kind === "place" ? "place" : "character")
+                    }
                     onChange={(event) =>
                       setTypes((current) => ({ ...current, [candidate.name]: event.target.value }))
                     }

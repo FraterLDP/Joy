@@ -59,6 +59,8 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Import DOCX, PDF, TXT, Markdown, and images
 - [x] Split an imported manuscript into chapters by headings. The count says "1 chapter" or "2 chapters"
 - [x] Rules-based extraction with no AI: candidate names, aliases, facts from typed fields
+- [x] Split an imported manuscript into chapters by headings
+- [x] Rules-based extraction with no AI: candidate names, aliases, places (prepositions, land words, a small gazetteer), who appears in each scene, and who appears together. One-off names are left out. Hope, God, and Sunday are left out, and the writer can add words to that stop-list. Suggestions, with a mention count and a sample sentence, wait in the Fill from book review list until the writer accepts, edits, merges, or rejects them. Accepting a shared appearance can add a bond on the Appears-with graph. Plot is not summarized by these rules
 - [x] Review screen to accept, merge, or reject entities
 - [x] Fill from book (World desk): rescan the chapters already in the project, one book or every book, without uploading again. Name cards land in a review list with a type picker, the chapter each name first shows up in, and Accept, Edit, Merge, Reject, and Accept all of a type
 - [x] Set-aside names: names rejected in Import or Fill from book are listed with Restore and Restore all

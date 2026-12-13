@@ -46,7 +46,7 @@ const NUMBER = `(?:[0-9]+|[IVXLC]+|${SPELLED})`;
 const SEPARATOR = "\\s*[:.\\-–—]\\s*";
 
 const CHAPTER_LINE = new RegExp(
-  `^(chapter|part)\\s+(${NUMBER})(?=$|[\\s:.\\-–—])(?:${SEPARATOR}|\\s+)?(.*)$`,
+  `^(chapter|part)\\s+(${NUMBER})\\]?(?=$|[\\s:.\\-–—])(?:${SEPARATOR}|\\s+)?(.*)$`,
   "i",
 );
 const SECTION_LINE = new RegExp(
@@ -65,7 +65,7 @@ export function headingTitle(line: string): string | null {
   const chapter = CHAPTER_LINE.exec(plain);
   if (chapter?.[1] && chapter[2]) {
     const label = `${capitalize(chapter[1])} ${numberLabel(chapter[2])}`;
-    const rest = chapter[3]?.trim() ?? "";
+    const rest = (chapter[3] ?? "").replace(/^[\s\].:–—-]+/u, "").trim();
     return rest ? `${label}: ${rest}` : label;
   }
   const section = SECTION_LINE.exec(plain);

@@ -14,14 +14,20 @@ import {
   mergeProposals,
   parseProposals,
   restoreDismissed,
-  scanForNames,
+  proposalsFromReading,
   withoutDismissed,
   type ChapterText,
   type FillChunk,
   type Proposal,
 } from "@/data/canonFill";
-import type { KnownName } from "@/data/extract";
-import { normalizeCanonProposals } from "@/data/reviewFile";
+import {
+  mergeSuggestedLinks,
+  readManuscript,
+  type KnownName,
+  type SuggestedLink,
+} from "@/data/extract";
+import { normalizeCanonProposals, normalizeLinks } from "@/data/reviewFile";
+import { graphWithLink } from "@/data/suggestedLinks";
 import { defaultProjectAi, type ProjectAi } from "@/data/types";
 import type { CanonEntry } from "@/data/worldTypes";
 import { errorMessage } from "@/lib/message";
@@ -49,6 +55,8 @@ interface FillState {
   phase: FillPhase;
   mode: "names" | "ai" | null;
   proposals: Proposal[];
+  /** People who share scenes often enough to suggest a bond. Not written until accepted. */
+  links: SuggestedLink[];
   dismissed: string[];
   problems: string[];
   message: string;
@@ -69,6 +77,14 @@ interface FillState {
   mergeInto: (proposal: Proposal, entryId: string) => Promise<void>;
   reject: (proposal: Proposal) => Promise<void>;
   restore: (names: string[]) => Promise<void>;
+  /** Adds a word to the stop-list stored with the project. */
+  addStop: (name: string) => Promise<void>;
+  /** Drops a card that was accepted from Import, without putting the name on the stop-list. */
+  dropName: (name: string) => Promise<void>;
+  /** Puts an import or a scan into the persisted review list. */
+  offer: (found: Proposal[], links: SuggestedLink[]) => Promise<void>;
+  acceptLink: (link: SuggestedLink) => Promise<void>;
+  rejectLink: (link: SuggestedLink) => Promise<void>;
   clear: () => void;
   reset: (path: string | null) => void;
 }
@@ -137,10 +153,11 @@ export const useCanonFill = create<FillState>((set, get) => {
   let epoch = 0;
   function commit(proposals: Proposal[], extra: Partial<FillState> = {}) {
     epoch += 1;
-    set({ proposals, ...extra });
+    const links = extra.links ?? get().links ?? [];
+    set({ proposals, links, ...extra });
     const path = get().forPath ?? projectPath();
     if (!path) return Promise.resolve();
-    return projectApi().then((api) => api.writeReview(path, "canon", { proposals }));
+    return projectApi().then((api) => api.writeReview(path, "canon", { proposals, links }));
   }
 
   return {
@@ -148,6 +165,7 @@ export const useCanonFill = create<FillState>((set, get) => {
     phase: "idle",
     mode: null,
     proposals: [],
+    links: [],
     dismissed: [],
     problems: [],
     message: "",
@@ -173,11 +191,17 @@ export const useCanonFill = create<FillState>((set, get) => {
           return;
         }
         const { entries, templates } = useWorld.getState().bundle;
-        const found = scanForNames(chapters, knownNames(entries), get().dismissed, templates);
+        const reading = readManuscript(
+          chapters.map((chapter) => ({ title: chapter.chapterTitle, body: chapter.text })),
+          knownNames(entries),
+          get().dismissed,
+        );
+        const found = proposalsFromReading(reading, templates);
         const proposals = tidy(mergeProposals(get().proposals, found), get().dismissed);
         await commit(proposals, {
+          links: mergeSuggestedLinks(get().links, reading.links),
           phase: "done",
-          message: `Read ${chapters.length} ${chapters.length === 1 ? "chapter" : "chapters"} and found ${found.length} ${found.length === 1 ? "name" : "names"}.`,
+          message: `Read ${chapters.length} ${chapters.length === 1 ? "chapter" : "chapters"} and found ${found.length} ${found.length === 1 ? "card" : "cards"}.`,
         });
       } catch (error) {
         set({ phase: "failed", message: errorMessage(error) });
@@ -471,9 +495,76 @@ export const useCanonFill = create<FillState>((set, get) => {
       set({ dismissed });
     },
 
+    async addStop(name) {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      const dismissed = dismissName(get().dismissed, trimmed);
+      await writeDismissed(dismissed);
+      const key = trimmed.toLowerCase();
+      await commit(
+        get().proposals.filter(
+          (item) =>
+            item.name.toLowerCase() !== key &&
+            !item.aliases.some((alias) => alias.toLowerCase() === key),
+        ),
+        { dismissed },
+      );
+    },
+
+    async dropName(name) {
+      const key = name.toLowerCase();
+      await commit(get().proposals.filter((item) => item.name.toLowerCase() !== key));
+    },
+
+    async offer(found, links) {
+      const path = projectPath();
+      if (!path) return;
+      set({ forPath: path });
+      const proposals = tidy(mergeProposals(get().proposals, found), get().dismissed);
+      await commit(proposals, {
+        links: mergeSuggestedLinks(get().links, links),
+        phase: "done",
+        mode: "names",
+      });
+    },
+
+    async acceptLink(link) {
+      const entries = useWorld.getState().bundle.entries;
+      const match = (name: string) =>
+        entries.find(
+          (entry) =>
+            entry.title.toLowerCase() === name.toLowerCase() ||
+            entry.aliases.some((alias) => alias.toLowerCase() === name.toLowerCase()),
+        );
+      const left = match(link.left);
+      const right = match(link.right);
+      if (!left || !right) {
+        set({
+          message: `Accept ${link.left} and ${link.right} as cards before linking them.`,
+        });
+        return;
+      }
+      const next = graphWithLink(useWorld.getState().bundle.graphs, left.id, right.id, {
+        graphId: crypto.randomUUID(),
+        leftNode: crypto.randomUUID(),
+        rightNode: crypto.randomUUID(),
+        edgeId: crypto.randomUUID(),
+      });
+      await useWorld.getState().saveGraph(next);
+      await commit(get().proposals, {
+        links: get().links.filter((item) => item.left !== link.left || item.right !== link.right),
+      });
+    },
+
+    async rejectLink(link) {
+      await commit(get().proposals, {
+        links: get().links.filter((item) => item.left !== link.left || item.right !== link.right),
+      });
+    },
+
     clear() {
       if (get().phase === "running") return;
-      void commit([], { problems: [], message: "", phase: "idle", mode: null });
+      void commit([], { links: [], problems: [], message: "", phase: "idle", mode: null });
     },
 
     reset(path) {
@@ -484,6 +575,7 @@ export const useCanonFill = create<FillState>((set, get) => {
         phase: "idle",
         mode: null,
         proposals: [],
+        links: [],
         dismissed: [],
         problems: [],
         message: "",
@@ -505,6 +597,7 @@ export const useCanonFill = create<FillState>((set, get) => {
       set({
         forPath: path,
         proposals: normalizeCanonProposals(file.proposals),
+        links: normalizeLinks(file.links),
         dismissed: continuity.dismissed,
       });
     },

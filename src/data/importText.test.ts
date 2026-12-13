@@ -73,6 +73,8 @@ describe("headingTitle", () => {
     ["Prologue: The Fall of Carn Dubh", "Prologue: The Fall of Carn Dubh"],
     ["Interlude II", "Interlude II"],
     ["EPILOGUE", "Epilogue"],
+    ["Chapter I.]", "Chapter I"],
+    ["CHAPTER II.", "Chapter II"],
   ])("reads %j as %j", (line, title) => {
     expect(headingTitle(line)).toBe(title);
   });
