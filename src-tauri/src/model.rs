@@ -213,6 +213,15 @@ pub struct SceneContent {
     pub labels: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneMetaCard {
+    pub id: String,
+    pub synopsis: String,
+    pub status: String,
+    pub labels: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenedProject {

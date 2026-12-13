@@ -115,6 +115,7 @@ export interface ProjectApi {
   writeGraph(path: string, graph: StoryGraph): Promise<void>;
   deleteGraph(path: string, id: string): Promise<void>;
   listProse(path: string): Promise<ProseDoc[]>;
+  listSceneMeta(path: string): Promise<import("@/data/outline").SceneMetaCard[]>;
   loadBoard(path: string): Promise<PlotBoard>;
   writeBoard(path: string, board: PlotBoard): Promise<void>;
   loadPlotTemplates(path: string): Promise<BeatTemplate[]>;

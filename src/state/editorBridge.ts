@@ -19,10 +19,6 @@ export function registerEditor(handle: EditorHandle): () => void {
   };
 }
 
-export async function flushEditor(): Promise<void> {
-  await current?.flush();
-}
-
 export async function holdEditor(sceneId: string): Promise<void> {
   if (current?.sceneId !== sceneId) return;
   await current.flush();
@@ -33,7 +29,7 @@ export function releaseEditor(sceneId: string): void {
   if (current?.sceneId === sceneId) current.hold(false);
 }
 
-/** Writes the open scene before the desk is closed, so the last sentence is on disk. */
+/** Writes the open scene to disk now, for example before the desk is closed, so the last sentence is on disk. */
 export async function flushEditor(): Promise<void> {
   await current?.flush();
 }
