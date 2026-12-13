@@ -54,6 +54,15 @@ export interface ProjectApi {
     notes: MarginNote[],
     node: NodeMeta,
   ): Promise<void>;
+  writeSceneMeta(
+    path: string,
+    id: string,
+    synopsis: string,
+    status: string,
+    labels: string[],
+  ): Promise<SceneContent>;
+  readChapterBody(path: string, chapterId: string): Promise<string>;
+  writeChapterBody(path: string, chapterId: string, body: string): Promise<string>;
   /**
    * Replaces a scene's text from outside the editor (an accepted revision). Takes a
    * snapshot labelled `label` first and drops the editor state so the editor reloads

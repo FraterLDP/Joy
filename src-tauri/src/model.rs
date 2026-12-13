@@ -147,6 +147,15 @@ pub struct FrontMatter {
     pub label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
+    /// Optional scene synopsis. Omitted when empty so older files stay format version 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synopsis: Option<String>,
+    /// Optional scene status, in the writer's own words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// Optional scene labels. An empty list is omitted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -196,6 +205,12 @@ pub struct SceneContent {
     pub yjs_base64: Option<String>,
     pub notes: Vec<MarginNote>,
     pub snapshots: Vec<SnapshotMeta>,
+    #[serde(default)]
+    pub synopsis: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub labels: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -10,6 +10,7 @@ import { normalizeDictionary } from "@/data/proofread";
 import { emptySuggestions, type SuggestionFile } from "@/data/suggestions";
 import { emptyBoard, type BeatTemplate, type PlotBoard } from "@/data/plot";
 import { restoreParent, type TrashItem } from "@/data/trash";
+import { parseLabels, searchableSceneText } from "@/data/sceneMeta";
 import { memoryWorldMethods } from "./memoryWorld";
 
 /** Matches the Rust side and the binder, which names the next book "Book 2". */
@@ -40,6 +41,9 @@ interface MemoryBody {
   body: string;
   yjsBase64: string | null;
   notes: MarginNote[];
+  synopsis?: string;
+  status?: string;
+  labels?: string[];
 }
 
 interface MemorySnapshot {
@@ -235,11 +239,22 @@ export const memoryApi: ProjectApi = {
       yjsBase64: body.yjsBase64,
       notes: body.notes.map((note) => ({ ...note })),
       snapshots,
+      synopsis: body.synopsis?.trim() ?? "",
+      status: body.status?.trim() ?? "",
+      labels: body.labels ? parseLabels(body.labels.join(", ")) : [],
     };
   },
   async writeScene(path, sceneId, body, words, yjsBase64, notes, meta) {
     const project = requireProject(path);
-    project.bodies.set(sceneId, { body, yjsBase64, notes: notes.map((note) => ({ ...note })) });
+    const previous = project.bodies.get(sceneId);
+    project.bodies.set(sceneId, {
+      body,
+      yjsBase64,
+      notes: notes.map((note) => ({ ...note })),
+      synopsis: previous?.synopsis,
+      status: previous?.status,
+      labels: previous?.labels,
+    });
     project.nodes = project.nodes.map((item) =>
       item.id === sceneId ? { ...item, wordCount: words, title: meta.title } : item,
     );
@@ -247,15 +262,47 @@ export const memoryApi: ProjectApi = {
   async replaceSceneText(path, sceneId, body, words, notes, meta, label) {
     const project = requireProject(path);
     await this.takeSnapshot(path, sceneId, label);
+    const previous = project.bodies.get(sceneId);
     project.bodies.set(sceneId, {
       body,
       yjsBase64: null,
       notes: notes.map((note) => ({ ...note })),
+      synopsis: previous?.synopsis,
+      status: previous?.status,
+      labels: previous?.labels,
     });
     project.nodes = project.nodes.map((item) =>
       item.id === sceneId ? { ...item, wordCount: words, title: meta.title } : item,
     );
     return this.readScene(path, sceneId);
+  },
+  async writeSceneMeta(path, sceneId, synopsis, status, labels) {
+    const project = requireProject(path);
+    const scene = project.nodes.find((item) => item.id === sceneId);
+    if (!scene || scene.kind !== "scene") throw new Error("That item is not a scene.");
+    const current = project.bodies.get(sceneId) ?? { body: "", yjsBase64: null, notes: [] };
+    project.bodies.set(sceneId, {
+      ...current,
+      synopsis: synopsis.trim(),
+      status: status.trim(),
+      labels: parseLabels(labels.join(", ")),
+    });
+    return this.readScene(path, sceneId);
+  },
+  async readChapterBody(path, chapterId) {
+    const project = requireProject(path);
+    const chapter = project.nodes.find((item) => item.id === chapterId);
+    if (!chapter || chapter.kind !== "chapter") throw new Error("That item is not a chapter.");
+    return project.bodies.get(chapterId)?.body ?? "";
+  },
+  async writeChapterBody(path, chapterId, body) {
+    const project = requireProject(path);
+    const chapter = project.nodes.find((item) => item.id === chapterId);
+    if (!chapter || chapter.kind !== "chapter") throw new Error("That item is not a chapter.");
+    const stored = body.trim();
+    const current = project.bodies.get(chapterId) ?? { body: "", yjsBase64: null, notes: [] };
+    project.bodies.set(chapterId, { ...current, body: stored });
+    return stored;
   },
   async createNode(path, parentId, kind, title) {
     const project = requireProject(path);
@@ -517,7 +564,15 @@ export const memoryApi: ProjectApi = {
     if (terms.length === 0) return [];
     const nodeHits = project.nodes
       .filter((item) => {
-        const body = project.bodies.get(item.id)?.body ?? "";
+        const stored = project.bodies.get(item.id);
+        const body =
+          item.kind === "scene"
+            ? searchableSceneText(stored?.body ?? "", {
+                synopsis: stored?.synopsis,
+                status: stored?.status,
+                labels: stored?.labels,
+              })
+            : (stored?.body ?? "");
         const haystack = `${item.title}\n${body}`.toLowerCase();
         return terms.every((term) => haystack.includes(term));
       })

@@ -159,7 +159,7 @@ pub fn scan_index(root: &Path) -> AppResult<IndexDump> {
                 order_index: doc.front.order,
                 word_count: doc.front.words,
                 updated_at: doc.front.updated.clone(),
-                body: doc.body.clone(),
+                body: indexed_body(doc),
             });
         }
         if doc.front.kind == "scene" {
@@ -225,7 +225,106 @@ pub fn read_scene(root: &Path, id: &str) -> AppResult<SceneContent> {
         yjs_base64,
         notes: read_notes(root, &docs, id)?,
         snapshots: snapshot_metas(&docs, id),
+        synopsis: clean_optional(doc.front.synopsis.as_deref()),
+        status: clean_optional(doc.front.status.as_deref()),
+        labels: clean_labels(&doc.front.labels),
     })
+}
+
+pub fn write_scene_meta(
+    root: &Path,
+    id: &str,
+    synopsis: &str,
+    status: &str,
+    labels: &[String],
+) -> AppResult<SceneContent> {
+    let mut docs = scan_docs(root)?;
+    let rel = canonical_rel(&docs, id)?;
+    let doc = find_mut(&mut docs, id)?;
+    if doc.front.kind != "scene" {
+        return Err(AppError::new("That item is not a scene."));
+    }
+    doc.front.synopsis = optional_text(synopsis);
+    doc.front.status = optional_text(status);
+    doc.front.labels = clean_labels(labels);
+    doc.front.updated = stamp();
+    write_stored(root, &rel, doc)?;
+    read_scene(root, id)
+}
+
+pub fn read_chapter_body(root: &Path, id: &str) -> AppResult<String> {
+    let docs = scan_docs(root)?;
+    let doc = find(&docs, id)?;
+    if doc.front.kind != "chapter" {
+        return Err(AppError::new("That item is not a chapter."));
+    }
+    Ok(doc.body.clone())
+}
+
+pub fn write_chapter_body(root: &Path, id: &str, body: &str) -> AppResult<String> {
+    let mut docs = scan_docs(root)?;
+    let rel = canonical_rel(&docs, id)?;
+    let doc = find_mut(&mut docs, id)?;
+    if doc.front.kind != "chapter" {
+        return Err(AppError::new("That item is not a chapter."));
+    }
+    doc.body = body.trim().to_string();
+    doc.front.updated = stamp();
+    let stored = doc.body.clone();
+    write_stored(root, &rel, doc)?;
+    Ok(stored)
+}
+
+fn optional_text(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+fn clean_optional(value: Option<&str>) -> String {
+    value.unwrap_or("").trim().to_string()
+}
+
+fn clean_labels(labels: &[String]) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut cleaned = Vec::new();
+    for label in labels {
+        let trimmed = label.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let key = trimmed.to_lowercase();
+        if seen.insert(key) {
+            cleaned.push(trimmed.to_string());
+        }
+    }
+    cleaned
+}
+
+fn indexed_body(doc: &Stored) -> String {
+    if doc.front.kind != "scene" {
+        return doc.body.clone();
+    }
+    let mut extra = Vec::new();
+    if let Some(synopsis) = doc.front.synopsis.as_ref().map(|item| item.trim()).filter(|item| !item.is_empty()) {
+        extra.push(synopsis.to_string());
+    }
+    if let Some(status) = doc.front.status.as_ref().map(|item| item.trim()).filter(|item| !item.is_empty()) {
+        extra.push(status.to_string());
+    }
+    for label in clean_labels(&doc.front.labels) {
+        extra.push(label);
+    }
+    if extra.is_empty() {
+        doc.body.clone()
+    } else if doc.body.is_empty() {
+        extra.join("\n")
+    } else {
+        format!("{}\n\n{}", doc.body, extra.join("\n"))
+    }
 }
 
 pub fn write_scene(
@@ -646,6 +745,9 @@ pub fn take_snapshot(root: &Path, scene_id: &str, label: &str) -> AppResult<Snap
             scene: Some(scene_id.to_string()),
             label: Some(label.clone()),
             group: None,
+            synopsis: None,
+            status: None,
+            labels: Vec::new(),
         },
         body: scene.body.clone(),
     });
@@ -901,6 +1003,9 @@ fn blank(
             scene: None,
             label: None,
             group: None,
+            synopsis: None,
+            status: None,
+            labels: Vec::new(),
         },
         body: String::new(),
     }
@@ -1620,5 +1725,48 @@ mod tests {
         assert!(read_snapshot(&root, &made[0].id).is_err());
         assert!(read_snapshot(&root, &made[1].id).is_ok());
         assert_eq!(read_scene(&root, &first).unwrap().body, "First line.");
+    }
+
+    #[test]
+    fn scene_meta_stays_optional_and_is_indexed_with_the_chapter_synopsis() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = create_project(dir.path(), "Synopsis").unwrap();
+        let scene = scene_id(&project);
+        let chapter = project
+            .nodes
+            .iter()
+            .find(|node| node.kind == "chapter")
+            .unwrap()
+            .id
+            .clone();
+        let root = PathBuf::from(&project.path);
+        write_scene(&root, &scene, "The harbor was quiet.", 4, None, &[]).unwrap();
+        let saved = write_scene_meta(
+            &root,
+            &scene,
+            "A light on the water.",
+            "draft",
+            &["night".into(), " night ".into(), "harbor".into()],
+        )
+        .unwrap();
+        assert_eq!(saved.synopsis, "A light on the water.");
+        assert_eq!(saved.status, "draft");
+        assert_eq!(saved.labels, vec!["night", "harbor"]);
+        assert_eq!(saved.body, "The harbor was quiet.");
+        write_chapter_body(&root, &chapter, "The town before the storm.").unwrap();
+        assert_eq!(read_chapter_body(&root, &chapter).unwrap(), "The town before the storm.");
+        let index = scan_index(&root).unwrap();
+        let scene_doc = index.documents.iter().find(|doc| doc.id == scene).unwrap();
+        assert!(scene_doc.body.contains("The harbor was quiet."));
+        assert!(scene_doc.body.contains("A light on the water."));
+        assert!(scene_doc.body.contains("draft"));
+        assert!(scene_doc.body.contains("harbor"));
+        let chapter_doc = index.documents.iter().find(|doc| doc.id == chapter).unwrap();
+        assert_eq!(chapter_doc.body, "The town before the storm.");
+        let cleared = write_scene_meta(&root, &scene, "  ", "", &[]).unwrap();
+        assert!(cleared.synopsis.is_empty());
+        let again = scan_index(&root).unwrap();
+        let prose = again.documents.iter().find(|doc| doc.id == scene).unwrap();
+        assert_eq!(prose.body, "The harbor was quiet.");
     }
 }

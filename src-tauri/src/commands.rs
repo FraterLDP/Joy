@@ -68,6 +68,28 @@ pub fn read_scene(path: String, id: String) -> Result<SceneContent, String> {
 }
 
 #[tauri::command]
+pub fn write_scene_meta(
+    path: String,
+    id: String,
+    synopsis: String,
+    status: String,
+    labels: Vec<String>,
+) -> Result<SceneContent, String> {
+    project::write_scene_meta(Path::new(&path), &id, &synopsis, &status, &labels)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn read_chapter_body(path: String, id: String) -> Result<String, String> {
+    project::read_chapter_body(Path::new(&path), &id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_chapter_body(path: String, id: String, body: String) -> Result<String, String> {
+    project::write_chapter_body(Path::new(&path), &id, &body).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn write_scene(
     path: String,
     id: String,
