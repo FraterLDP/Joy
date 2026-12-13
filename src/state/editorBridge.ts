@@ -33,3 +33,22 @@ export function releaseEditor(sceneId: string): void {
 export async function flushEditor(): Promise<void> {
   await current?.flush();
 }
+
+interface SceneSplit {
+  sceneId: string;
+  head: string;
+  tail: string;
+}
+
+let splitReader: (() => SceneSplit | null) | null = null;
+
+export function registerSplitReader(reader: () => SceneSplit | null): () => void {
+  splitReader = reader;
+  return () => {
+    if (splitReader === reader) splitReader = null;
+  };
+}
+
+export function readSceneSplit(): SceneSplit | null {
+  return splitReader?.() ?? null;
+}

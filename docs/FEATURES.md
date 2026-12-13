@@ -16,6 +16,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Distraction-free TipTap editor with autosave
 - [x] Binder tree for books, chapters, and scenes
 - [x] Delete a scene, chapter, or book into `.joy/trash/` and restore it, notes and snapshots included. The list in Settings is a plain placeholder.
+- [x] Split a scene at the cursor, merge it with the next scene (a snapshot is kept first, and margin notes stay with the text that still contains their quote), and duplicate a scene or chapter without its snapshots
 - [x] Drag to reorder within a parent and to move onto a new parent of the right kind
 - [x] Snapshots and a side-by-side compare
 - [x] Word count and a session word goal
