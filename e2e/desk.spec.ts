@@ -572,6 +572,23 @@ test("the writing font stays on this computer and changes only the page", async 
   expect(againSize).toBe("22px");
 });
 
+test("a style report counts the book and does not change it", async ({ page }) => {
+  await openDesk(page);
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.insertText("She walked quietly. She felt the cold.");
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("Saved")).toBeVisible();
+  await page.locator('[aria-label="Actions for Book 1"]').click();
+  await page.getByRole("button", { name: "Style report" }).click();
+  const report = page.getByRole("region", { name: "Style report" });
+  await expect(report).toBeVisible();
+  await expect(report).toContainText("quietly");
+  await expect(report).toContainText("felt");
+  await expect(report).toContainText("Nothing here is changed");
+  await page.getByRole("button", { name: "Back to the page" }).click();
+  await expect(page.getByLabel("Manuscript")).toContainText("quietly");
+});
+
 test("a book font can be chosen for the export", async ({ page }) => {
   await openDesk(page);
   await page.locator('[aria-label="Actions for Book 1"]').click();

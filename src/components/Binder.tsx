@@ -44,6 +44,7 @@ import { childrenOf, planMove } from "@/data/tree";
 import type { NodeMeta } from "@/data/types";
 import { projectApi } from "@/persistence/api";
 import { usePreflightBook } from "@/state/preflight";
+import { useStyleReport } from "@/state/styleReport";
 import { useProject } from "@/state/project";
 import { useVersionImport, VERSION_FILES } from "@/state/versionImport";
 
@@ -643,6 +644,12 @@ function BookCompileFields({
         onClick={(event) => closeMenu(event, () => usePreflightBook.getState().open(bookId))}
       >
         Check before export
+      </button>
+      <button
+        type="button"
+        onClick={(event) => closeMenu(event, () => useStyleReport.getState().open(bookId))}
+      >
+        Style report
       </button>
       <label className="quiet">
         <input
