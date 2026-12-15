@@ -12,6 +12,7 @@ import { ContinuityPanel } from "@/modules/canon/ContinuityPanel";
 import type { NodeMeta } from "@/data/types";
 import { conflictsForScene } from "@/data/continuity";
 import { useContinuity } from "@/modules/canon/useContinuity";
+import { ChapterEditor } from "./ChapterEditor";
 import { CompareView } from "./CompareView";
 import { IconClock } from "./Icons";
 import { PopoverPanel } from "./Popover";
@@ -65,6 +66,8 @@ export function Composition() {
   );
   const [passed, setPassed] = useState<string[]>([]);
   const [outline, setOutline] = useState(false);
+  const editingChapterId = useProject((state) => state.editingChapterId);
+  const editChapter = useProject((state) => state.editChapter);
   const reviewingVersion = useVersionImport((state) => state.target !== null);
   const offer = useMemo(() => {
     if (!scene) return null;
@@ -261,6 +264,11 @@ export function Composition() {
             {outline ? "Back to the page" : "Manuscript outline"}
           </button>
         ) : null}
+        {editingChapterId ? (
+          <button className="ghost" type="button" onClick={() => void editChapter(null)}>
+            Back to the scene
+          </button>
+        ) : null}
         {scene && features.snapshots && !compare && !outline ? (
           <VersionsMenu
             snapshots={scene.snapshots}
@@ -293,7 +301,16 @@ export function Composition() {
               <p>{liveWords.toLocaleString()} words</p>
             ) : null}
           </div>
-          {scene ? (
+          {editingChapterId && opened ? (
+            <ChapterEditor
+              key={editingChapterId}
+              path={opened.path}
+              chapterId={editingChapterId}
+              sceneNodes={nodes
+                .filter((node) => node.kind === "scene" && node.parentId === editingChapterId)
+                .sort((a, b) => a.order - b.order)}
+            />
+          ) : scene ? (
             compare ? (
               <div className="page-column compare-span">
                 <CompareView

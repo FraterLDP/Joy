@@ -520,6 +520,54 @@ test("live proofreading flags spelling and punctuation, applies and undoes fixes
   await expect(punctuationFlags).toHaveCount(0);
 });
 
+test("editing a chapter keeps each scene and snapshots the one that changed", async ({ page }) => {
+  await openDesk(page);
+  const manuscript = page.getByLabel("Manuscript");
+  await manuscript.click();
+  await page.keyboard.insertText("The harbor was quiet.");
+  await expect(page.getByText("Saved")).toBeVisible();
+  await page.locator('[aria-label="Actions for Chapter 1"]').click();
+  await page.getByRole("button", { name: "Add scene" }).click();
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.insertText("Then the lamp went out.");
+  await expect(page.getByText("Saved")).toBeVisible();
+  await page.locator('[aria-label="Actions for Chapter 1"]').click();
+  await page.getByRole("button", { name: "Edit as one chapter" }).click();
+  const chapter = page.getByRole("textbox", { name: "Chapter" });
+  await expect(chapter).toContainText("The harbor was quiet.");
+  await expect(chapter).toContainText("Then the lamp went out.");
+  await page.getByText("The harbor was quiet.").click();
+  await page.keyboard.press("End");
+  await page.keyboard.insertText(" Extra.");
+  await expect(page.getByText("Saved")).toBeVisible();
+  await page.getByRole("button", { name: "Back to the scene" }).click();
+  await page.getByRole("button", { name: "Scene 1", exact: true }).click();
+  await expect(page.getByLabel("Manuscript")).toContainText("The harbor was quiet. Extra.");
+  await openMenu(page, "Versions");
+  await expect(page.getByRole("button", { name: /Before chapter edit/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Scene 2", exact: true }).click();
+  await expect(page.getByLabel("Manuscript")).toContainText("Then the lamp went out.");
+});
+
+test("a missing scene boundary is not written over the chapter", async ({ page }) => {
+  await openDesk(page);
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.insertText("Keep this sentence.");
+  await expect(page.getByText("Saved")).toBeVisible();
+  await page.locator('[aria-label="Actions for Chapter 1"]').click();
+  await page.getByRole("button", { name: "Edit as one chapter" }).click();
+  const chapter = page.getByRole("textbox", { name: "Chapter" });
+  await expect(chapter).toContainText("Keep this sentence.");
+  await chapter.click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.insertText("This should not replace the scene.");
+  await expect(page.getByRole("alert")).toContainText("not saved");
+  await page.getByRole("button", { name: "Back to the scene" }).click();
+  await expect(page.getByLabel("Manuscript")).toContainText("Keep this sentence.");
+  await expect(page.getByLabel("Manuscript")).not.toContainText("should not replace");
+});
+
 test("a character page lists the scenes they appear in", async ({ page }) => {
   await openDesk(page);
   const manuscript = page.getByLabel("Manuscript");
