@@ -14,9 +14,24 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  emptyBookCompile,
+  emptyCompile,
+  matterFrom,
+  normalizeCompile,
+  type BookCompile,
+  type CompileFile,
+} from "@/data/compile";
+import {
+  applyPreset,
+  COMPILE_PRESETS,
+  presetById,
+  type ManuscriptOptions,
+} from "@/data/exportBook";
 import { childrenOf, planMove } from "@/data/tree";
 import type { NodeMeta } from "@/data/types";
+import { projectApi } from "@/persistence/api";
 import { useProject } from "@/state/project";
 import { useVersionImport, VERSION_FILES } from "@/state/versionImport";
 
@@ -45,6 +60,8 @@ export function BinderTree() {
   const mergeScene = useProject((state) => state.mergeScene);
   const duplicateNode = useProject((state) => state.duplicateNode);
   const exportBook = useProject((state) => state.exportBook);
+  const path = useProject((state) => state.opened?.path ?? "");
+  const [compile, setCompile] = useState<CompileFile>(emptyCompile());
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const open = useMemo(() => {
@@ -53,6 +70,29 @@ export function BinderTree() {
     );
     return ids;
   }, [nodes, closed]);
+
+  useEffect(() => {
+    if (!path) return;
+    let active = true;
+    void projectApi()
+      .then((api) => api.loadCompile(path))
+      .then((file) => {
+        if (active) setCompile(file);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [path]);
+
+  function saveCompile(bookId: string, book: BookCompile) {
+    const next = normalizeCompile({ books: { ...compile.books, [bookId]: book } });
+    setCompile(next);
+    if (!path) return;
+    void projectApi()
+      .then((api) => api.writeCompile(path, next))
+      .catch(() => undefined);
+  }
 
   const rows = useMemo(() => flatten(nodes, open), [nodes, open]);
   const sensors = useSensors(
@@ -122,6 +162,8 @@ export function BinderTree() {
                       : `Book ${count}`;
                 void createNode(node.id, kind, title);
               }}
+              bookCompile={compile.books[node.id] ?? emptyBookCompile()}
+              onCompile={(book) => saveCompile(node.id, book)}
               onExport={(format, options) => void exportBook(node.id, format, options)}
               onAskDelete={() => setConfirmId(node.id)}
               onDelete={() => {
@@ -159,6 +201,8 @@ function TreeRow({
   onSelect,
   onRename,
   onAdd,
+  bookCompile,
+  onCompile,
   onExport,
   onAskDelete,
   onDelete,
@@ -176,15 +220,9 @@ function TreeRow({
   onSelect: () => void;
   onRename: (title: string) => void;
   onAdd: () => void;
-  onExport: (
-    format: "md" | "docx" | "epub" | "pdf",
-    options: {
-      penName: string;
-      sceneBreaks: boolean;
-      chapterHeadings: boolean;
-      frontMatter: boolean;
-    },
-  ) => void;
+  bookCompile: BookCompile;
+  onCompile: (book: BookCompile) => void;
+  onExport: (format: "md" | "docx" | "epub" | "pdf", options: ManuscriptOptions) => void;
   onAskDelete: () => void;
   onDelete: () => void;
   onSplit: () => void;
@@ -198,10 +236,6 @@ function TreeRow({
     });
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(node.title);
-  const [penName, setPenName] = useState("");
-  const [sceneBreaks, setSceneBreaks] = useState(true);
-  const [chapterHeadings, setChapterHeadings] = useState(true);
-  const [frontMatter, setFrontMatter] = useState(true);
   const canAdd = childKind[node.kind] !== undefined;
   const canImportVersion = node.kind === "book" || node.kind === "chapter";
   const menuRef = useRef<HTMLDetailsElement>(null);
@@ -288,53 +322,21 @@ function TreeRow({
               </button>
             ) : null}
             {node.kind === "book" ? (
-              <>
-                <label className="field">
-                  Pen name
-                  <input
-                    aria-label="Pen name"
-                    value={penName}
-                    onChange={(event) => setPenName(event.target.value)}
-                  />
-                </label>
-                <label className="quiet">
-                  <input
-                    type="checkbox"
-                    checked={sceneBreaks}
-                    onChange={(event) => setSceneBreaks(event.target.checked)}
-                  />{" "}
-                  Scene breaks
-                </label>
-                <label className="quiet">
-                  <input
-                    type="checkbox"
-                    checked={chapterHeadings}
-                    onChange={(event) => setChapterHeadings(event.target.checked)}
-                  />{" "}
-                  Chapter headings
-                </label>
-                <label className="quiet">
-                  <input
-                    type="checkbox"
-                    checked={frontMatter}
-                    onChange={(event) => setFrontMatter(event.target.checked)}
-                  />{" "}
-                  Title page
-                </label>
-                {(["md", "docx", "epub", "pdf"] as const).map((format) => (
-                  <button
-                    key={format}
-                    type="button"
-                    onClick={(event) =>
-                      closeMenu(event, () =>
-                        onExport(format, { penName, sceneBreaks, chapterHeadings, frontMatter }),
-                      )
-                    }
-                  >
-                    Export {format === "md" ? "Markdown" : format.toUpperCase()}
-                  </button>
-                ))}
-              </>
+              <BookCompileFields
+                book={bookCompile}
+                onChange={onCompile}
+                onExport={(format) =>
+                  onExport(format, {
+                    penName: bookCompile.penName,
+                    sceneBreaks: bookCompile.sceneBreaks,
+                    chapterHeadings: bookCompile.chapterHeadings,
+                    frontMatter: bookCompile.frontMatter,
+                    page: bookCompile.page,
+                    sceneBreakMark: bookCompile.sceneBreakMark,
+                    matter: matterFrom(bookCompile),
+                  })
+                }
+              />
             ) : null}
             {node.kind === "scene" ? (
               <>
@@ -385,6 +387,128 @@ function TreeRow({
         ) : null}
       </div>
     </div>
+  );
+}
+
+function BookCompileFields({
+  book,
+  onChange,
+  onExport,
+}: {
+  book: BookCompile;
+  onChange: (book: BookCompile) => void;
+  onExport: (format: "md" | "docx" | "epub" | "pdf") => void;
+}) {
+  const choosePreset = (id: string) => {
+    const preset = presetById(id);
+    if (!preset) {
+      onChange({ ...book, preset: "" });
+      return;
+    }
+    const applied = applyPreset(preset, {
+      penName: book.penName,
+      sceneBreaks: book.sceneBreaks,
+      chapterHeadings: book.chapterHeadings,
+      frontMatter: book.frontMatter,
+      matter: matterFrom(book),
+    });
+    onChange({
+      ...book,
+      preset: preset.id,
+      sceneBreaks: applied.sceneBreaks,
+      chapterHeadings: applied.chapterHeadings,
+      frontMatter: applied.frontMatter,
+      page: applied.page ?? "letter",
+      sceneBreakMark: applied.sceneBreakMark ?? "#",
+    });
+  };
+  return (
+    <>
+      <label className="field">
+        Compile preset
+        <select
+          aria-label="Compile preset"
+          value={book.preset}
+          onChange={(event) => choosePreset(event.target.value)}
+        >
+          <option value="">Custom</option>
+          {COMPILE_PRESETS.map((preset) => (
+            <option key={preset.id} value={preset.id}>
+              {preset.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {book.preset ? (
+        <p className="quiet">
+          {COMPILE_PRESETS.find((preset) => preset.id === book.preset)?.detail}
+        </p>
+      ) : null}
+      <label className="field">
+        Pen name
+        <input
+          aria-label="Pen name"
+          value={book.penName}
+          onChange={(event) => onChange({ ...book, penName: event.target.value })}
+        />
+      </label>
+      <label className="quiet">
+        <input
+          type="checkbox"
+          checked={book.sceneBreaks}
+          onChange={(event) => onChange({ ...book, preset: "", sceneBreaks: event.target.checked })}
+        />{" "}
+        Scene breaks
+      </label>
+      <label className="quiet">
+        <input
+          type="checkbox"
+          checked={book.chapterHeadings}
+          onChange={(event) =>
+            onChange({ ...book, preset: "", chapterHeadings: event.target.checked })
+          }
+        />{" "}
+        Chapter headings
+      </label>
+      <label className="quiet">
+        <input
+          type="checkbox"
+          checked={book.frontMatter}
+          onChange={(event) => onChange({ ...book, preset: "", frontMatter: event.target.checked })}
+        />{" "}
+        Title page
+      </label>
+      <details>
+        <summary>Front and back pages</summary>
+        {(
+          [
+            ["dedication", "Dedication"],
+            ["copyright", "Copyright"],
+            ["acknowledgments", "Acknowledgments"],
+            ["about", "About the author"],
+          ] as const
+        ).map(([key, label]) => (
+          <label className="field" key={key}>
+            {label}
+            <textarea
+              aria-label={label}
+              rows={2}
+              value={book[key]}
+              onChange={(event) => onChange({ ...book, [key]: event.target.value })}
+            />
+          </label>
+        ))}
+      </details>
+      {(["md", "docx", "epub", "pdf"] as const).map((format) => (
+        <button
+          key={format}
+          type="button"
+          onClick={(event) => closeMenu(event, () => onExport(format))}
+        >
+          Export {format === "md" ? "Markdown" : format.toUpperCase()}
+        </button>
+      ))}
+    </>
   );
 }
 

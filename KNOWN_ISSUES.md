@@ -30,6 +30,7 @@ Fixed:
 
 ## Low
 
+- The binder has no part level. Compile treats every chapter the same, including one whose title starts with Part.
 - The browser preview (`npm run dev`) keeps the project in memory. A reload drops it. The desktop app writes the folder.
 - World tab buttons shift a few pixels when the active tab changes. The pressed tab uses font-weight 500, which makes the label a few pixels wider.
 - The opening screen appears when a recent project is opened by its path. Choosing a folder with the Open button skips it.

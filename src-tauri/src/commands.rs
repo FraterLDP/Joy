@@ -4,6 +4,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use tauri::{AppHandle, Manager};
 
 use crate::backup;
+use crate::compile;
 use crate::continuity;
 use crate::history;
 use crate::library;
@@ -397,6 +398,19 @@ pub fn write_history(
     history: history::WritingHistory,
 ) -> Result<history::WritingHistory, String> {
     history::write_history(Path::new(&path), &history).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn load_compile(path: String) -> Result<compile::CompileFile, String> {
+    compile::load_compile(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_compile(
+    path: String,
+    file: compile::CompileFile,
+) -> Result<compile::CompileFile, String> {
+    compile::write_compile(Path::new(&path), &file).map_err(|error| error.to_string())
 }
 
 #[tauri::command]

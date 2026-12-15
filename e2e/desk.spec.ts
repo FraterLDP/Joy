@@ -519,3 +519,18 @@ test("live proofreading flags spelling and punctuation, applies and undoes fixes
   await expect(spellingFlags).toHaveCount(0);
   await expect(punctuationFlags).toHaveCount(0);
 });
+
+test("a compile preset stores a dedication with the book", async ({ page }) => {
+  await openDesk(page);
+  const menu = page.locator('[aria-label="Actions for Book 1"]');
+  await menu.click();
+  await page.getByLabel("Compile preset").selectOption("submission");
+  await expect(page.getByText("US Letter page")).toBeVisible();
+  await page.getByText("Front and back pages").click();
+  await page.getByLabel("Dedication").fill("For Ada.");
+  await menu.click();
+  await menu.click();
+  await page.getByText("Front and back pages").click();
+  await expect(page.getByLabel("Dedication")).toHaveValue("For Ada.");
+  await expect(page.getByLabel("Compile preset")).toHaveValue("submission");
+});

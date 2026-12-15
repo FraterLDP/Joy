@@ -1,0 +1,112 @@
+import type { CompilePresetId, MatterPages } from "./exportBook";
+
+/** Per-book compile choices. Stored beside the manuscript, not inside a scene file. */
+export interface BookCompile {
+  preset: "" | CompilePresetId;
+  penName: string;
+  dedication: string;
+  copyright: string;
+  acknowledgments: string;
+  about: string;
+  sceneBreaks: boolean;
+  chapterHeadings: boolean;
+  frontMatter: boolean;
+  page: "letter" | "trade";
+  sceneBreakMark: string;
+}
+
+export interface CompileFile {
+  books: Record<string, BookCompile>;
+}
+
+const PRESETS = new Set<CompilePresetId>(["submission", "ebook", "print"]);
+const FIELD_LIMIT = 8_000;
+
+export function emptyCompile(): CompileFile {
+  return { books: {} };
+}
+
+export function emptyBookCompile(): BookCompile {
+  return {
+    preset: "",
+    penName: "",
+    dedication: "",
+    copyright: "",
+    acknowledgments: "",
+    about: "",
+    sceneBreaks: true,
+    chapterHeadings: true,
+    frontMatter: true,
+    page: "letter",
+    sceneBreakMark: "#",
+  };
+}
+
+function clip(value: unknown): string {
+  return typeof value === "string" ? value.replace(/\r\n?/g, "\n").slice(0, FIELD_LIMIT) : "";
+}
+
+function oneBook(value: unknown): BookCompile | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Partial<BookCompile>;
+  const preset = PRESETS.has(raw.preset as CompilePresetId) ? (raw.preset as CompilePresetId) : "";
+  const page = raw.page === "trade" ? "trade" : "letter";
+  const mark = clip(raw.sceneBreakMark).trim().slice(0, 12) || "#";
+  return {
+    preset,
+    penName: clip(raw.penName).trim(),
+    dedication: clip(raw.dedication),
+    copyright: clip(raw.copyright),
+    acknowledgments: clip(raw.acknowledgments),
+    about: clip(raw.about),
+    sceneBreaks: raw.sceneBreaks !== false,
+    chapterHeadings: raw.chapterHeadings !== false,
+    frontMatter: raw.frontMatter !== false,
+    page,
+    sceneBreakMark: mark,
+  };
+}
+
+function isDefaultShape(book: BookCompile): boolean {
+  return (
+    !book.preset &&
+    book.sceneBreaks &&
+    book.chapterHeadings &&
+    book.frontMatter &&
+    book.page === "letter" &&
+    book.sceneBreakMark === "#"
+  );
+}
+
+/** Drops empty books and unknown presets. A missing file is an empty set of choices. */
+export function normalizeCompile(value: unknown): CompileFile {
+  const books: Record<string, BookCompile> = {};
+  const raw =
+    value && typeof value === "object" && "books" in value
+      ? (value as { books?: unknown }).books
+      : null;
+  if (!raw || typeof raw !== "object") return { books };
+  for (const [id, book] of Object.entries(raw)) {
+    if (!id.trim()) continue;
+    const next = oneBook(book);
+    if (!next) continue;
+    const blank =
+      isDefaultShape(next) &&
+      !next.penName &&
+      !next.dedication.trim() &&
+      !next.copyright.trim() &&
+      !next.acknowledgments.trim() &&
+      !next.about.trim();
+    if (!blank) books[id] = next;
+  }
+  return { books };
+}
+
+export function matterFrom(book: BookCompile): MatterPages {
+  return {
+    dedication: book.dedication,
+    copyright: book.copyright,
+    acknowledgments: book.acknowledgments,
+    about: book.about,
+  };
+}

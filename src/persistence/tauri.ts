@@ -17,6 +17,7 @@ import {
   type LibraryDocUpdate,
 } from "@/data/library";
 import { searchableSceneText } from "@/data/sceneMeta";
+import type { CompileFile } from "@/data/compile";
 import type { AutoBackupSettings } from "@/data/autoBackup";
 import { sqliteUrl } from "@/data/sqliteUrl";
 import type { TrashItem } from "@/data/trash";
@@ -235,6 +236,8 @@ export const tauriApi: ProjectApi = {
   loadHistory: (path) => invoke<WritingHistory>("load_history", { path }),
   writeHistory: (path, history: WritingHistory) =>
     invoke<WritingHistory>("write_history", { path, history }),
+  loadCompile: (path) => invoke<CompileFile>("load_compile", { path }),
+  writeCompile: (path, file: CompileFile) => invoke<CompileFile>("write_compile", { path, file }),
   loadReview: (path, kind: ReviewKind) => invoke<ReviewFile>("load_review", { path, kind }),
   writeReview: (path, kind: ReviewKind, file: ReviewFile) =>
     invoke("write_review", { path, kind, file }),

@@ -46,6 +46,7 @@ Choices the product brief left open. The shortest option that keeps data on the 
 ## Export
 
 - Markdown export is one file: a title, then heading levels for chapters and scenes, then the scene prose.
+- Compile presets only change that export. Front and back pages are optional text in `.joy/compile.json`. The binder kinds stay series, book, chapter, and scene. A part level is not added.
 - DOCX is built in the webview with the `docx` package and written to a path from the save dialog. No conversion service is involved.
 - Zip backup copies the project tree from Rust, skips symlinks that resolve outside the project, and includes the index even though it can be rebuilt.
 
