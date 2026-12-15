@@ -12,6 +12,7 @@ import { stripNoteMarkup } from "@/data/notes";
 import { buildIgnoredSet } from "@/data/proofread";
 import { getSpellcheckerSync, loadSpellchecker, type Spellchecker } from "@/data/spellcheck";
 import type { MarginNote, SceneContent } from "@/data/types";
+import { typewriterDelta } from "@/data/typewriter";
 import { countWords } from "@/data/words";
 import { encodeBase64 } from "@/lib/base64";
 import { documentFromSidecar } from "@/data/sidecar";
@@ -99,6 +100,19 @@ export function SceneEditor({
   const barRef = useRef<HTMLDivElement>(null);
   const [bar, setBar] = useState<{ left: number; top: number } | null>(null);
   const placeBar = (current: Editor) => {
+    if (useUi.getState().typewriter) {
+      const scroller = columnRef.current?.closest(".work");
+      if (scroller instanceof HTMLElement) {
+        try {
+          const caret = current.view.coordsAtPos(current.state.selection.from);
+          const box = scroller.getBoundingClientRect();
+          const delta = typewriterDelta(caret.top, box.top, box.height);
+          if (Math.abs(delta) >= 12) scroller.scrollBy({ top: delta });
+        } catch {
+          /* The caret is not on screen yet. */
+        }
+      }
+    }
     const column = columnRef.current;
     const { from, to, empty } = current.state.selection;
     if (empty || !column) {

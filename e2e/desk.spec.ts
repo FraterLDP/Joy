@@ -520,6 +520,48 @@ test("live proofreading flags spelling and punctuation, applies and undoes fixes
   await expect(punctuationFlags).toHaveCount(0);
 });
 
+test("read aloud, typewriter scrolling, and a custom dictionary stay on this computer", async ({
+  page,
+}) => {
+  await openDesk(page);
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.insertText("The harbor was quiet.");
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("Saved")).toBeVisible();
+  await page.evaluate(() => {
+    const spoken: string[] = [];
+    (window as unknown as { __spoken: string[] }).__spoken = spoken;
+    const synth = {
+      speak(utter: { text: string; onend: (() => void) | null }) {
+        spoken.push(utter.text);
+        utter.onend?.();
+      },
+      cancel() {},
+      speaking: false,
+      pending: false,
+      paused: false,
+      getVoices: () => [],
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent: () => true,
+      pause() {},
+      resume() {},
+      onvoiceschanged: null,
+    };
+    Object.defineProperty(window, "speechSynthesis", { configurable: true, value: synth });
+  });
+  await page.getByRole("button", { name: "Read aloud" }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __spoken?: string[] }).__spoken ?? []))
+    .toContain("The harbor was quiet.");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByLabel("Typewriter scrolling").check();
+  await page.getByLabel("Add a dictionary word").fill("Zyrath");
+  await page.getByRole("button", { name: "Add word" }).click();
+  await expect(page.getByRole("button", { name: "Stop ignoring Zyrath" })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("joy-ui"))).toContain('"typewriter":true');
+});
+
 test("a saved collection keeps a scene and a search", async ({ page }) => {
   await openDesk(page);
   await page.getByLabel("Manuscript").click();

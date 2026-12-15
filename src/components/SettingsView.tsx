@@ -261,6 +261,8 @@ export function SettingsView() {
   const opened = useProject((state) => state.opened);
   const updateFeatures = useProject((state) => state.updateFeatures);
   const unignoreWord = useProject((state) => state.unignoreWord);
+  const ignoreWord = useProject((state) => state.ignoreWord);
+  const dictionaryInput = useRef<HTMLInputElement>(null);
   const updateGoal = useProject((state) => state.updateGoal);
   const renameProject = useProject((state) => state.renameProject);
   const rebuildIndex = useProject((state) => state.rebuildIndex);
@@ -269,6 +271,8 @@ export function SettingsView() {
   const busy = useProject((state) => state.busy);
   const theme = useUi((state) => state.theme);
   const setTheme = useUi((state) => state.setTheme);
+  const typewriter = useUi((state) => state.typewriter);
+  const setTypewriter = useUi((state) => state.setTypewriter);
   const importRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // The first-run wizard's Import choice lands here, at the import panel.
@@ -301,6 +305,15 @@ export function SettingsView() {
             <option value="light">Light</option>
             <option value="dark">Dark</option>
           </select>
+        </label>
+        <label className="quiet">
+          <input
+            type="checkbox"
+            checked={typewriter}
+            aria-label="Typewriter scrolling"
+            onChange={(event) => setTypewriter(event.target.checked)}
+          />{" "}
+          Typewriter scrolling
         </label>
       </section>
       {groups.map((group) => (
@@ -367,6 +380,31 @@ export function SettingsView() {
           />
         </label>
         <BookGoalFields />
+        <label className="field">
+          <span>Custom dictionary</span>
+          <input
+            ref={dictionaryInput}
+            aria-label="Add a dictionary word"
+            placeholder="Add a word"
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              const word = event.currentTarget.value;
+              event.currentTarget.value = "";
+              if (word.trim()) void ignoreWord(word);
+            }}
+          />
+        </label>
+        <button
+          className="ghost"
+          type="button"
+          onClick={() => {
+            const word = dictionaryInput.current?.value ?? "";
+            if (dictionaryInput.current) dictionaryInput.current.value = "";
+            if (word.trim()) void ignoreWord(word);
+          }}
+        >
+          Add word
+        </button>
         {opened.manifest.dictionary?.length ? (
           <div className="field">
             <span>Ignored words in this project</span>

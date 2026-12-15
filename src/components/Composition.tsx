@@ -18,6 +18,7 @@ import { CompareView } from "./CompareView";
 import { IconClock } from "./Icons";
 import { PopoverPanel } from "./Popover";
 import { usePopover } from "./usePopover";
+import { ReadAloudButton } from "./ReadAloudButton";
 import { SceneEditor } from "./SceneEditor";
 import { SceneSynopsis } from "./SceneSynopsis";
 import { ManuscriptOutline } from "./ManuscriptOutline";
@@ -272,6 +273,7 @@ export function Composition() {
             Back to the scene
           </button>
         ) : null}
+        {scene && !editingChapterId && !compare ? <ReadAloudButton pageText={scene.body} /> : null}
         {scene && !editingChapterId && !compare ? (
           <button
             className="ghost"
