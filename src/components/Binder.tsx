@@ -25,11 +25,19 @@ import {
 } from "@/data/compile";
 import {
   applyPreset,
+  bookToPdf,
   COMPILE_PRESETS,
   presetById,
   type ManuscriptOptions,
 } from "@/data/exportBook";
 import { BOOK_TYPEFACES } from "@/data/bookFonts";
+import {
+  COVER_PAPERS,
+  coverGuidePdf,
+  coverSize,
+  pdfPageCount,
+  type CoverPaper,
+} from "@/data/coverSize";
 import { INTERIOR_STYLES } from "@/data/interior";
 import { PRINT_TRIMS } from "@/data/printBook";
 import { childrenOf, planMove } from "@/data/tree";
@@ -429,6 +437,25 @@ function BookCompileFields({
   onChange: (book: BookCompile) => void;
   onExport: (format: "md" | "docx" | "epub" | "pdf") => void;
 }) {
+  const [coverPages, setCoverPages] = useState("");
+  const [coverPaper, setCoverPaper] = useState<CoverPaper>("white");
+  const [coverBleed, setCoverBleed] = useState(true);
+  const [coverNote, setCoverNote] = useState("");
+  const trim =
+    book.trim && book.trim !== "custom"
+      ? PRINT_TRIMS[book.trim]
+      : book.trim === "custom"
+        ? { width: book.customWidth, height: book.customHeight }
+        : null;
+  const cover = trim
+    ? coverSize({
+        paper: coverPaper,
+        pageCount: Number(coverPages),
+        trimWidthIn: trim.width,
+        trimHeightIn: trim.height,
+        bleed: coverBleed,
+      })
+    : null;
   const choosePreset = (id: string) => {
     const preset = presetById(id);
     if (!preset) {
@@ -646,6 +673,111 @@ function BookCompileFields({
             />
           </label>
         ))}
+      </details>
+      <details>
+        <summary>Cover size</summary>
+        <label className="field">
+          Paper
+          <select
+            aria-label="Cover paper"
+            value={coverPaper}
+            onChange={(event) => setCoverPaper(event.target.value as CoverPaper)}
+          >
+            {COVER_PAPERS.map((paper) => (
+              <option key={paper.id} value={paper.id}>
+                {paper.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          Page count
+          <input
+            aria-label="Cover page count"
+            type="number"
+            min={1}
+            value={coverPages}
+            onChange={(event) => setCoverPages(event.target.value)}
+          />
+        </label>
+        <label className="quiet">
+          <input
+            type="checkbox"
+            checked={coverBleed}
+            aria-label="Cover bleed"
+            onChange={(event) => setCoverBleed(event.target.checked)}
+          />{" "}
+          Cover bleed (0.125 in)
+        </label>
+        <button
+          type="button"
+          onClick={() => {
+            void (async () => {
+              const opened = useProject.getState().opened;
+              if (!opened || !book.trim) {
+                setCoverNote("Pick a print trim to count the print PDF.");
+                return;
+              }
+              setCoverNote("Counting pages…");
+              const exported = await (await projectApi()).readBook(opened.path, bookId);
+              const bytes = await bookToPdf(exported, {
+                penName: book.penName,
+                sceneBreaks: book.sceneBreaks,
+                chapterHeadings: book.chapterHeadings,
+                frontMatter: book.frontMatter,
+                page: book.page,
+                sceneBreakMark: book.sceneBreakMark,
+                matter: matterFrom(book),
+                interior:
+                  book.interior === "novel" || book.interior === "compact"
+                    ? book.interior
+                    : "plain",
+                bodyFont: book.bodyFont,
+                headingFont: book.headingFont,
+                print: {
+                  trim: book.trim,
+                  widthIn: book.customWidth,
+                  heightIn: book.customHeight,
+                  bleed: book.bleed,
+                },
+              });
+              const count = await pdfPageCount(bytes);
+              setCoverPages(String(count));
+              setCoverNote("");
+            })();
+          }}
+        >
+          Use the print page count
+        </button>
+        {cover ? (
+          <p className="quiet">
+            Spine {cover.spineIn.toFixed(3)} in ({cover.spineMm.toFixed(2)} mm, {cover.spinePx} px).
+            Full cover {cover.widthIn.toFixed(3)} × {cover.heightIn.toFixed(3)} in (
+            {cover.widthMm.toFixed(1)} × {cover.heightMm.toFixed(1)} mm, {cover.widthPx} ×{" "}
+            {cover.heightPx} px at 300 dpi).
+            {cover.spineText
+              ? " Spine text is allowed."
+              : " Fewer than 79 pages, so no spine text."}
+          </p>
+        ) : (
+          <p className="quiet">Pick a trim and a page count. KDP covers use 0.125 in of bleed.</p>
+        )}
+        {coverNote ? <p className="quiet">{coverNote}</p> : null}
+        <button
+          type="button"
+          disabled={!cover}
+          onClick={() => {
+            if (!cover) return;
+            void (async () => {
+              const bytes = await coverGuidePdf(cover);
+              const api = await projectApi();
+              const dest = await api.pickSave("cover-guide.pdf");
+              if (dest) await api.writeExportFile(dest, bytes);
+            })();
+          }}
+        >
+          Save cover guide
+        </button>
       </details>
       {(["md", "docx", "epub", "pdf"] as const).map((format) => (
         <button

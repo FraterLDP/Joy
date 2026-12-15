@@ -38,6 +38,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Three plain interiors for the EPUB and the print PDF: Plain, Novel (spaced scene break and a running header), and Compact (smaller type). They do not restyle the writing screen
 - [x] Body and heading fonts for the print PDF and the EPUB. The default body is Literata and the default headings are Source Sans 3. DejaVu Sans Mono stays available as a proof face. The manuscript page (no trim) stays monospace. Faces are stored in the app
 - [x] The writing page can use one of those same faces, or stay on Newsreader. The choice and an optional size live on this computer, not in the book. Other screens stay as they are
+- [x] A cover size for a paperback: spine width and the full wrap, in inches, millimetres, and pixels at 300 dpi, from KDP's published paper factors. The page count can be typed or taken from the print PDF. A plain guide PDF can be saved. Nothing is uploaded
 - [x] Export the project folder as a zip
 - [x] Automatic local zip backups when a project opens or closes, into a chosen folder or the folder beside the project, keeping the last few
 - [x] Classic and pioneer build targets, with the AI module and network permission only on pioneer
