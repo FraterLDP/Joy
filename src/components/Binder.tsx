@@ -29,6 +29,7 @@ import {
   presetById,
   type ManuscriptOptions,
 } from "@/data/exportBook";
+import { BOOK_TYPEFACES } from "@/data/bookFonts";
 import { INTERIOR_STYLES } from "@/data/interior";
 import { PRINT_TRIMS } from "@/data/printBook";
 import { childrenOf, planMove } from "@/data/tree";
@@ -346,6 +347,8 @@ function TreeRow({
                       bookCompile.interior === "novel" || bookCompile.interior === "compact"
                         ? bookCompile.interior
                         : "plain",
+                    bodyFont: bookCompile.bodyFont,
+                    headingFont: bookCompile.headingFont,
                     print: bookCompile.trim
                       ? {
                           trim: bookCompile.trim,
@@ -530,6 +533,35 @@ function BookCompileFields({
           {INTERIOR_STYLES.find((style) => style.id === (book.interior || "plain"))?.detail}
         </p>
       ) : null}
+      <label className="field">
+        Body font
+        <select
+          aria-label="Body font"
+          value={book.bodyFont || "literata"}
+          onChange={(event) => onChange({ ...book, bodyFont: event.target.value })}
+        >
+          {BOOK_TYPEFACES.map((face) => (
+            <option key={face.id} value={face.id}>
+              {face.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        Heading font
+        <select
+          aria-label="Heading font"
+          value={book.headingFont || "source-sans-3"}
+          onChange={(event) => onChange({ ...book, headingFont: event.target.value })}
+        >
+          {BOOK_TYPEFACES.map((face) => (
+            <option key={face.id} value={face.id}>
+              {face.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="quiet">Print PDF and EPUB. The manuscript page stays monospace.</p>
       <label className="field">
         Print trim
         <select

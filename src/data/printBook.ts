@@ -1,3 +1,4 @@
+import { emphasisRuns, type EmphasisRun } from "./emphasis";
 import type { ManuscriptOptions } from "./exportBook";
 import { interiorStyle } from "./interior";
 import type { BookExport } from "./types";
@@ -43,6 +44,9 @@ export interface PrintLine {
   text: string;
   size: number;
   align: "left" | "center";
+  /** Chapter titles use the heading face. Body lines use the body face. */
+  role?: "heading" | "body";
+  runs?: EmphasisRun[];
 }
 
 export interface PrintSheet {
@@ -164,7 +168,14 @@ function paginate(
       index += slice.length;
       const lines = [
         ...(first && section.title
-          ? [{ text: section.title, size: style.titleSize, align: "center" as const }]
+          ? [
+              {
+                text: section.title,
+                size: style.titleSize,
+                align: "center" as const,
+                role: "heading" as const,
+              },
+            ]
           : []),
         ...slice,
       ];
@@ -206,11 +217,7 @@ function sectionsFor(
     if (!body) return;
     sections.push({
       title,
-      lines: wrapProse(body, style.bodySize, width, measure).map((line) => ({
-        text: line,
-        size: style.bodySize,
-        align: "left" as const,
-      })),
+      lines: proseLines(body, style.bodySize, width, measure),
     });
   };
   add("Dedication", options.matter?.dedication);
@@ -218,13 +225,7 @@ function sectionsFor(
   for (const chapter of book.chapters) {
     const lines: PrintLine[] = [];
     if (chapter.synopsis.trim()) {
-      lines.push(
-        ...wrapProse(chapter.synopsis.trim(), style.bodySize, width, measure).map((line) => ({
-          text: line,
-          size: style.bodySize,
-          align: "left" as const,
-        })),
-      );
+      lines.push(...proseLines(chapter.synopsis.trim(), style.bodySize, width, measure));
     }
     chapter.scenes.forEach((scene, index) => {
       if (options.sceneBreaks) {
@@ -232,13 +233,7 @@ function sectionsFor(
       } else if (scene.title.trim()) {
         lines.push({ text: scene.title.trim(), size: style.bodySize, align: "center" });
       }
-      lines.push(
-        ...wrapProse(scene.body, style.bodySize, width, measure).map((line) => ({
-          text: line,
-          size: style.bodySize,
-          align: "left" as const,
-        })),
-      );
+      lines.push(...proseLines(scene.body, style.bodySize, width, measure));
     });
     sections.push({ title: options.chapterHeadings ? chapter.title : "", lines });
   }
@@ -246,6 +241,50 @@ function sectionsFor(
   add("Also by", options.matter?.alsoBy);
   add("About the author", options.matter?.about);
   return sections;
+}
+
+function proseLines(
+  text: string,
+  size: number,
+  width: number,
+  measure: (text: string, size: number) => number,
+): PrintLine[] {
+  const rows: PrintLine[] = [];
+  for (const paragraph of text.replace(/\r\n?/g, "\n").split(/\n{2,}/u)) {
+    const flat = paragraph.replace(/\s+/g, " ").trim();
+    if (!flat) continue;
+    const styled = emphasisRuns(flat);
+    const plain = styled.map((run) => run.text).join("");
+    if (!plain.trim()) continue;
+    let cursor = 0;
+    for (const line of wrapProse(plain, size, width, measure)) {
+      const start = cursor;
+      cursor += line.length;
+      rows.push({
+        text: line,
+        size,
+        align: "left",
+        role: "body",
+        runs: sliceRuns(styled, start, cursor),
+      });
+      if (plain[cursor] === " ") cursor += 1;
+    }
+  }
+  return rows;
+}
+
+function sliceRuns(runs: EmphasisRun[], start: number, end: number): EmphasisRun[] {
+  const out: EmphasisRun[] = [];
+  let cursor = 0;
+  for (const run of runs) {
+    const runEnd = cursor + run.text.length;
+    const from = Math.max(start, cursor);
+    const to = Math.min(end, runEnd);
+    if (from < to) out.push({ ...run, text: run.text.slice(from - cursor, to - cursor) });
+    cursor = runEnd;
+    if (cursor >= end) break;
+  }
+  return out;
 }
 
 function wrapProse(

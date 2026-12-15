@@ -1,3 +1,4 @@
+import { BOOK_FONT_IDS, DEFAULT_BODY_FONT, DEFAULT_HEADING_FONT } from "./bookFonts";
 import type { CompilePresetId, MatterPages } from "./exportBook";
 
 /** Per-book compile choices. Stored beside the manuscript, not inside a scene file. */
@@ -15,6 +16,10 @@ export interface BookCompile {
   customWidth: number;
   customHeight: number;
   interior: "" | "plain" | "novel" | "compact";
+  /** Empty means Literata in the print PDF and the EPUB. */
+  bodyFont: string;
+  /** Empty means Source Sans 3 in the print PDF and the EPUB. */
+  headingFont: string;
   sceneBreaks: boolean;
   chapterHeadings: boolean;
   frontMatter: boolean;
@@ -49,6 +54,8 @@ export function emptyBookCompile(): BookCompile {
     customWidth: 0,
     customHeight: 0,
     interior: "",
+    bodyFont: "",
+    headingFont: "",
     sceneBreaks: true,
     chapterHeadings: true,
     frontMatter: true,
@@ -85,6 +92,8 @@ function oneBook(value: unknown): BookCompile | null {
     customWidth: numberOrZero(raw.customWidth),
     customHeight: numberOrZero(raw.customHeight),
     interior: INTERIORS.has(raw.interior ?? "") ? (raw.interior as BookCompile["interior"]) : "",
+    bodyFont: bookFont(raw.bodyFont),
+    headingFont: bookFont(raw.headingFont),
     sceneBreaks: raw.sceneBreaks !== false,
     chapterHeadings: raw.chapterHeadings !== false,
     frontMatter: raw.frontMatter !== false,
@@ -103,8 +112,14 @@ function isDefaultShape(book: BookCompile): boolean {
     book.sceneBreakMark === "#" &&
     !book.trim &&
     !book.bleed &&
-    (!book.interior || book.interior === "plain")
+    (!book.interior || book.interior === "plain") &&
+    (!book.bodyFont || book.bodyFont === DEFAULT_BODY_FONT) &&
+    (!book.headingFont || book.headingFont === DEFAULT_HEADING_FONT)
   );
+}
+
+function bookFont(value: unknown): string {
+  return typeof value === "string" && BOOK_FONT_IDS.has(value) ? value : "";
 }
 
 /** Drops empty books and unknown presets. A missing file is an empty set of choices. */

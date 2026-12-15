@@ -48,6 +48,10 @@ pub struct BookCompile {
     pub custom_height: f64,
     #[serde(default)]
     pub interior: String,
+    #[serde(default)]
+    pub body_font: String,
+    #[serde(default)]
+    pub heading_font: String,
     #[serde(default = "yes")]
     pub scene_breaks: bool,
     #[serde(default = "yes")]
@@ -92,6 +96,15 @@ pub fn write_compile(root: &Path, file: &CompileFile) -> AppResult<CompileFile> 
     }
     fs::write(path, text)?;
     Ok(file)
+}
+
+/// Keep in step with BOOK_TYPEFACES in src/data/bookFonts.ts.
+fn book_font(value: &str) -> String {
+    match value {
+        "literata" | "eb-garamond" | "libre-baskerville" | "crimson-pro" | "source-serif-4"
+        | "alegreya" | "source-sans-3" | "dejavu" => value.to_string(),
+        _ => String::new(),
+    }
 }
 
 fn clip(value: &str) -> String {
@@ -149,6 +162,8 @@ fn normalize(file: CompileFile) -> CompileFile {
                 "plain" | "novel" | "compact" => book.interior,
                 _ => String::new(),
             },
+            body_font: book_font(&book.body_font),
+            heading_font: book_font(&book.heading_font),
             scene_breaks: book.scene_breaks,
             chapter_headings: book.chapter_headings,
             front_matter: book.front_matter,
@@ -165,6 +180,8 @@ fn normalize(file: CompileFile) -> CompileFile {
             && next.trim.is_empty()
             && !next.bleed
             && (next.interior.is_empty() || next.interior == "plain")
+            && (next.body_font.is_empty() || next.body_font == "literata")
+            && (next.heading_font.is_empty() || next.heading_font == "source-sans-3")
             && next.scene_breaks
             && next.chapter_headings
             && next.front_matter
@@ -190,31 +207,38 @@ mod tests {
         let root = PathBuf::from(&project.path);
         assert!(load_compile(&root).unwrap().books.is_empty());
         let mut file = CompileFile::default();
-        file.books.insert("book-1".into(), BookCompile {
-            preset: "not-a-preset".into(),
-            pen_name: " A. Writer ".into(),
-            dedication: "For Ada.".into(),
-            copyright: "Copyright 2026.".into(),
-            acknowledgments: String::new(),
-            about: "Lives by the harbor.".into(),
-            also_by: String::new(),
-            trim: String::new(),
-            bleed: false,
-            custom_width: 0.0,
-            custom_height: 0.0,
-            interior: String::new(),
-            scene_breaks: true,
-            chapter_headings: true,
-            front_matter: true,
-            page: "letter".into(),
-            scene_break_mark: "#".into(),
-        });
+        file.books.insert(
+            "book-1".into(),
+            BookCompile {
+                preset: "not-a-preset".into(),
+                pen_name: " A. Writer ".into(),
+                dedication: "For Ada.".into(),
+                copyright: "Copyright 2026.".into(),
+                acknowledgments: String::new(),
+                about: "Lives by the harbor.".into(),
+                also_by: String::new(),
+                trim: String::new(),
+                bleed: false,
+                custom_width: 0.0,
+                custom_height: 0.0,
+                interior: String::new(),
+                body_font: "alegreya".into(),
+                heading_font: "Comic Sans".into(),
+                scene_breaks: true,
+                chapter_headings: true,
+                front_matter: true,
+                page: "letter".into(),
+                scene_break_mark: "#".into(),
+            },
+        );
         write_compile(&root, &file).unwrap();
         let loaded = load_compile(&root).unwrap();
         let book = loaded.books.get("book-1").unwrap();
         assert_eq!(book.preset, "");
         assert_eq!(book.pen_name, "A. Writer");
         assert_eq!(book.dedication, "For Ada.");
+        assert_eq!(book.body_font, "alegreya");
+        assert_eq!(book.heading_font, "");
         assert!(root.join(".joy").join("compile.json").is_file());
     }
 }

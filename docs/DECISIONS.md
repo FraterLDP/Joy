@@ -47,6 +47,7 @@ Choices the product brief left open. The shortest option that keeps data on the 
 
 - Markdown export is one file: a title, then heading levels for chapters and scenes, then the scene prose.
 - Compile presets only change that export. Front and back pages are optional text in `.joy/compile.json`. The binder kinds stay series, book, chapter, and scene. A part level is not added.
+- The print PDF and the EPUB embed a body face and a heading face chosen in that same file. Empty means Literata and Source Sans 3. The manuscript page, with no trim, stays DejaVu Sans Mono. These faces are not the writing screen. They are shipped in the app under SIL OFL 1.1, except the existing DejaVu proof face (Bitstream Vera, with DejaVu's changes in the public domain). A store may substitute its own font in an ebook. That is allowed.
 - DOCX is built in the webview with the `docx` package and written to a path from the save dialog. No conversion service is involved.
 - Zip backup copies the project tree from Rust, skips symlinks that resolve outside the project, and includes the index even though it can be rebuilt.
 

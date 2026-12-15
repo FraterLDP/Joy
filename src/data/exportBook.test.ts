@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { PDFDict, PDFDocument, PDFName } from "pdf-lib";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { epubPackageIssues } from "./epubPackage";
+import { epubPackageIssues, readStoredZip } from "./epubPackage";
 import {
   applyPreset,
   bookToDocx,
@@ -192,6 +193,117 @@ describe("compile presets", () => {
     expect(epubPackageIssues(epubBytes)).toEqual([]);
   });
 });
+
+describe("book fonts", () => {
+  const options = {
+    penName: "A. Writer",
+    sceneBreaks: true,
+    chapterHeadings: true,
+    frontMatter: true,
+    print: { trim: "5x8" as const },
+  };
+  const marked: BookExport = {
+    title: "Café",
+    chapters: [
+      {
+        title: "Chapter 1",
+        synopsis: "",
+        scenes: [{ title: "Scene", body: "“Café,” she *kept* walking—then **left**." }],
+      },
+    ],
+  };
+
+  it("embeds Literata and Source Sans 3 in the print PDF and the EPUB", async () => {
+    const pdf = await bookToPdf(marked, options);
+    const names = (await embeddedFontNames(pdf)).join(" ");
+    expect(names).toContain("Literata-Regular");
+    expect(names).toContain("Literata-Italic");
+    expect(names).toContain("Literata-Bold");
+    expect(names).toContain("SourceSans3-Regular");
+    expect(await firstPageText(pdf)).toContain("Café");
+    const epub = bookToEpub(marked, options);
+    expect(epubPackageIssues(epub)).toEqual([]);
+    const files = readStoredZip(epub);
+    const opf = textOf(files, "OEBPS/content.opf");
+    const css = textOf(files, "OEBPS/style.css");
+    const chapter = textOf(files, "OEBPS/chapter-1.xhtml");
+    expect(opf).toContain('media-type="font/woff"');
+    expect(opf).toContain('href="fonts/literata-400.woff"');
+    expect(opf).toContain('href="fonts/literata-400i.woff"');
+    expect(opf).toContain('href="fonts/source-sans-3-400.woff"');
+    expect(css).toContain('font-family: "Literata"');
+    expect(css).toContain('font-family: "Source Sans 3"');
+    expect(chapter).toContain("<em>kept</em>");
+    expect(chapter).toContain("<strong>left</strong>");
+    const woff = files.find((file) => file.name === "OEBPS/fonts/literata-400.woff");
+    expect(woff?.data[0]).toBe(0x77);
+    expect(woff?.data[1]).toBe(0x4f);
+    expect(woff?.data[2]).toBe(0x46);
+    expect(woff?.data[3]).toBe(0x46);
+    expect(textOf(files, "OEBPS/fonts/literata-license.txt")).toContain("SIL Open Font License");
+  });
+
+  it("embeds the face the writer chose", async () => {
+    const chosen = { ...options, bodyFont: "eb-garamond", headingFont: "dejavu" };
+    const names = (await embeddedFontNames(await bookToPdf(marked, chosen))).join(" ");
+    expect(names).toContain("EBGaramond-Regular");
+    expect(names).toContain("EBGaramond-Italic");
+    expect(names).toContain("DejaVuSansMono");
+    expect(names).not.toContain("Literata");
+    const files = readStoredZip(bookToEpub(marked, chosen));
+    const paths = files.map((file) => file.name);
+    expect(paths).toContain("OEBPS/fonts/eb-garamond-400.woff");
+    expect(paths).toContain("OEBPS/fonts/dejavu-400.woff");
+    expect(paths).not.toContain("OEBPS/fonts/literata-400.woff");
+    expect(textOf(files, "OEBPS/fonts/dejavu-license.txt")).toContain("Bitstream");
+    expect(epubPackageIssues(bookToEpub(marked, chosen))).toEqual([]);
+  });
+
+  it("keeps the manuscript page on the proof face", async () => {
+    const names = (
+      await embeddedFontNames(
+        await bookToPdf(book, {
+          penName: "",
+          sceneBreaks: false,
+          chapterHeadings: true,
+          frontMatter: false,
+          bodyFont: "literata",
+        }),
+      )
+    ).join(" ");
+    expect(names).toContain("DejaVuSansMono");
+    expect(names).not.toContain("Literata");
+  });
+});
+
+async function embeddedFontNames(bytes: Uint8Array): Promise<string[]> {
+  const pdf = await PDFDocument.load(bytes);
+  const names = new Set<string>();
+  for (const page of pdf.getPages()) {
+    const fonts = page.node
+      .lookupMaybe(PDFName.of("Resources"), PDFDict)
+      ?.lookupMaybe(PDFName.of("Font"), PDFDict);
+    if (!fonts) continue;
+    for (const [key] of fonts.entries()) {
+      const font = fonts.lookup(key);
+      if (!(font instanceof PDFDict)) continue;
+      const base = font.lookup(PDFName.of("BaseFont"));
+      if (base)
+        names.add(
+          base
+            .toString()
+            .replace(/^\//, "")
+            .replace(/^[A-Z]{6}\+/, ""),
+        );
+    }
+  }
+  return [...names];
+}
+
+function textOf(files: { name: string; data: Uint8Array }[], name: string): string {
+  const file = files.find((item) => item.name === name);
+  return file ? new TextDecoder().decode(file.data) : "";
+}
 
 describe("bookToDocx", () => {
   it("builds a docx package on this computer", async () => {
