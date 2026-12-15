@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { aiAvailable, AskSelection, WritingChat, WritingChatButton } from "@joy/ai";
 import { AskBox } from "@/components/AskBox";
 import { repeatedNewNames } from "@/data/focus";
@@ -12,6 +12,7 @@ import { ContinuityPanel } from "@/modules/canon/ContinuityPanel";
 import type { NodeMeta } from "@/data/types";
 import { conflictsForScene } from "@/data/continuity";
 import { useContinuity } from "@/modules/canon/useContinuity";
+import { besideDocuments } from "@/data/splitPane";
 import { ChapterEditor } from "./ChapterEditor";
 import { CompareView } from "./CompareView";
 import { IconClock } from "./Icons";
@@ -52,6 +53,7 @@ export function Composition() {
   const history = useProject((state) => state.history);
   const ignoreWord = useProject((state) => state.ignoreWord);
   const entries = useWorld((state) => state.bundle.entries);
+  const prose = useWorld((state) => state.prose);
   const continuityOpen = useContinuity().open;
   const sceneTitle = opened?.nodes.find((node) => node.id === scene?.id)?.title ?? "";
   const words = sessionWords({ baselines, opened, scene, liveWords });
@@ -68,6 +70,7 @@ export function Composition() {
   const [outline, setOutline] = useState(false);
   const editingChapterId = useProject((state) => state.editingChapterId);
   const editChapter = useProject((state) => state.editChapter);
+  const [beside, setBeside] = useState("");
   const reviewingVersion = useVersionImport((state) => state.target !== null);
   const offer = useMemo(() => {
     if (!scene) return null;
@@ -269,6 +272,29 @@ export function Composition() {
             Back to the scene
           </button>
         ) : null}
+        {scene && !editingChapterId && !compare ? (
+          <button
+            className="ghost"
+            type="button"
+            onClick={() => {
+              if (beside) {
+                setBeside("");
+                return;
+              }
+              const docs = besideDocuments(
+                nodes,
+                prose
+                  .filter((doc) => doc.kind === "scene")
+                  .map((doc) => ({ id: doc.id, body: doc.body })),
+                entries.map((entry) => ({ id: entry.id, title: entry.title, body: entry.body })),
+                scene.id,
+              );
+              setBeside(docs[0]?.key ?? "open");
+            }}
+          >
+            {beside ? "One page" : "Split view"}
+          </button>
+        ) : null}
         {scene && features.snapshots && !compare && !outline ? (
           <VersionsMenu
             snapshots={scene.snapshots}
@@ -290,7 +316,7 @@ export function Composition() {
       ) : outline && opened ? (
         <ManuscriptOutline path={opened.path} nodes={opened.nodes} />
       ) : (
-        <div className={hasMargin && scene && !compare ? "work" : "work no-margin"}>
+        <div className={hasMargin && scene && !compare && !beside ? "work" : "work no-margin"}>
           <div className="gutter">
             {sceneNode && siblings.length > 0 ? (
               <p>
@@ -324,64 +350,83 @@ export function Composition() {
                 />
               </div>
             ) : (
-              <SceneEditor
-                key={`${scene.id}:${sceneEpoch}`}
-                scene={scene}
-                notesEnabled={features.marginNotes}
-                liveProofreading={features.liveProofreading ?? true}
-                dictionary={opened.manifest.dictionary ?? []}
-                onIgnoreWord={(word) => void ignoreWord(word)}
-                onDirty={markDirty}
-                onWords={setLiveWords}
-                onSave={saveScene}
-                mentions={mentionList}
-                onOpenMention={(id) => {
-                  useWorld.getState().openEntry(id);
-                  useUi.getState().setSection("world");
-                }}
-                showMargin={hasMargin}
-                selectionAction={
-                  import.meta.env.VITE_JOY_EDITION === "pioneer"
-                    ? (text) => (
-                        <AskSelection
-                          onAsk={() => {
-                            setChatSelection({ sceneId: scene.id, text });
-                            setChatOpen(true);
-                          }}
-                        />
-                      )
-                    : undefined
-                }
-                header={
-                  <input
-                    key={scene.id}
-                    className="title-input"
-                    aria-label="Scene title"
-                    defaultValue={sceneTitle}
-                    onBlur={(event) => {
-                      const next = event.target.value.trim();
-                      if (next && next !== sceneTitle) void renameNode(scene.id, next);
-                    }}
-                  />
-                }
-                marginTop={
-                  <>
-                    <SceneSynopsis
+              <SplitFrame
+                open={Boolean(beside)}
+                docs={besideDocuments(
+                  nodes,
+                  prose
+                    .filter((doc) => doc.kind === "scene")
+                    .map((doc) => ({ id: doc.id, body: doc.body })),
+                  entries.map((entry) => ({
+                    id: entry.id,
+                    title: entry.title,
+                    body: entry.body,
+                  })),
+                  scene.id,
+                )}
+                value={beside === "open" ? "" : beside}
+                onChange={setBeside}
+                onClose={() => setBeside("")}
+              >
+                <SceneEditor
+                  key={`${scene.id}:${sceneEpoch}`}
+                  scene={scene}
+                  notesEnabled={features.marginNotes}
+                  liveProofreading={features.liveProofreading ?? true}
+                  dictionary={opened.manifest.dictionary ?? []}
+                  onIgnoreWord={(word) => void ignoreWord(word)}
+                  onDirty={markDirty}
+                  onWords={setLiveWords}
+                  onSave={saveScene}
+                  mentions={mentionList}
+                  onOpenMention={(id) => {
+                    useWorld.getState().openEntry(id);
+                    useUi.getState().setSection("world");
+                  }}
+                  showMargin={hasMargin && !beside}
+                  selectionAction={
+                    import.meta.env.VITE_JOY_EDITION === "pioneer"
+                      ? (text) => (
+                          <AskSelection
+                            onAsk={() => {
+                              setChatSelection({ sceneId: scene.id, text });
+                              setChatOpen(true);
+                            }}
+                          />
+                        )
+                      : undefined
+                  }
+                  header={
+                    <input
                       key={scene.id}
-                      scene={scene}
-                      chapterId={sceneNode?.parentId ?? null}
+                      className="title-input"
+                      aria-label="Scene title"
+                      defaultValue={sceneTitle}
+                      onBlur={(event) => {
+                        const next = event.target.value.trim();
+                        if (next && next !== sceneTitle) void renameNode(scene.id, next);
+                      }}
                     />
-                    <SceneSuggestions />
-                    <ContinuityPanel />
-                  </>
-                }
-                marginBottom={
-                  <>
-                    {askMargin}
-                    {offerCard}
-                  </>
-                }
-              />
+                  }
+                  marginTop={
+                    <>
+                      <SceneSynopsis
+                        key={scene.id}
+                        scene={scene}
+                        chapterId={sceneNode?.parentId ?? null}
+                      />
+                      <SceneSuggestions />
+                      <ContinuityPanel />
+                    </>
+                  }
+                  marginBottom={
+                    <>
+                      {askMargin}
+                      {offerCard}
+                    </>
+                  }
+                />
+              </SplitFrame>
             )
           ) : (
             <div className="page-column">
@@ -403,6 +448,56 @@ export function Composition() {
           selection={chatSelection}
         />
       ) : null}
+    </div>
+  );
+}
+
+function SplitFrame({
+  open,
+  docs,
+  value,
+  onChange,
+  onClose,
+  children,
+}: {
+  open: boolean;
+  docs: { key: string; title: string; body: string; kind: string }[];
+  value: string;
+  onChange: (value: string) => void;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  if (!open) return children;
+  const other = docs.find((doc) => doc.key === value);
+  return (
+    <div className="page-column compare-span">
+      <header className="compare-head">
+        <button className="ghost" type="button" onClick={onClose}>
+          Close the other page
+        </button>
+        <label className="field">
+          Other page
+          <select
+            aria-label="Other page"
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+          >
+            <option value="">Choose</option>
+            {docs.map((doc) => (
+              <option key={doc.key} value={doc.key}>
+                {doc.kind === "entry" ? `Wiki · ${doc.title}` : doc.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      </header>
+      <div className="compare-columns">
+        <article>{children}</article>
+        <article>
+          <h2>{other?.title ?? "Other page"}</h2>
+          {other?.body ? other.body : <p className="quiet">Nothing on this page yet.</p>}
+        </article>
+      </div>
     </div>
   );
 }

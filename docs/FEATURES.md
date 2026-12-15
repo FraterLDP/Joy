@@ -20,6 +20,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Edit a chapter as one document. Each scene starts with a boundary line. A save that cannot find every boundary writes nothing. A changed scene is snapshotted once (`Before chapter edit`), then written with its notes kept. The same hold, replace, and reload path used by import and suggestions covers the chapter editor
 - [x] Drag to reorder within a parent and to move onto a new parent of the right kind
 - [x] Snapshots and a side-by-side compare
+- [x] Split view: the open scene beside another scene or a wiki page, using the same two-column compare layout. Nothing is synced or published
 - [x] Word count and a session word goal
 - [x] A book word target and optional deadline, and a plain count of words written each day in `.joy/history.json`. The day list is a placeholder.
 - [x] Margin notes on a text range
