@@ -32,6 +32,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Manuscript outline lists each chapter and scene with its synopsis, word count, status, and labels, plus chapter and book totals. It uses the plot outline's list.
 - [x] Settings with a toggle for every module
 - [x] Export a book as Markdown, DOCX, EPUB, or PDF, with local compile presets (standard manuscript, ebook, print trim) and optional dedication, copyright, acknowledgments, and about-the-author pages. Choices live in `.joy/compile.json`. The binder has no part level, so a chapter titled Part stays a chapter
+- [x] EPUB 3 for Kindle and other ebook stores: a title page, copyright, dedication, a contents document, one file per chapter, then acknowledgments, also by, and about the author when those pages have text. Scene breaks stay inside the chapter. No MOBI and no upload
 - [x] Export the project folder as a zip
 - [x] Automatic local zip backups when a project opens or closes, into a chosen folder or the folder beside the project, keeping the last few
 - [x] Classic and pioneer build targets, with the AI module and network permission only on pioneer
