@@ -29,6 +29,7 @@ import {
   presetById,
   type ManuscriptOptions,
 } from "@/data/exportBook";
+import { INTERIOR_STYLES } from "@/data/interior";
 import { PRINT_TRIMS } from "@/data/printBook";
 import { childrenOf, planMove } from "@/data/tree";
 import type { NodeMeta } from "@/data/types";
@@ -341,6 +342,10 @@ function TreeRow({
                     page: bookCompile.page,
                     sceneBreakMark: bookCompile.sceneBreakMark,
                     matter: matterFrom(bookCompile),
+                    interior:
+                      bookCompile.interior === "novel" || bookCompile.interior === "compact"
+                        ? bookCompile.interior
+                        : "plain",
                     print: bookCompile.trim
                       ? {
                           trim: bookCompile.trim,
@@ -501,6 +506,30 @@ function BookCompileFields({
         />{" "}
         Title page
       </label>
+      <label className="field">
+        Interior
+        <select
+          aria-label="Interior"
+          value={book.interior || "plain"}
+          onChange={(event) =>
+            onChange({
+              ...book,
+              interior: event.target.value as BookCompile["interior"],
+            })
+          }
+        >
+          {INTERIOR_STYLES.map((style) => (
+            <option key={style.id} value={style.id}>
+              {style.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {INTERIOR_STYLES.find((style) => style.id === (book.interior || "plain"))?.detail ? (
+        <p className="quiet">
+          {INTERIOR_STYLES.find((style) => style.id === (book.interior || "plain"))?.detail}
+        </p>
+      ) : null}
       <label className="field">
         Print trim
         <select

@@ -540,6 +540,13 @@ test("preflight fixes straight quotes and double spaces, and undo puts them back
   await expect(page.getByLabel("Manuscript")).toContainText('"hello"');
 });
 
+test("an interior can be chosen for the exported book", async ({ page }) => {
+  await openDesk(page);
+  await page.locator('[aria-label="Actions for Book 1"]').click();
+  await page.getByLabel("Interior").selectOption("novel");
+  await expect(page.getByText("spaced scene break")).toBeVisible();
+});
+
 test("a print trim can be chosen on the book", async ({ page }) => {
   await openDesk(page);
   await page.locator('[aria-label="Actions for Book 1"]').click();

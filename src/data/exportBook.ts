@@ -2,6 +2,7 @@ import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument } from "pdf-lib";
 import manuscriptFont from "@/assets/DejaVuSansMono.woff?inline";
 import { Document, HeadingLevel, Packer, PageBreak, Paragraph, TextRun } from "docx";
+import { interiorStyle } from "./interior";
 import { layoutPrint } from "./printBook";
 import type { BookExport } from "./types";
 
@@ -34,6 +35,8 @@ export interface ManuscriptOptions {
     heightIn?: number;
     bleed?: boolean;
   };
+  /** Plain interior for the EPUB and the print PDF. Omitted means Plain. */
+  interior?: "plain" | "novel" | "compact";
 }
 
 export const defaultManuscript: ManuscriptOptions = {
@@ -256,13 +259,15 @@ export async function bookToDocx(
 }
 
 /** Book CSS lives inside the EPUB, not in the app. Kept plain on purpose. */
-const EPUB_CSS = [
-  "body { font-family: serif; line-height: 1.45; margin: 5%; }",
-  "h1 { font-weight: normal; text-align: center; }",
-  "p.by, p.break { text-align: center; }",
-  "p.break { margin: 1.4em 0; }",
-  "nav ol { list-style: none; padding: 0; }",
-].join("\n");
+function epubCss(style: ReturnType<typeof interiorStyle>): string {
+  return [
+    `body { font-family: serif; font-size: ${style.bodySize}pt; line-height: ${(style.leading / style.bodySize).toFixed(2)}; margin: 5%; }`,
+    `h1 { font-weight: normal; font-size: ${style.titleSize}pt; text-align: center; }`,
+    "p.by, p.break { text-align: center; }",
+    "p.break { margin: 1.4em 0; }",
+    "nav ol { list-style: none; padding: 0; }",
+  ].join("\n");
+}
 
 interface EpubDoc {
   id: string;
@@ -279,7 +284,8 @@ export function bookToEpub(
 ): Uint8Array {
   const title = escapeXml(book.title);
   const author = options.penName.trim();
-  const mark = escapeXml(options.sceneBreakMark?.trim() || "#");
+  const style = interiorStyle(options.interior);
+  const mark = escapeXml(style.sceneBreak || options.sceneBreakMark?.trim() || "#");
   const docs: EpubDoc[] = [];
 
   const titleHtml = [`<h1>${title}</h1>`];
@@ -431,7 +437,7 @@ export function bookToEpub(
       ),
     },
     { name: "OEBPS/content.opf", data: textBytes(opf) },
-    { name: "OEBPS/style.css", data: textBytes(EPUB_CSS) },
+    { name: "OEBPS/style.css", data: textBytes(epubCss(style)) },
     ...spine.map((doc) => ({ name: `OEBPS/${doc.href}`, data: textBytes(doc.html) })),
   ];
   return zipStored(files);
@@ -484,9 +490,10 @@ export async function bookToPdf(
           size: 9,
         });
       }
-      const start = box.top - (sheet.kind === "text" ? 28 : 16);
+      const leading = interiorStyle(options.interior).leading;
+      const start = box.top - (sheet.kind === "text" ? leading + 12 : leading);
       sheet.lines.forEach((line, row) => {
-        const y = start - 16 * row;
+        const y = start - leading * row;
         if (!line.text || y < box.bottom + 16) return;
         const width = font.widthOfTextAtSize(line.text, line.size);
         const x = line.align === "center" ? (box.left + box.right - width) / 2 : box.left;

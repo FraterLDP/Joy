@@ -46,6 +46,8 @@ pub struct BookCompile {
     pub custom_width: f64,
     #[serde(default)]
     pub custom_height: f64,
+    #[serde(default)]
+    pub interior: String,
     #[serde(default = "yes")]
     pub scene_breaks: bool,
     #[serde(default = "yes")]
@@ -143,6 +145,10 @@ fn normalize(file: CompileFile) -> CompileFile {
             } else {
                 0.0
             },
+            interior: match book.interior.as_str() {
+                "plain" | "novel" | "compact" => book.interior,
+                _ => String::new(),
+            },
             scene_breaks: book.scene_breaks,
             chapter_headings: book.chapter_headings,
             front_matter: book.front_matter,
@@ -158,6 +164,7 @@ fn normalize(file: CompileFile) -> CompileFile {
             && next.also_by.trim().is_empty()
             && next.trim.is_empty()
             && !next.bleed
+            && (next.interior.is_empty() || next.interior == "plain")
             && next.scene_breaks
             && next.chapter_headings
             && next.front_matter
@@ -195,6 +202,7 @@ mod tests {
             bleed: false,
             custom_width: 0.0,
             custom_height: 0.0,
+            interior: String::new(),
             scene_breaks: true,
             chapter_headings: true,
             front_matter: true,

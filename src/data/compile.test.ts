@@ -26,6 +26,7 @@ describe("compile file", () => {
           bleed: false,
           customWidth: 0,
           customHeight: 0,
+          interior: "",
         },
       },
     });
@@ -59,6 +60,7 @@ describe("compile file", () => {
           bleed: false,
           customWidth: 0,
           customHeight: 0,
+          interior: "",
           sceneBreaks: true,
           chapterHeadings: true,
           frontMatter: true,
