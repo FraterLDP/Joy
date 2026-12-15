@@ -520,6 +520,26 @@ test("live proofreading flags spelling and punctuation, applies and undoes fixes
   await expect(punctuationFlags).toHaveCount(0);
 });
 
+test("preflight fixes straight quotes and double spaces, and undo puts them back", async ({
+  page,
+}) => {
+  await openDesk(page);
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.insertText('She said "hello"  there.');
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("Saved")).toBeVisible();
+  await page.locator('[aria-label="Actions for Book 1"]').click();
+  await page.getByRole("button", { name: "Check before export" }).click();
+  const panel = page.getByRole("region", { name: "Preflight" });
+  await expect(panel).toContainText("straight quotes");
+  await expect(panel).toContainText("double space");
+  await page.getByRole("button", { name: "Fix quotes and double spaces" }).click();
+  await expect(panel.getByText("Fixed quotes and double spaces.")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Back to the page" }).click();
+  await expect(page.getByLabel("Manuscript")).toContainText('"hello"');
+});
+
 test("a print trim can be chosen on the book", async ({ page }) => {
   await openDesk(page);
   await page.locator('[aria-label="Actions for Book 1"]').click();
