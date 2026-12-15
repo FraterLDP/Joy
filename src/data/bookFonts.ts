@@ -2,7 +2,9 @@ import dejavuLicense from "@/assets/DejaVu-Font-License.txt?raw";
 import dejavuMono from "@/assets/DejaVuSansMono.woff?inline";
 
 /**
- * Typefaces for the print PDF and the EPUB. They are not the writing screen.
+ * Typefaces for the print PDF and the EPUB.
+ * The writing screen can use the same files when the writer picks one.
+ * The screen stays on Newsreader until then.
  * To add one: drop latin 400, 400i, 700, and 700i woff files plus OFL.txt in
  * src/assets/book-fonts/<id>/, add a row here, and list the id in compile.rs.
  * The files are bundled with the app. Nothing is downloaded at runtime.

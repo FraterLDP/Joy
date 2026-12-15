@@ -1121,8 +1121,9 @@ textarea {
   margin-top: 22px;
   outline: none;
   color: var(--prose);
-  font-family: var(--font-serif);
-  font-size: 19px;
+  /* Writing face only. Unset, this stays Newsreader at 19px. */
+  font-family: var(--font-writing, var(--font-serif));
+  font-size: var(--font-writing-size, 19px);
   line-height: 1.7;
 }
 
@@ -1133,7 +1134,7 @@ textarea {
 .manuscript h1,
 .manuscript h2,
 .manuscript h3 {
-  font-family: var(--font-serif);
+  font-family: var(--font-writing, var(--font-serif));
   font-weight: 500;
   letter-spacing: -0.01em;
   line-height: 1.25;

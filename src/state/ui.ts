@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { FocusEnd, FocusMode, FocusSession } from "@/data/focus";
+import { writingFontId, writingFontSize } from "@/data/writingFont";
 
 export type ThemeChoice = "system" | "light" | "dark";
 export type Section =
@@ -17,6 +18,10 @@ interface UiState {
   theme: ThemeChoice;
   railHidden: boolean;
   typewriter: boolean;
+  /** Empty keeps Newsreader on the manuscript. */
+  writingFont: string;
+  /** 0 keeps the manuscript's current size. */
+  writingSize: number;
   section: Section;
   focus: FocusSession | null;
   opening: boolean;
@@ -26,6 +31,8 @@ interface UiState {
   hydrate: () => void;
   setTheme: (theme: ThemeChoice) => void;
   setTypewriter: (typewriter: boolean) => void;
+  setWritingFont: (writingFont: string) => void;
+  setWritingSize: (writingSize: number) => void;
   toggleRail: () => void;
   setSection: (section: Section) => void;
   startFocus: (session: FocusSession) => void;
@@ -40,14 +47,35 @@ interface UiState {
 
 const KEY = "joy-ui";
 
-function persist(theme: ThemeChoice, railHidden: boolean, typewriter: boolean) {
-  localStorage.setItem(KEY, JSON.stringify({ theme, railHidden, typewriter }));
+function persist(state: {
+  theme: ThemeChoice;
+  railHidden: boolean;
+  typewriter: boolean;
+  writingFont: string;
+  writingSize: number;
+}) {
+  const saved: {
+    theme: ThemeChoice;
+    railHidden: boolean;
+    typewriter: boolean;
+    writingFont?: string;
+    writingSize?: number;
+  } = {
+    theme: state.theme,
+    railHidden: state.railHidden,
+    typewriter: state.typewriter,
+  };
+  if (state.writingFont) saved.writingFont = state.writingFont;
+  if (state.writingSize) saved.writingSize = state.writingSize;
+  localStorage.setItem(KEY, JSON.stringify(saved));
 }
 
 export const useUi = create<UiState>((set, get) => ({
   theme: "system",
   railHidden: false,
   typewriter: false,
+  writingFont: "",
+  writingSize: 0,
   section: "composition",
   focus: null,
   opening: false,
@@ -62,28 +90,44 @@ export const useUi = create<UiState>((set, get) => ({
         theme?: ThemeChoice;
         railHidden?: boolean;
         typewriter?: boolean;
+        writingFont?: string;
+        writingSize?: number;
       };
       if (parsed.theme === "light" || parsed.theme === "dark" || parsed.theme === "system") {
         set({ theme: parsed.theme });
       }
       if (typeof parsed.railHidden === "boolean") set({ railHidden: parsed.railHidden });
       if (typeof parsed.typewriter === "boolean") set({ typewriter: parsed.typewriter });
+      set({
+        writingFont: writingFontId(parsed.writingFont),
+        writingSize: writingFontSize(parsed.writingSize),
+      });
     } catch {
       /* The desk still opens if the saved preference is unreadable. */
     }
   },
   setTheme(theme) {
     set({ theme });
-    persist(theme, get().railHidden, get().typewriter);
+    persist(get());
   },
   setTypewriter(typewriter) {
     set({ typewriter });
-    persist(get().theme, get().railHidden, typewriter);
+    persist(get());
+  },
+  setWritingFont(writingFont) {
+    const next = writingFontId(writingFont);
+    set({ writingFont: next });
+    persist(get());
+  },
+  setWritingSize(writingSize) {
+    const next = writingFontSize(writingSize);
+    set({ writingSize: next });
+    persist(get());
   },
   toggleRail() {
     const railHidden = !get().railHidden;
     set({ railHidden });
-    persist(get().theme, railHidden, get().typewriter);
+    persist(get());
   },
   setSection(section) {
     const focus = get().focus;

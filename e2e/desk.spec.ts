@@ -540,6 +540,38 @@ test("preflight fixes straight quotes and double spaces, and undo puts them back
   await expect(page.getByLabel("Manuscript")).toContainText('"hello"');
 });
 
+test("the writing font stays on this computer and changes only the page", async ({ page }) => {
+  await openDesk(page);
+  const before = await page
+    .locator(".manuscript")
+    .evaluate((el) => getComputedStyle(el).fontFamily);
+  expect(before.toLowerCase()).toContain("newsreader");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByLabel("Writing font").selectOption("literata");
+  await page.getByLabel("Writing size").selectOption("22");
+  await page.getByRole("button", { name: "Composition" }).click();
+  await expect(page.getByLabel("Manuscript")).toBeVisible();
+  const family = await page
+    .locator(".manuscript")
+    .evaluate((el) => getComputedStyle(el).fontFamily);
+  const size = await page.locator(".manuscript").evaluate((el) => getComputedStyle(el).fontSize);
+  const chrome = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
+  expect(family).toContain("Literata");
+  expect(size).toBe("22px");
+  expect(chrome).toContain("Inter");
+  const saved = await page.evaluate(() => localStorage.getItem("joy-ui") ?? "");
+  expect(saved).toContain("literata");
+  await page.reload();
+  await page.getByRole("button", { name: "Start a project" }).click();
+  await page.getByLabel("Manuscript").waitFor();
+  const again = await page.locator(".manuscript").evaluate((el) => getComputedStyle(el).fontFamily);
+  const againSize = await page
+    .locator(".manuscript")
+    .evaluate((el) => getComputedStyle(el).fontSize);
+  expect(again).toContain("Literata");
+  expect(againSize).toBe("22px");
+});
+
 test("a book font can be chosen for the export", async ({ page }) => {
   await openDesk(page);
   await page.locator('[aria-label="Actions for Book 1"]').click();

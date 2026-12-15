@@ -12,7 +12,7 @@ Choices the product brief left open. The shortest option that keeps data on the 
 ## What is stored where
 
 - Feature toggles and the session word goal live in `joy.project.json`, so they travel with the project folder.
-- Theme and rail visibility live in `localStorage` on the device.
+- Theme, rail visibility, and the writing font live in `localStorage` on the device. An empty writing font keeps Newsreader. The choice is not stored in the project.
 - The last open scene lives in `<project>/.joy/ui.json`. The index database beside it is disposable.
 - Composition cannot be turned off. It is the manuscript. Every other module in the brief has a toggle, including modules whose screens arrive in later phases. Turning one off hides its entry points and leaves its files alone.
 - AI defaults to off. The classic build shows the AI toggle as unavailable because the module is not in the binary.
