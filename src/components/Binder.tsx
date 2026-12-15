@@ -29,6 +29,7 @@ import {
   presetById,
   type ManuscriptOptions,
 } from "@/data/exportBook";
+import { PRINT_TRIMS } from "@/data/printBook";
 import { childrenOf, planMove } from "@/data/tree";
 import type { NodeMeta } from "@/data/types";
 import { projectApi } from "@/persistence/api";
@@ -338,6 +339,14 @@ function TreeRow({
                     page: bookCompile.page,
                     sceneBreakMark: bookCompile.sceneBreakMark,
                     matter: matterFrom(bookCompile),
+                    print: bookCompile.trim
+                      ? {
+                          trim: bookCompile.trim,
+                          widthIn: bookCompile.customWidth,
+                          heightIn: bookCompile.customHeight,
+                          bleed: bookCompile.bleed,
+                        }
+                      : undefined,
                   })
                 }
               />
@@ -429,6 +438,7 @@ function BookCompileFields({
       frontMatter: applied.frontMatter,
       page: applied.page ?? "letter",
       sceneBreakMark: applied.sceneBreakMark ?? "#",
+      trim: preset.id === "print" ? "6x9" : book.trim,
     });
   };
   return (
@@ -486,6 +496,63 @@ function BookCompileFields({
           onChange={(event) => onChange({ ...book, preset: "", frontMatter: event.target.checked })}
         />{" "}
         Title page
+      </label>
+      <label className="field">
+        Print trim
+        <select
+          aria-label="Print trim"
+          value={book.trim}
+          onChange={(event) =>
+            onChange({
+              ...book,
+              trim: event.target.value as BookCompile["trim"],
+            })
+          }
+        >
+          <option value="">Manuscript page</option>
+          {Object.entries(PRINT_TRIMS).map(([id, trim]) => (
+            <option key={id} value={id}>
+              {trim.label}
+            </option>
+          ))}
+          <option value="custom">Custom</option>
+        </select>
+      </label>
+      {book.trim === "custom" ? (
+        <>
+          <label className="field">
+            Width, inches
+            <input
+              aria-label="Trim width in inches"
+              type="number"
+              min={4}
+              max={8.5}
+              step={0.01}
+              value={book.customWidth || ""}
+              onChange={(event) => onChange({ ...book, customWidth: Number(event.target.value) })}
+            />
+          </label>
+          <label className="field">
+            Height, inches
+            <input
+              aria-label="Trim height in inches"
+              type="number"
+              min={6}
+              max={11.5}
+              step={0.01}
+              value={book.customHeight || ""}
+              onChange={(event) => onChange({ ...book, customHeight: Number(event.target.value) })}
+            />
+          </label>
+        </>
+      ) : null}
+      <label className="quiet">
+        <input
+          type="checkbox"
+          checked={book.bleed}
+          onChange={(event) => onChange({ ...book, bleed: event.target.checked })}
+        />{" "}
+        Bleed (0.125 in)
       </label>
       <details>
         <summary>Front and back pages</summary>

@@ -520,6 +520,15 @@ test("live proofreading flags spelling and punctuation, applies and undoes fixes
   await expect(punctuationFlags).toHaveCount(0);
 });
 
+test("a print trim can be chosen on the book", async ({ page }) => {
+  await openDesk(page);
+  await page.locator('[aria-label="Actions for Book 1"]').click();
+  await page.getByLabel("Print trim").selectOption("6x9");
+  await expect(page.getByLabel("Print trim")).toHaveValue("6x9");
+  await page.getByLabel("Bleed (0.125 in)").check();
+  await expect(page.getByLabel("Bleed (0.125 in)")).toBeChecked();
+});
+
 test("read aloud, typewriter scrolling, and a custom dictionary stay on this computer", async ({
   page,
 }) => {

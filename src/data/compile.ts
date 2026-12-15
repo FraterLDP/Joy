@@ -9,6 +9,11 @@ export interface BookCompile {
   acknowledgments: string;
   about: string;
   alsoBy: string;
+  /** Empty means the plain manuscript PDF. A named trim uses the print-ready page. */
+  trim: "" | "5x8" | "5.25x8" | "5.5x8.5" | "6x9" | "custom";
+  bleed: boolean;
+  customWidth: number;
+  customHeight: number;
   sceneBreaks: boolean;
   chapterHeadings: boolean;
   frontMatter: boolean;
@@ -21,6 +26,7 @@ export interface CompileFile {
 }
 
 const PRESETS = new Set<CompilePresetId>(["submission", "ebook", "print"]);
+const TRIM_IDS = new Set(["5x8", "5.25x8", "5.5x8.5", "6x9", "custom"]);
 const FIELD_LIMIT = 8_000;
 
 export function emptyCompile(): CompileFile {
@@ -36,12 +42,21 @@ export function emptyBookCompile(): BookCompile {
     acknowledgments: "",
     about: "",
     alsoBy: "",
+    trim: "",
+    bleed: false,
+    customWidth: 0,
+    customHeight: 0,
     sceneBreaks: true,
     chapterHeadings: true,
     frontMatter: true,
     page: "letter",
     sceneBreakMark: "#",
   };
+}
+
+function numberOrZero(value: unknown): number {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.min(20, n) : 0;
 }
 
 function clip(value: unknown): string {
@@ -62,6 +77,10 @@ function oneBook(value: unknown): BookCompile | null {
     acknowledgments: clip(raw.acknowledgments),
     about: clip(raw.about),
     alsoBy: clip(raw.alsoBy),
+    trim: TRIM_IDS.has(raw.trim as BookCompile["trim"]) ? (raw.trim as BookCompile["trim"]) : "",
+    bleed: raw.bleed === true,
+    customWidth: numberOrZero(raw.customWidth),
+    customHeight: numberOrZero(raw.customHeight),
     sceneBreaks: raw.sceneBreaks !== false,
     chapterHeadings: raw.chapterHeadings !== false,
     frontMatter: raw.frontMatter !== false,
@@ -77,7 +96,9 @@ function isDefaultShape(book: BookCompile): boolean {
     book.chapterHeadings &&
     book.frontMatter &&
     book.page === "letter" &&
-    book.sceneBreakMark === "#"
+    book.sceneBreakMark === "#" &&
+    !book.trim &&
+    !book.bleed
   );
 }
 
