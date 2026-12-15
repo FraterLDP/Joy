@@ -13,6 +13,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Yjs state saved beside each scene's Markdown
 - [x] SQLite search index in the project folder, rebuilt from files, queried through the Tauri SQL plugin
 - [x] Find and replace across scenes, with case, whole word, and project, book, or chapter scope. A preview lists the count in each scene and replaces only the checked matches. Each changed scene is snapshotted first, and the Markdown and editor state are written in the same step. The preview list is a plain placeholder.
+- [x] Saved collections: named lists of scenes, built by hand or from a search, stored in `.joy/collections.json`. A saved search can be refreshed. Removing a scene from a list does not delete the scene
 - [x] Distraction-free TipTap editor with autosave
 - [x] Binder tree for books, chapters, and scenes
 - [x] Delete a scene, chapter, or book into `.joy/trash/` and restore it, notes and snapshots included. The list in Settings is a plain placeholder.

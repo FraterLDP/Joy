@@ -5,6 +5,7 @@ import { useProject } from "@/state/project";
 import type { Section } from "@/state/ui";
 import { useWorld } from "@/state/world";
 import { BinderTree } from "./Binder";
+import { Collections } from "./Collections";
 import { ReplaceReview } from "./ReplaceReview";
 import { JoyMark } from "@/components/JoyMark";
 import {
@@ -121,6 +122,7 @@ export function Sidebar({
         {query.trim() ? (
           <>
             <p className="sidebar-label">Results</p>
+            <Collections query={query} onSaved={() => setQuery("")} />
             <ul className="search-hits">
               {hits.length === 0 ? <li className="quiet">Nothing matched.</li> : null}
               {hits.map((hit) => (
@@ -152,6 +154,7 @@ export function Sidebar({
           <>
             <ReplaceReview />
             <BinderTree />
+            <Collections />
           </>
         ) : null}
       </div>
