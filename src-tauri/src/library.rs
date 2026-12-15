@@ -187,7 +187,17 @@ pub fn update_library_doc(
 }
 
 pub fn delete_library_doc(root: &Path, id: &str) -> AppResult<()> {
-    let (path, _) = find_library_file(root, id)?;
+    let (path, doc) = find_library_file(root, id)?;
+    crate::trash::stash(
+        root,
+        &doc.id,
+        "library",
+        &doc.title,
+        None,
+        "Library",
+        0,
+        &format!("library/{}.md", doc.slug),
+    )?;
     if path.exists() {
         fs::remove_file(path)?;
     }
@@ -198,7 +208,9 @@ fn find_library_file(root: &Path, id: &str) -> AppResult<(PathBuf, LibraryDoc)> 
     ensure_project(root)?;
     let dir = root.join("library");
     if !dir.is_dir() {
-        return Err(AppError::new("That library document is not in the project."));
+        return Err(AppError::new(
+            "That library document is not in the project.",
+        ));
     }
     let root_canon = root.canonicalize()?;
     for entry in fs::read_dir(&dir)? {
@@ -224,7 +236,9 @@ fn find_library_file(root: &Path, id: &str) -> AppResult<(PathBuf, LibraryDoc)> 
             }
         }
     }
-    Err(AppError::new("That library document is not in the project."))
+    Err(AppError::new(
+        "That library document is not in the project.",
+    ))
 }
 
 fn existing_slugs(dir: &Path) -> AppResult<HashSet<String>> {
@@ -439,7 +453,10 @@ mod tests {
         assert_eq!(updated.title, "Harbor Magic Guide");
         assert_eq!(updated.tags, vec!["harbor", "tide"]);
         assert!(!updated.use_in_chat);
-        assert_eq!(read_library_doc(&root, &created.id).unwrap().body, "Updated notes.");
+        assert_eq!(
+            read_library_doc(&root, &created.id).unwrap().body,
+            "Updated notes."
+        );
 
         let reopened = open_project(&root).unwrap();
         assert_eq!(reopened.nodes.len(), 4);

@@ -89,4 +89,55 @@ describe("trash in the project folder", () => {
     const nodes = await memoryApi.restoreTrash(opened.path, sceneTrash.id);
     expect(nodes.find((node) => node.id === scene.id)?.parentId).toBe(spare.id);
   });
+
+  it("trashes a wiki entry, a map, and a library document, then restores them", async () => {
+    const opened = await memoryApi.createProject("/memory", `Desk ${crypto.randomUUID()}`);
+    await memoryApi.writeEntry(opened.path, {
+      id: "ada",
+      title: "Ada",
+      entryType: "character",
+      aliases: [],
+      tags: [],
+      fields: [],
+      progressions: [],
+      links: [],
+      created: "",
+      updated: "",
+      body: "Keeps a lamp.",
+      secret: false,
+      spoilerLevel: 0,
+    });
+    await memoryApi.writeMap(opened.path, {
+      id: "coast",
+      title: "Coast",
+      parentId: null,
+      imageName: null,
+      layers: [],
+      pins: [],
+      regions: [],
+    });
+    await memoryApi.writeMapImage(opened.path, "coast", "coast.png", "cG5n");
+    const doc = await memoryApi.createLibraryDoc(opened.path, {
+      title: "Harbor notes",
+      tags: [],
+      body: "The lamp.",
+      useInChat: true,
+    });
+    await memoryApi.deleteEntry(opened.path, "ada");
+    await memoryApi.deleteMap(opened.path, "coast");
+    await memoryApi.deleteLibraryDoc(opened.path, doc.id);
+    expect((await memoryApi.loadWorld(opened.path)).entries).toEqual([]);
+    expect((await memoryApi.loadWorld(opened.path)).maps).toEqual([]);
+    expect(await memoryApi.listLibrary(opened.path)).toEqual([]);
+    const trash = await memoryApi.listTrash(opened.path);
+    expect(trash.map((item) => item.kind).sort()).toEqual(["canon", "library", "map"]);
+    await memoryApi.restoreAllTrash(opened.path);
+    const world = await memoryApi.loadWorld(opened.path);
+    expect(world.entries[0]?.title).toBe("Ada");
+    expect(world.entries[0]?.body).toBe("Keeps a lamp.");
+    expect(world.maps[0]?.title).toBe("Coast");
+    expect((await memoryApi.readMapImage(opened.path, "coast"))?.base64).toBe("cG5n");
+    expect((await memoryApi.listLibrary(opened.path))[0]?.body).toBe("The lamp.");
+    expect(await memoryApi.listTrash(opened.path)).toEqual([]);
+  });
 });

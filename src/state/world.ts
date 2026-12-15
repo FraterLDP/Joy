@@ -67,6 +67,11 @@ async function refresh(
   set({ path, bundle: next, prose, error: null });
 }
 
+async function noteTrash(path: string) {
+  const trash = await (await projectApi()).listTrash(path).catch(() => null);
+  if (trash) useProject.setState({ trash });
+}
+
 export const useWorld = create<WorldState>((set, get) => ({
   path: null,
   bundle: empty(),
@@ -155,6 +160,7 @@ export const useWorld = create<WorldState>((set, get) => ({
     if (!path) return;
     await (await projectApi()).deleteEntry(path, id);
     await refresh(path, set);
+    await noteTrash(path);
     if (get().entryId === id) set({ entryId: null });
   },
   async saveTemplates(templates) {
@@ -175,6 +181,7 @@ export const useWorld = create<WorldState>((set, get) => ({
     if (!path) return;
     await (await projectApi()).deleteMap(path, id);
     await refresh(path, set);
+    await noteTrash(path);
     if (get().mapId === id) set({ mapId: null });
   },
   async saveCalendar(calendar) {

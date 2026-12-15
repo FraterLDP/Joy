@@ -371,6 +371,7 @@ export const useProject = create<ProjectState>((set, get) => ({
       const nodes = await client.restoreTrash(opened.path, trashId);
       const trash = await client.listTrash(opened.path);
       set({ opened: { ...opened, nodes }, trash, error: null });
+      await refreshDesks(opened.path);
     } catch (error) {
       set({ error: errorMessage(error) });
     }
@@ -383,6 +384,7 @@ export const useProject = create<ProjectState>((set, get) => ({
       const nodes = await client.restoreAllTrash(opened.path);
       const trash = await client.listTrash(opened.path);
       set({ opened: { ...opened, nodes }, trash, error: null });
+      await refreshDesks(opened.path);
     } catch (error) {
       set({ error: errorMessage(error) });
     }
@@ -790,6 +792,13 @@ async function patchManifest(
   } catch (error) {
     set({ error: errorMessage(error) });
   }
+}
+
+async function refreshDesks(path: string) {
+  const { useWorld } = await import("@/state/world");
+  const { useLibrary } = await import("@/state/library");
+  if (useWorld.getState().path === path) await useWorld.getState().load(path);
+  if (useLibrary.getState().path === path) await useLibrary.getState().load(path);
 }
 
 export function sessionWords(

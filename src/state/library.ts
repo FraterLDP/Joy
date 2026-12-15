@@ -78,6 +78,8 @@ export const useLibrary = create<LibraryState>((set, get) => ({
     if (!path) return;
     try {
       await (await projectApi()).deleteLibraryDoc(path, id);
+      const trash = await (await projectApi()).listTrash(path).catch(() => null);
+      if (trash) useProject.setState({ trash });
       const docs = get().docs.filter((doc) => doc.id !== id);
       const selectedId = get().selectedId === id ? (docs[0]?.id ?? null) : get().selectedId;
       set({ docs, selectedId, error: null });

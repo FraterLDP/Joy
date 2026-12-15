@@ -59,11 +59,13 @@ fn write_index(root: &Path, index: &TrashIndex) -> AppResult<()> {
     Ok(())
 }
 
-fn safe_rel(rel: &str) -> AppResult<PathBuf> {
+pub(crate) fn safe_rel(rel: &str) -> AppResult<PathBuf> {
     if rel.is_empty()
         || rel.starts_with('/')
         || rel.starts_with('\\')
-        || rel.split(['/', '\\']).any(|part| part == ".." || part == ".joy")
+        || rel
+            .split(['/', '\\'])
+            .any(|part| part == ".." || part == ".joy")
     {
         return Err(AppError::new(
             "The trash record has a path Joy will not restore.",
@@ -103,7 +105,7 @@ fn copy_file(from: &Path, to: &Path) -> AppResult<()> {
     Ok(())
 }
 
-/// Copies a scene, chapter, or book (and its notes, editor state, and snapshots)
+/// Copies a scene, chapter, book, canon entry, map, or library document
 /// into `.joy/trash/` before the live copy is removed.
 pub fn stash(
     root: &Path,
@@ -115,7 +117,10 @@ pub fn stash(
     order: i64,
     relative_path: &str,
 ) -> AppResult<()> {
-    if !matches!(kind, "scene" | "chapter" | "book") {
+    if !matches!(
+        kind,
+        "scene" | "chapter" | "book" | "canon" | "map" | "library"
+    ) {
         return Ok(());
     }
     let rel = safe_rel(relative_path)?;
@@ -134,6 +139,15 @@ pub fn stash(
         if snaps.exists() {
             copy_tree(&snaps, &dest_parent.join("snapshots").join(node_id))?;
         }
+    } else if kind == "canon" || kind == "library" {
+        let source = root.join(&rel);
+        let dest = files.join(&rel);
+        copy_file(&source, &dest)?;
+        if kind == "canon" {
+            copy_file(&source.with_extension("yjs"), &dest.with_extension("yjs"))?;
+        }
+    } else if kind == "map" {
+        copy_tree(&root.join(&rel), &files.join(&rel))?;
     } else if let Some(dir) = rel.parent() {
         copy_tree(&root.join(dir), &files.join(dir))?;
     }
@@ -263,7 +277,12 @@ mod tests {
         let root = PathBuf::from(&project.path);
         write_scene(&root, &scene, "A whole chapter.", 3, None, &[]).unwrap();
         delete_node(&root, &chapter).unwrap();
-        assert!(list_trash(&root).unwrap().iter().any(|item| item.node_id == chapter));
+        assert!(
+            list_trash(&root)
+                .unwrap()
+                .iter()
+                .any(|item| item.node_id == chapter)
+        );
         let back = restore_all_trash(&root).unwrap();
         assert!(back.iter().any(|node| node.id == scene));
         assert_eq!(read_scene(&root, &scene).unwrap().body, "A whole chapter.");

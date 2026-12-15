@@ -22,8 +22,8 @@ function TrashList() {
         Trash <span className="quiet">{trash.length}</span>
       </summary>
       <p className="quiet">
-        Deleted scenes, chapters, and books wait here with their notes and snapshots. Restore puts
-        them back where they were.
+        Deleted scenes, chapters, books, wiki entries, maps, and library documents wait here.
+        Restore puts them back.
       </p>
       {trash.length === 0 ? (
         <p className="quiet">Nothing in the trash.</p>
