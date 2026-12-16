@@ -33,6 +33,7 @@ import { PRINT_TRIMS } from "@/data/printBook";
 import { childrenOf, planMove } from "@/data/tree";
 import type { NodeMeta } from "@/data/types";
 import { projectApi } from "@/persistence/api";
+import { usePreflightBook } from "@/state/preflight";
 import { useProject } from "@/state/project";
 import { useVersionImport, VERSION_FILES } from "@/state/versionImport";
 
@@ -328,6 +329,7 @@ function TreeRow({
             ) : null}
             {node.kind === "book" ? (
               <BookCompileFields
+                bookId={node.id}
                 book={bookCompile}
                 onChange={onCompile}
                 onExport={(format) =>
@@ -409,10 +411,12 @@ function TreeRow({
 }
 
 function BookCompileFields({
+  bookId,
   book,
   onChange,
   onExport,
 }: {
+  bookId: string;
   book: BookCompile;
   onChange: (book: BookCompile) => void;
   onExport: (format: "md" | "docx" | "epub" | "pdf") => void;
@@ -546,6 +550,12 @@ function BookCompileFields({
           </label>
         </>
       ) : null}
+      <button
+        type="button"
+        onClick={(event) => closeMenu(event, () => usePreflightBook.getState().open(bookId))}
+      >
+        Check before export
+      </button>
       <label className="quiet">
         <input
           type="checkbox"
