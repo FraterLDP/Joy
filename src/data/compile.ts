@@ -14,6 +14,7 @@ export interface BookCompile {
   bleed: boolean;
   customWidth: number;
   customHeight: number;
+  interior: "" | "plain" | "novel" | "compact";
   sceneBreaks: boolean;
   chapterHeadings: boolean;
   frontMatter: boolean;
@@ -27,6 +28,7 @@ export interface CompileFile {
 
 const PRESETS = new Set<CompilePresetId>(["submission", "ebook", "print"]);
 const TRIM_IDS = new Set(["5x8", "5.25x8", "5.5x8.5", "6x9", "custom"]);
+const INTERIORS = new Set(["plain", "novel", "compact"]);
 const FIELD_LIMIT = 8_000;
 
 export function emptyCompile(): CompileFile {
@@ -46,6 +48,7 @@ export function emptyBookCompile(): BookCompile {
     bleed: false,
     customWidth: 0,
     customHeight: 0,
+    interior: "",
     sceneBreaks: true,
     chapterHeadings: true,
     frontMatter: true,
@@ -81,6 +84,7 @@ function oneBook(value: unknown): BookCompile | null {
     bleed: raw.bleed === true,
     customWidth: numberOrZero(raw.customWidth),
     customHeight: numberOrZero(raw.customHeight),
+    interior: INTERIORS.has(raw.interior ?? "") ? (raw.interior as BookCompile["interior"]) : "",
     sceneBreaks: raw.sceneBreaks !== false,
     chapterHeadings: raw.chapterHeadings !== false,
     frontMatter: raw.frontMatter !== false,
@@ -98,7 +102,8 @@ function isDefaultShape(book: BookCompile): boolean {
     book.page === "letter" &&
     book.sceneBreakMark === "#" &&
     !book.trim &&
-    !book.bleed
+    !book.bleed &&
+    (!book.interior || book.interior === "plain")
   );
 }
 

@@ -1,4 +1,5 @@
 import type { ManuscriptOptions } from "./exportBook";
+import { interiorStyle } from "./interior";
 import type { BookExport } from "./types";
 
 /**
@@ -145,6 +146,7 @@ function paginate(
   const sample = boxFor(trim, bleedIn, gutter, outsideIn, true);
   const width = Math.max(36, sample.right - sample.left);
   const sections = sectionsFor(book, options, measure, width);
+  const style = interiorStyle(options.interior);
   const sheets: PrintSheet[] = [];
   const author = options.penName.trim() || book.title;
   for (const section of sections) {
@@ -155,14 +157,14 @@ function paginate(
     let index = 0;
     let first = true;
     while (first || index < section.lines.length) {
-      const room = (first ? openerHeight : followHeight) / 16;
+      const room = (first ? openerHeight : followHeight) / style.leading;
       const take = Math.max(1, Math.floor(room));
       const budget = first ? Math.max(0, take - 1) : take;
       const slice = section.lines.slice(index, index + budget);
       index += slice.length;
       const lines = [
         ...(first && section.title
-          ? [{ text: section.title, size: 13, align: "center" as const }]
+          ? [{ text: section.title, size: style.titleSize, align: "center" as const }]
           : []),
         ...slice,
       ];
@@ -178,7 +180,7 @@ function paginate(
     return {
       ...sheet,
       number: show ? page : null,
-      header: show ? (recto ? book.title : author) : "",
+      header: show && style.headers ? (recto ? book.title : author) : "",
     };
   });
 }
@@ -193,7 +195,8 @@ function sectionsFor(
   measure: (text: string, size: number) => number,
   width: number,
 ): Section[] {
-  const mark = options.sceneBreakMark?.trim() || "#";
+  const style = interiorStyle(options.interior);
+  const mark = style.sceneBreak || options.sceneBreakMark?.trim() || "#";
   const sections: Section[] = [{ title: book.title, lines: [] }];
   if (options.frontMatter && options.penName.trim()) {
     sections[0]?.lines.push({ text: `by ${options.penName.trim()}`, size: 11, align: "center" });
@@ -203,9 +206,9 @@ function sectionsFor(
     if (!body) return;
     sections.push({
       title,
-      lines: wrapProse(body, 11, width, measure).map((line) => ({
+      lines: wrapProse(body, style.bodySize, width, measure).map((line) => ({
         text: line,
-        size: 11,
+        size: style.bodySize,
         align: "left" as const,
       })),
     });
@@ -216,23 +219,23 @@ function sectionsFor(
     const lines: PrintLine[] = [];
     if (chapter.synopsis.trim()) {
       lines.push(
-        ...wrapProse(chapter.synopsis.trim(), 11, width, measure).map((line) => ({
+        ...wrapProse(chapter.synopsis.trim(), style.bodySize, width, measure).map((line) => ({
           text: line,
-          size: 11,
+          size: style.bodySize,
           align: "left" as const,
         })),
       );
     }
     chapter.scenes.forEach((scene, index) => {
       if (options.sceneBreaks) {
-        if (index > 0) lines.push({ text: mark, size: 11, align: "center" });
+        if (index > 0) lines.push({ text: mark, size: style.bodySize, align: "center" });
       } else if (scene.title.trim()) {
-        lines.push({ text: scene.title.trim(), size: 11, align: "center" });
+        lines.push({ text: scene.title.trim(), size: style.bodySize, align: "center" });
       }
       lines.push(
-        ...wrapProse(scene.body, 11, width, measure).map((line) => ({
+        ...wrapProse(scene.body, style.bodySize, width, measure).map((line) => ({
           text: line,
-          size: 11,
+          size: style.bodySize,
           align: "left" as const,
         })),
       );

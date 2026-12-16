@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookToPdf } from "./exportBook";
+import { bookToEpub, bookToPdf } from "./exportBook";
 import { gutterInches, layoutPrint } from "./printBook";
 import type { BookExport } from "./types";
 
@@ -47,6 +47,7 @@ describe("print pages", () => {
         chapterHeadings: true,
         frontMatter: true,
         print: { trim: "6x9" },
+        interior: "novel",
         matter: {
           dedication: "For Ada.",
           copyright: "Copyright 2026.",
@@ -102,5 +103,52 @@ describe("print pages", () => {
     });
     expect(pdf[0]).toBe(0x25);
     expect(pdf.byteLength).toBeGreaterThan(500);
+  });
+
+  it("ships three plain interiors", () => {
+    const novel = layoutPrint(
+      book,
+      {
+        penName: "A. Writer",
+        sceneBreaks: true,
+        chapterHeadings: true,
+        frontMatter: false,
+        sceneBreakMark: "#",
+        print: { trim: "6x9" },
+        interior: "novel",
+      },
+      measure,
+    );
+    const compact = layoutPrint(
+      book,
+      {
+        penName: "A. Writer",
+        sceneBreaks: true,
+        chapterHeadings: true,
+        frontMatter: false,
+        sceneBreakMark: "* * *",
+        print: { trim: "6x9" },
+        interior: "compact",
+      },
+      measure,
+    );
+    expect(novel.sheets.some((sheet) => sheet.lines.some((line) => line.text === "* * *"))).toBe(
+      true,
+    );
+    expect(novel.sheets.some((sheet) => sheet.header === "Lantern Glass")).toBe(true);
+    expect(compact.sheets.some((sheet) => sheet.lines.some((line) => line.text === "#"))).toBe(
+      true,
+    );
+    expect(compact.sheets.every((sheet) => sheet.header === "")).toBe(true);
+    const epub = new TextDecoder().decode(
+      bookToEpub(book, {
+        penName: "A. Writer",
+        sceneBreaks: true,
+        chapterHeadings: true,
+        frontMatter: true,
+        interior: "compact",
+      }),
+    );
+    expect(epub).toContain("font-size: 10pt");
   });
 });
