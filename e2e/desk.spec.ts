@@ -520,6 +520,26 @@ test("live proofreading flags spelling and punctuation, applies and undoes fixes
   await expect(punctuationFlags).toHaveCount(0);
 });
 
+test("split view shows another scene beside the page", async ({ page }) => {
+  await openDesk(page);
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.insertText("The harbor was quiet.");
+  await expect(page.getByText("Saved")).toBeVisible();
+  await page.locator('[aria-label="Actions for Chapter 1"]').click();
+  await page.getByRole("button", { name: "Add scene" }).click();
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.insertText("Then the lamp went out.");
+  await expect(page.getByText("Saved")).toBeVisible();
+  await page.getByRole("button", { name: "Split view" }).click();
+  await expect(page.getByLabel("Other page")).toBeVisible();
+  await expect(page.locator(".compare-columns")).toContainText("The harbor was quiet.");
+  await expect(page.getByRole("textbox", { name: "Manuscript" })).toContainText(
+    "Then the lamp went out.",
+  );
+  await page.getByRole("button", { name: "One page" }).click();
+  await expect(page.getByLabel("Other page")).toHaveCount(0);
+});
+
 test("editing a chapter keeps each scene and snapshots the one that changed", async ({ page }) => {
   await openDesk(page);
   const manuscript = page.getByLabel("Manuscript");
