@@ -15,6 +15,9 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Find and replace across scenes, with case, whole word, and project, book, or chapter scope. A preview lists the count in each scene and replaces only the checked matches. Each changed scene is snapshotted first, and the Markdown and editor state are written in the same step. The preview list is a plain placeholder.
 - [x] Saved collections: named lists of scenes, built by hand or from a search, stored in `.joy/collections.json`. A saved search can be refreshed. Removing a scene from a list does not delete the scene
 - [x] Distraction-free TipTap editor with autosave
+- [x] Read aloud uses the computer's own speech. It speaks the selection, or the open page when nothing is selected. No network and no AI
+- [x] Typewriter scrolling is a setting on this computer. The caret stays near the middle of the writing pane
+- [x] A custom dictionary for the offline spell checker. Words are added in Settings and stored on the project, and the checker leaves them alone
 - [x] Binder tree for books, chapters, and scenes
 - [x] Delete a scene, chapter, or book into `.joy/trash/` and restore it, notes and snapshots included. The list in Settings is a plain placeholder.
 - [x] Split a scene at the cursor, merge it with the next scene (a snapshot is kept first, and margin notes stay with the text that still contains their quote), and duplicate a scene or chapter without its snapshots

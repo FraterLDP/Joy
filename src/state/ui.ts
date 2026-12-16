@@ -16,6 +16,7 @@ export interface FocusDraft {
 interface UiState {
   theme: ThemeChoice;
   railHidden: boolean;
+  typewriter: boolean;
   section: Section;
   focus: FocusSession | null;
   opening: boolean;
@@ -24,6 +25,7 @@ interface UiState {
   focusDraft: FocusDraft;
   hydrate: () => void;
   setTheme: (theme: ThemeChoice) => void;
+  setTypewriter: (typewriter: boolean) => void;
   toggleRail: () => void;
   setSection: (section: Section) => void;
   startFocus: (session: FocusSession) => void;
@@ -38,13 +40,14 @@ interface UiState {
 
 const KEY = "joy-ui";
 
-function persist(theme: ThemeChoice, railHidden: boolean) {
-  localStorage.setItem(KEY, JSON.stringify({ theme, railHidden }));
+function persist(theme: ThemeChoice, railHidden: boolean, typewriter: boolean) {
+  localStorage.setItem(KEY, JSON.stringify({ theme, railHidden, typewriter }));
 }
 
 export const useUi = create<UiState>((set, get) => ({
   theme: "system",
   railHidden: false,
+  typewriter: false,
   section: "composition",
   focus: null,
   opening: false,
@@ -55,23 +58,32 @@ export const useUi = create<UiState>((set, get) => ({
     try {
       const raw = localStorage.getItem(KEY);
       if (!raw) return;
-      const parsed = JSON.parse(raw) as { theme?: ThemeChoice; railHidden?: boolean };
+      const parsed = JSON.parse(raw) as {
+        theme?: ThemeChoice;
+        railHidden?: boolean;
+        typewriter?: boolean;
+      };
       if (parsed.theme === "light" || parsed.theme === "dark" || parsed.theme === "system") {
         set({ theme: parsed.theme });
       }
       if (typeof parsed.railHidden === "boolean") set({ railHidden: parsed.railHidden });
+      if (typeof parsed.typewriter === "boolean") set({ typewriter: parsed.typewriter });
     } catch {
       /* The desk still opens if the saved preference is unreadable. */
     }
   },
   setTheme(theme) {
     set({ theme });
-    persist(theme, get().railHidden);
+    persist(theme, get().railHidden, get().typewriter);
+  },
+  setTypewriter(typewriter) {
+    set({ typewriter });
+    persist(get().theme, get().railHidden, typewriter);
   },
   toggleRail() {
     const railHidden = !get().railHidden;
     set({ railHidden });
-    persist(get().theme, railHidden);
+    persist(get().theme, railHidden, get().typewriter);
   },
   setSection(section) {
     const focus = get().focus;
