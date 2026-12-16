@@ -54,7 +54,8 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Scene board with plotline rows and chapter or beat columns
 - [x] Cards with POV, goal, conflict, status, and custom fields
 - [x] Drag-and-drop cards, color coding, filters by character, place, or tag
-- [x] Beat templates: Hero's Journey, Three Act, a save-the-cat style sheet, Seven Point, and user-defined templates, in original wording. The sheet lands on the plot line chosen beside it, which starts as the first line
+- [x] Beat templates: Hero's Journey, Three Act, a save-the-cat style sheet, Seven Point, Five movements, Circle of change, Question and answer, Two people, Road out and back, A person changes, and user-defined templates, in original wording. The sheet lands on the plot line chosen beside it, which starts as the first line
+- [x] A character page lists every scene that character appears in, in reading order, from name mentions and from progressions pinned to a scene
 - [x] Outline view generated from the board
 - [x] Series view across books
 - [x] Add a card from any square on the board with its + button, in any plot line and chapter or in Unplaced. The new card opens in the editor with its title selected. Delete a card from the editor, with a confirm

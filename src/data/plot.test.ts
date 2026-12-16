@@ -25,6 +25,26 @@ describe("plot board", () => {
     expect(cards[0]?.goal.length).toBeGreaterThan(10);
   });
 
+  it("includes more built-in sheets in original wording", () => {
+    const ids = BEAT_TEMPLATES.map((template) => template.id);
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        "five-movements",
+        "circle-of-change",
+        "question-and-answer",
+        "two-people",
+        "road-out",
+        "a-person-changes",
+      ]),
+    );
+    const names = BEAT_TEMPLATES.flatMap((template) => template.beats.map((beat) => beat.name));
+    expect(names).not.toContain("Dark Night of the Soul");
+    expect(names).not.toContain("All Is Lost");
+    expect(names).not.toContain("Break into Two");
+    const sheet = BEAT_TEMPLATES.find((template) => template.id === "a-person-changes")!;
+    expect(cardsFromTemplate(sheet, "main", ["c1"], ["only"])[0]?.title).toBe("What they want");
+  });
+
   it("lands a beat sheet on the chosen plot line, not always the first", () => {
     expect(plotlineForBeats([{ id: "main" }, { id: "harbor" }], "harbor")).toBe("harbor");
     expect(plotlineForBeats([{ id: "main" }, { id: "harbor" }], "missing")).toBe("main");

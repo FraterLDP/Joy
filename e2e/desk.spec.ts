@@ -520,6 +520,22 @@ test("live proofreading flags spelling and punctuation, applies and undoes fixes
   await expect(punctuationFlags).toHaveCount(0);
 });
 
+test("a character page lists the scenes they appear in", async ({ page }) => {
+  await openDesk(page);
+  const manuscript = page.getByLabel("Manuscript");
+  await manuscript.click();
+  await page.keyboard.insertText("Ada kept the lamp.");
+  await expect(page.getByText("Saved")).toBeVisible();
+  await page.getByRole("button", { name: "World", exact: true }).click();
+  await openMenu(page, "New entry");
+  await page.getByRole("button", { name: "Character", exact: true }).click();
+  const name = page.getByLabel("Entry name");
+  await name.fill("Ada");
+  await name.blur();
+  await expect(page.getByRole("heading", { name: "On the page" })).toBeVisible();
+  await expect(page.getByText("Book 1 · Chapter 1 · Scene 1")).toBeVisible();
+});
+
 test("a compile preset stores a dedication with the book", async ({ page }) => {
   await openDesk(page);
   const menu = page.locator('[aria-label="Actions for Book 1"]');

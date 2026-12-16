@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { characterArcs, type CharacterArc } from "@/data/characterArc";
 import { booksForEntry } from "@/data/continuity";
 import { pinPlace } from "@/data/mapPins";
 import { mentionedIn, type MentionEntry } from "@/data/mentions";
@@ -221,6 +222,28 @@ function Wiki() {
   const typeName = (slug: string) =>
     allTemplates.find((template) => template.slug === slug)?.name ?? slug;
   const entry = entries.find((item) => item.id === entryId) ?? null;
+  const arc = useMemo(() => {
+    if (!entry || entry.entryType !== "character") return null;
+    return (
+      characterArcs(
+        nodes,
+        prose.filter((doc) => doc.kind === "scene").map((doc) => ({ id: doc.id, body: doc.body })),
+        [
+          {
+            id: entry.id,
+            title: entry.title,
+            aliases: entry.aliases,
+            entryType: entry.entryType,
+            progressions: entry.progressions.map((item) => ({
+              fieldKey: item.fieldKey,
+              value: item.value,
+              sceneId: item.sceneId,
+            })),
+          },
+        ],
+      )[0] ?? { entryId: entry.id, name: entry.title, stops: [] }
+    );
+  }, [entry, nodes, prose]);
   const mentions = useMemo<MentionEntry[]>(
     () => entries.map((item) => ({ id: item.id, name: item.title, aliases: item.aliases })),
     [entries],
@@ -355,6 +378,7 @@ function Wiki() {
           typeName={typeName(entry.entryType)}
           mentions={mentions.filter((item) => item.id !== entry.id)}
           backlinks={mentionedIn(entry.id, prose, mentions)}
+          arc={arc}
           books={booksForEntry(
             entry.id,
             prose
@@ -406,6 +430,7 @@ function EntryForm({
   typeName,
   mentions,
   backlinks,
+  arc = null,
   books,
   pins,
   events,
@@ -418,6 +443,7 @@ function EntryForm({
   typeName: string;
   mentions: MentionEntry[];
   backlinks: { id: string; title: string; kind: string }[];
+  arc?: CharacterArc | null;
   books: string[];
   pins: { id: string; x: number; y: number; map: string }[];
   events: { id: string; title: string; year: number }[];
@@ -634,6 +660,30 @@ function EntryForm({
         ) : (
           <p className="quiet">Not on a map yet.</p>
         )}
+        {arc ? (
+          <>
+            <h2>On the page</h2>
+            {arc.stops.length === 0 ? (
+              <p className="quiet">Not in a scene yet.</p>
+            ) : (
+              <ul className="event-list">
+                {arc.stops.map((stop) => (
+                  <li key={stop.sceneId}>
+                    {stop.bookTitle ? `${stop.bookTitle} · ` : ""}
+                    {stop.chapterTitle} · {stop.sceneTitle}
+                    {stop.progressions.length ? (
+                      <span className="quiet">
+                        {stop.progressions
+                          .map((step) => `${step.fieldKey}: ${step.value}`)
+                          .join(", ")}
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        ) : null}
         <h2>In the series bible</h2>
         <p className="quiet">
           {books.length ? `Mentioned in ${books.join(", ")}.` : "Not mentioned in a scene yet."}

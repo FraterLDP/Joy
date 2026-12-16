@@ -108,6 +108,85 @@ export const BEAT_TEMPLATES: BeatTemplate[] = [
       { name: "Resolution", detail: "The hook, reversed." },
     ],
   },
+  {
+    id: "five-movements",
+    name: "Five movements",
+    beats: [
+      { name: "The ground", detail: "The life that looks steady." },
+      { name: "The rise", detail: "Trouble starts, and they answer it." },
+      { name: "The height", detail: "The largest success, or the largest mistake." },
+      { name: "The fall", detail: "What that height costs." },
+      { name: "The quiet after", detail: "What is left standing." },
+    ],
+  },
+  {
+    id: "circle-of-change",
+    name: "Circle of change",
+    beats: [
+      { name: "The life they know", detail: "Show the person before the lack is named." },
+      { name: "The lack", detail: "Something is missing, and they can feel it." },
+      { name: "Crossing out", detail: "They leave the life that cannot give it to them." },
+      { name: "The search", detail: "They look in the wrong places first." },
+      { name: "What they find", detail: "The thing they wanted is not what they thought." },
+      { name: "The price of taking it", detail: "Keeping it means giving something up." },
+      { name: "The way home", detail: "They go back carrying what the road taught." },
+      { name: "The life that changed", detail: "The first picture, seen again." },
+    ],
+  },
+  {
+    id: "question-and-answer",
+    name: "Question and answer",
+    beats: [
+      {
+        name: "The question",
+        detail: "Something happened, and the answer is not on the page yet.",
+      },
+      { name: "The first wrong answer", detail: "A likely explanation that almost fits." },
+      { name: "A clue that does not fit", detail: "One fact refuses the likely explanation." },
+      { name: "Pressure to guess", detail: "Waiting gets more expensive than being wrong." },
+      { name: "The true answer", detail: "The facts finally agree." },
+      { name: "What the answer costs", detail: "Knowing it changes who can be trusted." },
+    ],
+  },
+  {
+    id: "two-people",
+    name: "Two people",
+    beats: [
+      { name: "They notice", detail: "Each one sees the other and does not look away." },
+      { name: "They want different things", detail: "Being together asks one of them to give." },
+      { name: "A while together", detail: "They try the life they would have." },
+      { name: "The break", detail: "The difference wins a round." },
+      { name: "The choice that remains", detail: "They decide with the difference still true." },
+    ],
+  },
+  {
+    id: "road-out",
+    name: "Road out and back",
+    beats: [
+      { name: "The reason to leave", detail: "Staying would fail someone." },
+      { name: "The road", detail: "The way there is its own trouble." },
+      { name: "The ally", detail: "Someone on the road knows a part they do not." },
+      {
+        name: "What they were sent for",
+        detail: "They reach it, and it is harder to hold than to find.",
+      },
+      { name: "The road home", detail: "Coming back is not the same journey reversed." },
+    ],
+  },
+  {
+    id: "a-person-changes",
+    name: "A person changes",
+    beats: [
+      { name: "What they want", detail: "The aim they would say out loud." },
+      { name: "The old wound", detail: "The hurt that still chooses for them." },
+      { name: "The story they tell", detail: "The explanation that keeps the wound in charge." },
+      { name: "The choice", detail: "They act against that explanation." },
+      {
+        name: "Who they are after",
+        detail: "The want is still there. The person is not the same.",
+      },
+    ],
+  },
 ];
 
 export function emptyBoard(): PlotBoard {
