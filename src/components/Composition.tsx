@@ -5,6 +5,7 @@ import { repeatedNewNames } from "@/data/focus";
 import { pinPlace } from "@/data/mapPins";
 import { fieldsFor } from "@/data/templates";
 import { usePreflightBook } from "@/state/preflight";
+import { useStyleReport } from "@/state/styleReport";
 import { sessionWords, useProject } from "@/state/project";
 import { bookWordCount } from "@/data/history";
 import { useUi } from "@/state/ui";
@@ -20,6 +21,7 @@ import { IconClock } from "./Icons";
 import { PopoverPanel } from "./Popover";
 import { usePopover } from "./usePopover";
 import { PreflightPanel } from "./PreflightPanel";
+import { StyleReportPanel } from "./StyleReportPanel";
 import { ReadAloudButton } from "./ReadAloudButton";
 import { SceneEditor } from "./SceneEditor";
 import { SceneSynopsis } from "./SceneSynopsis";
@@ -76,6 +78,8 @@ export function Composition() {
   const [beside, setBeside] = useState("");
   const preflightBook = usePreflightBook((state) => state.bookId);
   const closePreflight = usePreflightBook((state) => state.close);
+  const styleBook = useStyleReport((state) => state.bookId);
+  const closeStyle = useStyleReport((state) => state.close);
   const reviewingVersion = useVersionImport((state) => state.target !== null);
   const offer = useMemo(() => {
     if (!scene) return null;
@@ -312,7 +316,14 @@ export function Composition() {
           />
         ) : null}
       </TopBar>
-      {preflightBook && opened ? (
+      {styleBook && opened ? (
+        <div className="work no-margin">
+          <div className="gutter" />
+          <div className="page-column compare-span">
+            <StyleReportPanel bookId={styleBook} onClose={closeStyle} />
+          </div>
+        </div>
+      ) : preflightBook && opened ? (
         <div className="work no-margin">
           <div className="gutter" />
           <div className="page-column compare-span">
