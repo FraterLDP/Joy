@@ -14,6 +14,7 @@ export interface Features {
   secrets: boolean;
   continuity: boolean;
   focusMode: boolean;
+  liveProofreading?: boolean;
   ai: boolean;
 }
 
@@ -31,6 +32,8 @@ export interface ProjectAi {
   model: string;
   allowChatInFocus?: boolean;
   dontSaveChatHistory?: boolean;
+  /** Chapters that must not be sent, even when the rest of the project is open. */
+  sealedChapters?: string[];
   context: AiContextChoice;
 }
 
@@ -54,6 +57,7 @@ export interface Manifest {
   features: Features;
   sessionGoalWords: number;
   ai?: ProjectAi;
+  dictionary?: string[];
 }
 
 export interface NodeMeta {
@@ -88,6 +92,10 @@ export interface SceneContent {
   yjsBase64: string | null;
   notes: MarginNote[];
   snapshots: SnapshotMeta[];
+  /** Optional. Empty when the scene file has no synopsis. Format version stays 1. */
+  synopsis: string;
+  status: string;
+  labels: string[];
 }
 
 export interface OpenedProject {
@@ -177,5 +185,6 @@ export const defaultFeatures = (): Features => ({
   secrets: true,
   continuity: true,
   focusMode: true,
+  liveProofreading: true,
   ai: false,
 });

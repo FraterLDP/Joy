@@ -1,12 +1,18 @@
 import { emptyContinuity, type ContinuityState } from "@/data/continuityState";
+import { normalizeHistory, type WritingHistory } from "@/data/history";
+import { emptyReview, type ReviewFile, type ReviewKind } from "@/data/reviewFile";
 import {
   formatLibraryMarkdown,
   normalizeLibraryTags,
   slugifyLibraryTitle,
   type LibraryDoc,
 } from "@/data/library";
+import { normalizeDictionary } from "@/data/proofread";
 import { emptySuggestions, type SuggestionFile } from "@/data/suggestions";
+import { normalizeAutoBackup, type AutoBackupSettings } from "@/data/autoBackup";
 import { emptyBoard, type BeatTemplate, type PlotBoard } from "@/data/plot";
+import { restoreParent, type TrashItem } from "@/data/trash";
+import { parseLabels, searchableSceneText } from "@/data/sceneMeta";
 import { memoryWorldMethods } from "./memoryWorld";
 
 /** Matches the Rust side and the binder, which names the next book "Book 2". */
@@ -15,6 +21,8 @@ export const FIRST_BOOK_TITLE = "Book 1";
 const plotBoards = new Map<string, PlotBoard>();
 const plotTemplates = new Map<string, BeatTemplate[]>();
 const continuityMemory = new Map<string, ContinuityState>();
+const historyMemory = new Map<string, WritingHistory>();
+const reviewMemory = new Map<string, Partial<Record<ReviewKind, ReviewFile>>>();
 const suggestionMemory = new Map<string, SuggestionFile>();
 import { zipStored } from "@/data/zipStore";
 import { applyMove } from "@/data/tree";
@@ -36,11 +44,21 @@ interface MemoryBody {
   body: string;
   yjsBase64: string | null;
   notes: MarginNote[];
+  synopsis?: string;
+  status?: string;
+  labels?: string[];
 }
 
 interface MemorySnapshot {
   meta: SnapshotMeta;
   body: string;
+}
+
+interface MemoryTrash {
+  item: TrashItem;
+  nodes: NodeMeta[];
+  bodies: [string, MemoryBody][];
+  snapshots: [string, MemorySnapshot][];
 }
 
 interface MemoryProject {
@@ -50,9 +68,12 @@ interface MemoryProject {
   snapshots: Map<string, MemorySnapshot>;
   library: Map<string, LibraryDoc>;
   lastSceneId: string | null;
+  trash: MemoryTrash[];
 }
 
 const projects = new Map<string, MemoryProject>();
+const autoBackupSettings = new Map<string, AutoBackupSettings>();
+const autoBackupZips = new Map<string, string[]>();
 const slateMemory = new Map<string, Map<string, SlateSession>>();
 const ideaMemory = new Map<string, IdeaBank>();
 const recent: RecentProject[] = [];
@@ -173,12 +194,14 @@ export const memoryApi: ProjectApi = {
         features: defaultFeatures(),
         sessionGoalWords: 500,
         ai: defaultProjectAi(),
+        dictionary: [],
       },
       nodes: [series, book, chapter, scene],
       bodies: new Map([[scene.id, { body: "", yjsBase64: null, notes: [] }]]),
       snapshots: new Map(),
       library: new Map(),
       lastSceneId: scene.id,
+      trash: [],
     };
     projects.set(path, project);
     remember(path, trimmed);
@@ -197,11 +220,16 @@ export const memoryApi: ProjectApi = {
       project.manifest.sessionGoalWords = Math.min(100000, Math.max(1, update.sessionGoalWords));
     }
     if (update.ai) project.manifest.ai = update.ai;
+    if (update.dictionary) project.manifest.dictionary = normalizeDictionary(update.dictionary);
     if (update.lastSceneId !== undefined) {
       project.lastSceneId = update.lastSceneId || null;
     }
     project.manifest.updated = stamp();
-    return { ...project.manifest, features: { ...project.manifest.features } };
+    return {
+      ...project.manifest,
+      features: { ...project.manifest.features },
+      dictionary: [...(project.manifest.dictionary ?? [])],
+    };
   },
   async readScene(path, sceneId) {
     const project = requireProject(path);
@@ -216,11 +244,22 @@ export const memoryApi: ProjectApi = {
       yjsBase64: body.yjsBase64,
       notes: body.notes.map((note) => ({ ...note })),
       snapshots,
+      synopsis: body.synopsis?.trim() ?? "",
+      status: body.status?.trim() ?? "",
+      labels: body.labels ? parseLabels(body.labels.join(", ")) : [],
     };
   },
   async writeScene(path, sceneId, body, words, yjsBase64, notes, meta) {
     const project = requireProject(path);
-    project.bodies.set(sceneId, { body, yjsBase64, notes: notes.map((note) => ({ ...note })) });
+    const previous = project.bodies.get(sceneId);
+    project.bodies.set(sceneId, {
+      body,
+      yjsBase64,
+      notes: notes.map((note) => ({ ...note })),
+      synopsis: previous?.synopsis,
+      status: previous?.status,
+      labels: previous?.labels,
+    });
     project.nodes = project.nodes.map((item) =>
       item.id === sceneId ? { ...item, wordCount: words, title: meta.title } : item,
     );
@@ -228,15 +267,47 @@ export const memoryApi: ProjectApi = {
   async replaceSceneText(path, sceneId, body, words, notes, meta, label) {
     const project = requireProject(path);
     await this.takeSnapshot(path, sceneId, label);
+    const previous = project.bodies.get(sceneId);
     project.bodies.set(sceneId, {
       body,
       yjsBase64: null,
       notes: notes.map((note) => ({ ...note })),
+      synopsis: previous?.synopsis,
+      status: previous?.status,
+      labels: previous?.labels,
     });
     project.nodes = project.nodes.map((item) =>
       item.id === sceneId ? { ...item, wordCount: words, title: meta.title } : item,
     );
     return this.readScene(path, sceneId);
+  },
+  async writeSceneMeta(path, sceneId, synopsis, status, labels) {
+    const project = requireProject(path);
+    const scene = project.nodes.find((item) => item.id === sceneId);
+    if (!scene || scene.kind !== "scene") throw new Error("That item is not a scene.");
+    const current = project.bodies.get(sceneId) ?? { body: "", yjsBase64: null, notes: [] };
+    project.bodies.set(sceneId, {
+      ...current,
+      synopsis: synopsis.trim(),
+      status: status.trim(),
+      labels: parseLabels(labels.join(", ")),
+    });
+    return this.readScene(path, sceneId);
+  },
+  async readChapterBody(path, chapterId) {
+    const project = requireProject(path);
+    const chapter = project.nodes.find((item) => item.id === chapterId);
+    if (!chapter || chapter.kind !== "chapter") throw new Error("That item is not a chapter.");
+    return project.bodies.get(chapterId)?.body ?? "";
+  },
+  async writeChapterBody(path, chapterId, body) {
+    const project = requireProject(path);
+    const chapter = project.nodes.find((item) => item.id === chapterId);
+    if (!chapter || chapter.kind !== "chapter") throw new Error("That item is not a chapter.");
+    const stored = body.trim();
+    const current = project.bodies.get(chapterId) ?? { body: "", yjsBase64: null, notes: [] };
+    project.bodies.set(chapterId, { ...current, body: stored });
+    return stored;
   },
   async createNode(path, parentId, kind, title) {
     const project = requireProject(path);
@@ -272,6 +343,49 @@ export const memoryApi: ProjectApi = {
     const project = requireProject(path);
     const gone = descendants(project.nodes, nodeId);
     const removed = project.nodes.find((item) => item.id === nodeId);
+    if (
+      removed &&
+      (removed.kind === "scene" || removed.kind === "chapter" || removed.kind === "book")
+    ) {
+      const parent = project.nodes.find((item) => item.id === removed.parentId);
+      const bodies: [string, MemoryBody][] = [];
+      for (const goneId of gone) {
+        const body = project.bodies.get(goneId);
+        if (body) {
+          bodies.push([
+            goneId,
+            {
+              body: body.body,
+              yjsBase64: body.yjsBase64,
+              notes: body.notes.map((note) => ({ ...note })),
+            },
+          ]);
+        }
+      }
+      const snapshots: [string, MemorySnapshot][] = [];
+      for (const [snapId, snap] of project.snapshots) {
+        if (gone.has(snap.meta.sceneId)) {
+          snapshots.push([snapId, { meta: { ...snap.meta }, body: snap.body }]);
+        }
+      }
+      project.trash.push({
+        item: {
+          id: id(),
+          nodeId: removed.id,
+          kind: removed.kind,
+          title: removed.title,
+          parentId: removed.parentId,
+          parentTitle: parent?.title ?? "",
+          order: removed.order,
+          deletedAt: stamp(),
+          relativePath: removed.path,
+        },
+        nodes: project.nodes.filter((item) => gone.has(item.id)).map((item) => ({ ...item })),
+        bodies,
+        snapshots,
+      });
+      for (const [snapId] of snapshots) project.snapshots.delete(snapId);
+    }
     project.nodes = project.nodes.filter((item) => !gone.has(item.id));
     for (const goneId of gone) project.bodies.delete(goneId);
     if (removed) {
@@ -287,6 +401,66 @@ export const memoryApi: ProjectApi = {
       project.lastSceneId = project.nodes.find((item) => item.kind === "scene")?.id ?? null;
     }
     return project.nodes.map((item) => ({ ...item }));
+  },
+  async listTrash(path) {
+    return requireProject(path).trash.map((record) => ({ ...record.item }));
+  },
+  async restoreTrash(path, trashId) {
+    const project = requireProject(path);
+    const index = project.trash.findIndex((record) => record.item.id === trashId);
+    if (index < 0) throw new Error("That is not in the trash.");
+    const [record] = project.trash.splice(index, 1);
+    if (project.nodes.some((node) => node.id === record.item.nodeId)) {
+      project.trash.splice(index, 0, record);
+      throw new Error("That item is already in the project.");
+    }
+    const parent = restoreParent(project.nodes, record.item);
+    if (!parent) {
+      project.trash.splice(index, 0, record);
+      throw new Error("Restore its parent first. Nothing of the right kind is left to hold it.");
+    }
+    const nodes = record.nodes.map((node) =>
+      node.id === record.item.nodeId ? { ...node, parentId: parent } : { ...node },
+    );
+    project.nodes = [...project.nodes, ...nodes];
+    const siblings = project.nodes
+      .filter(
+        (node) =>
+          node.kind === record.item.kind &&
+          node.parentId === parent &&
+          node.id !== record.item.nodeId,
+      )
+      .sort((a, b) => a.order - b.order);
+    const ordered = siblings.map((node) => node.id);
+    const at = Math.min(Math.max(record.item.order, 0), ordered.length);
+    ordered.splice(at, 0, record.item.nodeId);
+    const orders = new Map(ordered.map((nodeId, position) => [nodeId, position]));
+    project.nodes = project.nodes.map((node) =>
+      orders.has(node.id) ? { ...node, order: orders.get(node.id) ?? node.order } : node,
+    );
+    for (const [bodyId, body] of record.bodies) project.bodies.set(bodyId, body);
+    for (const [snapId, snap] of record.snapshots) project.snapshots.set(snapId, snap);
+    return project.nodes.map((node) => ({ ...node }));
+  },
+  async restoreAllTrash(path) {
+    const project = requireProject(path);
+    let guard = project.trash.length + 1;
+    while (project.trash.length > 0 && guard > 0) {
+      guard -= 1;
+      const next = project.trash.find((record) => {
+        const parent = record.item.parentId;
+        if (!parent) return true;
+        if (project.nodes.some((node) => node.id === parent)) return true;
+        return !project.trash.some(
+          (other) =>
+            other.item.nodeId === parent ||
+            other.nodes.some((node) => node.id === parent && node.id !== record.item.nodeId),
+        );
+      });
+      if (!next) throw new Error("Some trashed items could not be restored.");
+      await memoryApi.restoreTrash(path, next.item.id);
+    }
+    return project.nodes.map((node) => ({ ...node }));
   },
   async takeSnapshot(path, sceneId, label) {
     const project = requireProject(path);
@@ -379,6 +553,27 @@ export const memoryApi: ProjectApi = {
     const name = dest.split("/").pop() || "joy-backup.zip";
     download(name, zipStored(files), "application/zip");
   },
+  async readAutoBackup(path) {
+    requireProject(path);
+    return normalizeAutoBackup(autoBackupSettings.get(path));
+  },
+  async writeAutoBackup(path, settings) {
+    requireProject(path);
+    const next = normalizeAutoBackup(settings);
+    autoBackupSettings.set(path, next);
+    return next;
+  },
+  async runAutoBackup(path, moment) {
+    const project = requireProject(path);
+    const settings = normalizeAutoBackup(autoBackupSettings.get(path));
+    if (settings.when !== moment) return null;
+    const folder = settings.folder || `${path} backups`;
+    const count = (autoBackupZips.get(path)?.length ?? 0) + 1;
+    const name = `${folder}/${project.manifest.name}-${count}.zip`;
+    const kept = [...(autoBackupZips.get(path) ?? []), name].slice(-settings.keep);
+    autoBackupZips.set(path, kept);
+    return name;
+  },
   async writeExportFile(dest, bytes) {
     const name = dest.split("/").pop() || "export";
     const types: Record<string, string> = {
@@ -395,7 +590,15 @@ export const memoryApi: ProjectApi = {
     if (terms.length === 0) return [];
     const nodeHits = project.nodes
       .filter((item) => {
-        const body = project.bodies.get(item.id)?.body ?? "";
+        const stored = project.bodies.get(item.id);
+        const body =
+          item.kind === "scene"
+            ? searchableSceneText(stored?.body ?? "", {
+                synopsis: stored?.synopsis,
+                status: stored?.status,
+                labels: stored?.labels,
+              })
+            : (stored?.body ?? "");
         const haystack = `${item.title}\n${body}`.toLowerCase();
         return terms.every((term) => haystack.includes(term));
       })
@@ -457,6 +660,26 @@ export const memoryApi: ProjectApi = {
   async writeContinuity(path: string, state: ContinuityState) {
     continuityMemory.set(path, structuredClone(state));
   },
+  async loadHistory(path) {
+    requireProject(path);
+    return normalizeHistory(historyMemory.get(path) ?? null);
+  },
+  async writeHistory(path, history) {
+    requireProject(path);
+    const next = normalizeHistory(history);
+    historyMemory.set(path, next);
+    return next;
+  },
+  async loadReview(path, kind) {
+    requireProject(path);
+    return structuredClone(reviewMemory.get(path)?.[kind] ?? emptyReview());
+  },
+  async writeReview(path, kind, file) {
+    requireProject(path);
+    const current = reviewMemory.get(path) ?? {};
+    current[kind] = structuredClone(file);
+    reviewMemory.set(path, current);
+  },
   async loadSuggestions(path: string) {
     return structuredClone(suggestionMemory.get(path) ?? emptySuggestions());
   },
@@ -480,6 +703,20 @@ export const memoryApi: ProjectApi = {
         body: project.bodies.get(node.id)?.body ?? "",
       }));
     return memoryWorldMethods.listProse(path, scenes);
+  },
+  async listSceneMeta(path) {
+    const project = requireProject(path);
+    return project.nodes
+      .filter((node) => node.kind === "scene")
+      .map((node) => {
+        const body = project.bodies.get(node.id);
+        return {
+          id: node.id,
+          synopsis: body?.synopsis?.trim() ?? "",
+          status: body?.status?.trim() ?? "",
+          labels: body?.labels ?? [],
+        };
+      });
   },
   async listLibrary(path) {
     const project = requireProject(path);

@@ -554,6 +554,8 @@ test("Connected sends to Google Gemini with the saved key and maps conversation 
   await page.getByLabel("Model name").fill("gemini-2.5-flash");
   await page.getByLabel("API key", { exact: true }).fill("gemini-test-key");
   await page.getByLabel("API key", { exact: true }).blur();
+  await expect(page.getByText("API key saved for this session.")).toBeVisible();
+  await expect(page.getByLabel("API key", { exact: true })).toHaveValue("");
   await brainstorm(page);
   await page.getByLabel("Message", { exact: true }).fill("How should the harbor scene end?");
   await page.getByRole("button", { name: "Send message" }).click();

@@ -5,6 +5,7 @@ import { useProject } from "@/state/project";
 import type { Section } from "@/state/ui";
 import { useWorld } from "@/state/world";
 import { BinderTree } from "./Binder";
+import { ReplaceReview } from "./ReplaceReview";
 import { JoyMark } from "@/components/JoyMark";
 import {
   IconBrainstorm,
@@ -148,7 +149,10 @@ export function Sidebar({
             </ul>
           </>
         ) : section === "composition" ? (
-          <BinderTree />
+          <>
+            <ReplaceReview />
+            <BinderTree />
+          </>
         ) : null}
       </div>
       <div className="sidebar-foot">

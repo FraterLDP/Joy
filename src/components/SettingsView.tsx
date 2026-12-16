@@ -1,4 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { normalizeAutoBackup, type AutoBackupSettings } from "@/data/autoBackup";
+import { projectApi } from "@/persistence/api";
 import { AiSettings } from "@joy/ai";
 import { AppUpdates } from "@/components/AppUpdates";
 import { SuggestionReview } from "@/components/SuggestionReview";
@@ -8,6 +10,202 @@ import { useProject } from "@/state/project";
 import { useUi, type ThemeChoice } from "@/state/ui";
 
 const edition = import.meta.env.VITE_JOY_EDITION;
+
+function TrashList() {
+  const trash = useProject((state) => state.trash);
+  const restoreTrash = useProject((state) => state.restoreTrash);
+  const restoreAllTrash = useProject((state) => state.restoreAllTrash);
+  return (
+    <details className="fill-aside">
+      <summary>
+        Trash <span className="quiet">{trash.length}</span>
+      </summary>
+      <p className="quiet">
+        Deleted scenes, chapters, and books wait here with their notes and snapshots. Restore puts
+        them back where they were.
+      </p>
+      {trash.length === 0 ? (
+        <p className="quiet">Nothing in the trash.</p>
+      ) : (
+        <ul className="recent">
+          {trash.map((item) => (
+            <li key={item.id}>
+              <span>
+                {item.title}
+                {item.parentTitle ? (
+                  <span className="quiet"> was in {item.parentTitle}</span>
+                ) : null}
+              </span>
+              <button className="ghost" type="button" onClick={() => void restoreTrash(item.id)}>
+                Restore
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {trash.length > 0 ? (
+        <button className="texty" type="button" onClick={() => void restoreAllTrash()}>
+          Restore all
+        </button>
+      ) : null}
+    </details>
+  );
+}
+
+function AutoBackup() {
+  const opened = useProject((state) => state.opened);
+  const path = opened?.path ?? "";
+  const [settings, setSettings] = useState<AutoBackupSettings | null>(null);
+
+  useEffect(() => {
+    if (!path) return;
+    let live = true;
+    void projectApi()
+      .then((api) => api.readAutoBackup(path))
+      .then((next) => {
+        if (live) setSettings(normalizeAutoBackup(next));
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [path]);
+
+  if (!opened || !settings) return null;
+
+  async function save(next: AutoBackupSettings) {
+    const saved = await (
+      await projectApi()
+    ).writeAutoBackup(opened!.path, normalizeAutoBackup(next));
+    setSettings(saved);
+  }
+
+  return (
+    <>
+      <label className="field">
+        <span>Automatic backup</span>
+        <select
+          aria-label="Automatic backup"
+          value={settings.when}
+          onChange={(event) =>
+            void save({ ...settings, when: event.target.value as AutoBackupSettings["when"] })
+          }
+        >
+          <option value="off">Off</option>
+          <option value="open">When the project opens</option>
+          <option value="close">When the project closes</option>
+        </select>
+      </label>
+      <label className="field">
+        <span>Backups to keep</span>
+        <input
+          type="number"
+          min={1}
+          max={50}
+          aria-label="Backups to keep"
+          value={settings.keep}
+          onChange={(event) => setSettings({ ...settings, keep: Number(event.target.value) })}
+          onBlur={() => void save(settings)}
+        />
+      </label>
+      <p className="quiet">{settings.folder || "Beside the project"}</p>
+      <div className="actions">
+        <button
+          className="ghost"
+          type="button"
+          onClick={() => {
+            void (async () => {
+              const folder = await (await projectApi()).pickDirectory();
+              if (folder) await save({ ...settings, folder });
+            })();
+          }}
+        >
+          Choose backup folder
+        </button>
+        {settings.folder ? (
+          <button
+            className="texty"
+            type="button"
+            onClick={() => void save({ ...settings, folder: "" })}
+          >
+            Use the folder beside the project
+          </button>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+function BookGoalFields() {
+  const opened = useProject((state) => state.opened);
+  const sceneId = useProject((state) => state.scene?.id ?? null);
+  const history = useProject((state) => state.history);
+  const updateBookGoal = useProject((state) => state.updateBookGoal);
+  const books = opened?.nodes.filter((node) => node.kind === "book") ?? [];
+  const scene = opened?.nodes.find((node) => node.id === sceneId);
+  const chapter = opened?.nodes.find((node) => node.id === scene?.parentId);
+  const inferred = books.find((book) => book.id === chapter?.parentId)?.id ?? books[0]?.id ?? "";
+  const [picked, setPicked] = useState(inferred);
+  const bookId = books.some((book) => book.id === picked) ? picked : inferred;
+  const goal = history.books[bookId] ?? { target: 0, deadline: "" };
+  const days = Object.entries(history.days).sort(([a], [b]) => b.localeCompare(a));
+  if (!opened || !bookId) return null;
+  return (
+    <>
+      {books.length > 1 ? (
+        <label className="field">
+          <span>Book</span>
+          <select
+            aria-label="Book for the word target"
+            value={bookId}
+            onChange={(event) => setPicked(event.target.value)}
+          >
+            {books.map((book) => (
+              <option key={book.id} value={book.id}>
+                {book.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      <label className="field">
+        <span>Book word target</span>
+        <input
+          type="number"
+          min={0}
+          aria-label="Book word target"
+          value={goal.target || ""}
+          onChange={(event) =>
+            void updateBookGoal(bookId, Number(event.target.value), goal.deadline)
+          }
+        />
+      </label>
+      <label className="field">
+        <span>Deadline</span>
+        <input
+          type="date"
+          aria-label="Book deadline"
+          value={goal.deadline}
+          onChange={(event) => void updateBookGoal(bookId, goal.target, event.target.value)}
+        />
+      </label>
+      <details className="fill-aside">
+        <summary>
+          Words per day <span className="quiet">{days.length}</span>
+        </summary>
+        {days.length === 0 ? <p className="quiet">No days recorded yet.</p> : null}
+        <ul className="recent">
+          {days.map(([day, words]) => (
+            <li key={day}>
+              <span>{day}</span>
+              <span className="quiet">{words.toLocaleString()}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </>
+  );
+}
 
 const groups: { title: string; items: { key: keyof Features; label: string; detail: string }[] }[] =
   [
@@ -30,6 +228,11 @@ const groups: { title: string; items: { key: keyof Features; label: string; deta
           detail: "A quiet word goal for this sitting.",
         },
         { key: "wordCount", label: "Word count", detail: "Show how long the scene is." },
+        {
+          key: "liveProofreading",
+          label: "Live proofreading",
+          detail: "Flag likely misspellings and basic punctuation spacing as you type, offline.",
+        },
       ],
     },
     {
@@ -57,10 +260,12 @@ const groups: { title: string; items: { key: keyof Features; label: string; deta
 export function SettingsView() {
   const opened = useProject((state) => state.opened);
   const updateFeatures = useProject((state) => state.updateFeatures);
+  const unignoreWord = useProject((state) => state.unignoreWord);
   const updateGoal = useProject((state) => state.updateGoal);
   const renameProject = useProject((state) => state.renameProject);
   const rebuildIndex = useProject((state) => state.rebuildIndex);
   const backup = useProject((state) => state.backup);
+  const closeProject = useProject((state) => state.closeProject);
   const busy = useProject((state) => state.busy);
   const theme = useUi((state) => state.theme);
   const setTheme = useUi((state) => state.setTheme);
@@ -76,7 +281,9 @@ export function SettingsView() {
   const features = opened.manifest.features;
 
   function toggle(key: keyof Features) {
-    void updateFeatures({ ...features, [key]: !features[key] });
+    const current =
+      key === "liveProofreading" ? (features.liveProofreading ?? true) : features[key];
+    void updateFeatures({ ...features, [key]: !current });
   }
 
   return (
@@ -101,6 +308,10 @@ export function SettingsView() {
           <h2>{group.title}</h2>
           {group.items.map((item) => {
             const locked = item.key === "ai" && edition !== "pioneer";
+            const enabled =
+              item.key === "liveProofreading"
+                ? (features.liveProofreading ?? true)
+                : Boolean(features[item.key]);
             return (
               <div className="toggle" key={item.key}>
                 <div>
@@ -113,11 +324,11 @@ export function SettingsView() {
                   type="button"
                   role="switch"
                   aria-label={item.label}
-                  aria-checked={features[item.key]}
+                  aria-checked={enabled}
                   disabled={locked}
                   onClick={() => toggle(item.key)}
                 >
-                  {features[item.key] ? "On" : "Off"}
+                  {enabled ? "On" : "Off"}
                 </button>
               </div>
             );
@@ -155,6 +366,26 @@ export function SettingsView() {
             onChange={(event) => void updateGoal(Number(event.target.value))}
           />
         </label>
+        <BookGoalFields />
+        {opened.manifest.dictionary?.length ? (
+          <div className="field">
+            <span>Ignored words in this project</span>
+            <div className="chips">
+              {opened.manifest.dictionary.map((word) => (
+                <span key={word} className="chip dictionary-chip">
+                  {word}
+                  <button
+                    type="button"
+                    aria-label={`Stop ignoring ${word}`}
+                    onClick={() => void unignoreWord(word)}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : null}
         <div className="actions">
           <button
             className="ghost"
@@ -167,7 +398,17 @@ export function SettingsView() {
           <button className="ghost" type="button" onClick={() => void backup()}>
             Back up the project
           </button>
+          <button
+            className="ghost"
+            type="button"
+            disabled={busy}
+            onClick={() => void closeProject()}
+          >
+            Close project
+          </button>
         </div>
+        <TrashList />
+        <AutoBackup />
       </section>
     </div>
   );

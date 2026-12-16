@@ -5,10 +5,12 @@ use tauri::{AppHandle, Manager};
 
 use crate::backup;
 use crate::continuity;
+use crate::history;
 use crate::library;
 use crate::model::*;
 use crate::plot;
 use crate::project;
+use crate::review;
 use crate::slate;
 use crate::suggestions;
 use crate::world;
@@ -64,6 +66,33 @@ pub fn scan_index(path: String) -> Result<IndexDump, String> {
 #[tauri::command]
 pub fn read_scene(path: String, id: String) -> Result<SceneContent, String> {
     project::read_scene(Path::new(&path), &id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn list_scene_meta(path: String) -> Result<Vec<crate::model::SceneMetaCard>, String> {
+    project::list_scene_meta(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_scene_meta(
+    path: String,
+    id: String,
+    synopsis: String,
+    status: String,
+    labels: Vec<String>,
+) -> Result<SceneContent, String> {
+    project::write_scene_meta(Path::new(&path), &id, &synopsis, &status, &labels)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn read_chapter_body(path: String, id: String) -> Result<String, String> {
+    project::read_chapter_body(Path::new(&path), &id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_chapter_body(path: String, id: String, body: String) -> Result<String, String> {
+    project::write_chapter_body(Path::new(&path), &id, &body).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -132,6 +161,21 @@ pub fn delete_node(path: String, id: String) -> Result<Vec<NodeMeta>, String> {
 }
 
 #[tauri::command]
+pub fn list_trash(path: String) -> Result<Vec<crate::trash::TrashItem>, String> {
+    project::list_trash(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn restore_trash(path: String, trash_id: String) -> Result<Vec<NodeMeta>, String> {
+    project::restore_trash(Path::new(&path), &trash_id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn restore_all_trash(path: String) -> Result<Vec<NodeMeta>, String> {
+    project::restore_all_trash(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn snapshot_chapter(
     path: String,
     chapter_id: String,
@@ -185,6 +229,24 @@ pub fn read_book(path: String, book_id: String) -> Result<BookExport, String> {
 pub fn backup_project(path: String, dest_path: String) -> Result<(), String> {
     backup::backup_project(Path::new(&path), Path::new(&dest_path))
         .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn read_auto_backup(path: String) -> Result<backup::AutoBackupSettings, String> {
+    backup::read_auto_backup(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_auto_backup(
+    path: String,
+    settings: backup::AutoBackupSettings,
+) -> Result<backup::AutoBackupSettings, String> {
+    backup::write_auto_backup(Path::new(&path), &settings).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn run_auto_backup(path: String, moment: String) -> Result<Option<String>, String> {
+    backup::run_auto_backup(Path::new(&path), &moment).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -312,6 +374,29 @@ pub fn load_continuity(path: String) -> Result<continuity::ContinuityState, Stri
 #[tauri::command]
 pub fn write_continuity(path: String, state: continuity::ContinuityState) -> Result<(), String> {
     continuity::write_continuity(Path::new(&path), &state).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn load_review(path: String, kind: String) -> Result<serde_json::Value, String> {
+    review::load_review(Path::new(&path), &kind).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_review(path: String, kind: String, file: serde_json::Value) -> Result<(), String> {
+    review::write_review(Path::new(&path), &kind, &file).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn load_history(path: String) -> Result<history::WritingHistory, String> {
+    history::load_history(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_history(
+    path: String,
+    history: history::WritingHistory,
+) -> Result<history::WritingHistory, String> {
+    history::write_history(Path::new(&path), &history).map_err(|error| error.to_string())
 }
 
 #[tauri::command]

@@ -40,6 +40,9 @@ export function BinderTree() {
   const renameNode = useProject((state) => state.renameNode);
   const moveNode = useProject((state) => state.moveNode);
   const deleteNode = useProject((state) => state.deleteNode);
+  const splitScene = useProject((state) => state.splitScene);
+  const mergeScene = useProject((state) => state.mergeScene);
+  const duplicateNode = useProject((state) => state.duplicateNode);
   const exportBook = useProject((state) => state.exportBook);
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -124,6 +127,9 @@ export function BinderTree() {
                 setConfirmId(null);
                 void deleteNode(node.id);
               }}
+              onSplit={() => void splitScene(node.id)}
+              onMerge={() => void mergeScene(node.id)}
+              onDuplicate={() => void duplicateNode(node.id)}
             />
           ))}
         </SortableContext>
@@ -145,6 +151,9 @@ function TreeRow({
   onExport,
   onAskDelete,
   onDelete,
+  onSplit,
+  onMerge,
+  onDuplicate,
 }: {
   node: NodeMeta;
   depth: number;
@@ -166,6 +175,9 @@ function TreeRow({
   ) => void;
   onAskDelete: () => void;
   onDelete: () => void;
+  onSplit: () => void;
+  onMerge: () => void;
+  onDuplicate: () => void;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } =
     useSortable({
@@ -293,11 +305,35 @@ function TreeRow({
                 ))}
               </>
             ) : null}
+            {node.kind === "scene" ? (
+              <>
+                <button type="button" onClick={(event) => closeMenu(event, onSplit)}>
+                  Split at cursor
+                </button>
+                <button type="button" onClick={(event) => closeMenu(event, onMerge)}>
+                  Merge with next
+                </button>
+                <button type="button" onClick={(event) => closeMenu(event, onDuplicate)}>
+                  Duplicate
+                </button>
+              </>
+            ) : null}
+            {node.kind === "chapter" ? (
+              <button type="button" onClick={(event) => closeMenu(event, onDuplicate)}>
+                Duplicate
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={(event) => closeMenu(event, confirming ? onDelete : onAskDelete)}
             >
-              {confirming ? "Confirm delete" : "Delete"}
+              {confirming
+                ? node.kind === "series"
+                  ? "Confirm delete"
+                  : "Confirm move to trash"
+                : node.kind === "series"
+                  ? "Delete"
+                  : "Move to trash"}
             </button>
           </div>
         </details>

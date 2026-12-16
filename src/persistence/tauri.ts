@@ -16,7 +16,10 @@ import {
   type LibraryDocInput,
   type LibraryDocUpdate,
 } from "@/data/library";
+import { searchableSceneText } from "@/data/sceneMeta";
+import type { AutoBackupSettings } from "@/data/autoBackup";
 import { sqliteUrl } from "@/data/sqliteUrl";
+import type { TrashItem } from "@/data/trash";
 import type {
   BookExport,
   IndexDump,
@@ -29,6 +32,8 @@ import type {
   SnapshotMeta,
 } from "@/data/types";
 import type { ContinuityState } from "@/data/continuityState";
+import type { WritingHistory } from "@/data/history";
+import type { ReviewFile, ReviewKind } from "@/data/reviewFile";
 import { normalizeBank, type IdeaBank, type SlateSession } from "@/data/slate";
 import type { SuggestionFile } from "@/data/suggestions";
 import type { BeatTemplate, PlotBoard } from "@/data/plot";
@@ -116,8 +121,47 @@ export const tauriApi: ProjectApi = {
   async writeScene(path, id, body, words, yjsBase64, notes, node) {
     return serializeIndexWrite(sqliteUrl(path), async () => {
       await invoke("write_scene", { path, id, body, words, yjsBase64, notes });
-      await indexScene(path, id, body, words, notes, node);
+      const scene = await invoke<SceneContent>("read_scene", { path, id });
+      await indexScene(path, id, searchableSceneText(body, scene), words, notes, node);
     });
+  },
+  async writeSceneMeta(path, id, synopsis, status, labels) {
+    return serializeIndexWrite(sqliteUrl(path), async () => {
+      const scene = await invoke<SceneContent>("write_scene_meta", {
+        path,
+        id,
+        synopsis,
+        status,
+        labels,
+      });
+      const db = await indexFor(path);
+      const dump = await invoke<IndexDump>("scan_index", { path });
+      const doc = dump.documents.find((item) => item.id === id);
+      await upsertDocument(db, {
+        id,
+        kind: "scene",
+        title: doc?.title ?? "",
+        parentId: doc?.parentId ?? null,
+        path: doc?.path ?? "",
+        orderIndex: doc?.orderIndex ?? 0,
+        wordCount: doc?.wordCount ?? 0,
+        updatedAt: new Date().toISOString(),
+        body: searchableSceneText(scene.body, scene),
+      });
+      return scene;
+    });
+  },
+  readChapterBody: (path, chapterId) =>
+    invoke<string>("read_chapter_body", { path, id: chapterId }),
+  async writeChapterBody(path, chapterId, body) {
+    const stored = await invoke<string>("write_chapter_body", { path, id: chapterId, body });
+    const db = await indexFor(path);
+    const dump = await invoke<IndexDump>("scan_index", { path });
+    const doc = dump.documents.find((item) => item.id === chapterId);
+    if (doc) {
+      await upsertDocument(db, { ...doc, body: stored, updatedAt: new Date().toISOString() });
+    }
+    return stored;
   },
   async replaceSceneText(path, id, body, words, notes, node, label) {
     return serializeIndexWrite(sqliteUrl(path), async () => {
@@ -129,7 +173,7 @@ export const tauriApi: ProjectApi = {
         notes,
         label,
       });
-      await indexScene(path, id, body, words, notes, node);
+      await indexScene(path, id, searchableSceneText(body, scene), words, notes, node);
       return scene;
     });
   },
@@ -139,6 +183,9 @@ export const tauriApi: ProjectApi = {
   moveNode: (path, id, parentId, orderedIds) =>
     invoke<NodeMeta[]>("move_node", { path, id, parentId, orderedIds }),
   deleteNode: (path, id) => invoke<NodeMeta[]>("delete_node", { path, id }),
+  listTrash: (path) => invoke<TrashItem[]>("list_trash", { path }),
+  restoreTrash: (path, trashId) => invoke<NodeMeta[]>("restore_trash", { path, trashId }),
+  restoreAllTrash: (path) => invoke<NodeMeta[]>("restore_all_trash", { path }),
   takeSnapshot: (path, sceneId, label) =>
     invoke<SnapshotMeta>("take_snapshot", { path, sceneId, label }),
   snapshotChapter: (path, chapterId, label) =>
@@ -151,6 +198,10 @@ export const tauriApi: ProjectApi = {
     invoke<SceneContent>("restore_snapshot", { path, sceneId, snapshotId }),
   readBook: (path, bookId) => invoke<BookExport>("read_book", { path, bookId }),
   backup: (path, dest) => invoke("backup_project", { path, destPath: dest }),
+  readAutoBackup: (path) => invoke<AutoBackupSettings>("read_auto_backup", { path }),
+  writeAutoBackup: (path, settings) =>
+    invoke<AutoBackupSettings>("write_auto_backup", { path, settings }),
+  runAutoBackup: (path, moment) => invoke<string | null>("run_auto_backup", { path, moment }),
   async writeExportFile(dest, bytes) {
     await invoke("write_export_file", { destPath: dest, bytesBase64: encodeBase64(bytes) });
   },
@@ -172,6 +223,8 @@ export const tauriApi: ProjectApi = {
   writeGraph: (path, graph: StoryGraph) => invoke("write_graph", { path, graph }),
   deleteGraph: (path, id) => invoke("delete_graph", { path, id }),
   listProse: (path) => invoke<ProseDoc[]>("list_prose", { path }),
+  listSceneMeta: (path) =>
+    invoke<import("@/data/outline").SceneMetaCard[]>("list_scene_meta", { path }),
   loadBoard: (path) => invoke<PlotBoard>("load_board", { path }),
   writeBoard: (path, board: PlotBoard) => invoke("write_board", { path, board }),
   loadPlotTemplates: (path) => invoke<BeatTemplate[]>("load_plot_templates", { path }),
@@ -179,6 +232,12 @@ export const tauriApi: ProjectApi = {
     invoke("write_plot_templates", { path, templates }),
   loadContinuity: (path) => invoke<ContinuityState>("load_continuity", { path }),
   writeContinuity: (path, state: ContinuityState) => invoke("write_continuity", { path, state }),
+  loadHistory: (path) => invoke<WritingHistory>("load_history", { path }),
+  writeHistory: (path, history: WritingHistory) =>
+    invoke<WritingHistory>("write_history", { path, history }),
+  loadReview: (path, kind: ReviewKind) => invoke<ReviewFile>("load_review", { path, kind }),
+  writeReview: (path, kind: ReviewKind, file: ReviewFile) =>
+    invoke("write_review", { path, kind, file }),
   loadSuggestions: (path) => invoke<SuggestionFile>("load_suggestions", { path }),
   writeSuggestions: (path, file: SuggestionFile) => invoke("write_suggestions", { path, file }),
   writeAsset: (path, fileName, bytesBase64) =>

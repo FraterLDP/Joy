@@ -2,17 +2,23 @@ import { useMemo, useState } from "react";
 import { aiAvailable, AskSelection, WritingChat, WritingChatButton } from "@joy/ai";
 import { AskBox } from "@/components/AskBox";
 import { repeatedNewNames } from "@/data/focus";
+import { pinPlace } from "@/data/mapPins";
 import { fieldsFor } from "@/data/templates";
 import { sessionWords, useProject } from "@/state/project";
+import { bookWordCount } from "@/data/history";
 import { useUi } from "@/state/ui";
 import { useWorld } from "@/state/world";
 import { ContinuityPanel } from "@/modules/canon/ContinuityPanel";
 import type { NodeMeta } from "@/data/types";
+import { conflictsForScene } from "@/data/continuity";
+import { useContinuity } from "@/modules/canon/useContinuity";
 import { CompareView } from "./CompareView";
 import { IconClock } from "./Icons";
 import { PopoverPanel } from "./Popover";
 import { usePopover } from "./usePopover";
 import { SceneEditor } from "./SceneEditor";
+import { SceneSynopsis } from "./SceneSynopsis";
+import { ManuscriptOutline } from "./ManuscriptOutline";
 import { SceneSuggestions } from "./SuggestionCards";
 import { openSuggestions, suggestionsForScene } from "@/data/suggestions";
 import { useSuggestions } from "@/state/suggestions";
@@ -40,7 +46,10 @@ export function Composition() {
   const closeCompare = useProject((state) => state.closeCompare);
   const restoreSnapshot = useProject((state) => state.restoreSnapshot);
   const updateGoal = useProject((state) => state.updateGoal);
+  const history = useProject((state) => state.history);
+  const ignoreWord = useProject((state) => state.ignoreWord);
   const entries = useWorld((state) => state.bundle.entries);
+  const continuityOpen = useContinuity().open;
   const sceneTitle = opened?.nodes.find((node) => node.id === scene?.id)?.title ?? "";
   const words = sessionWords({ baselines, opened, scene, liveWords });
   const goal = opened?.manifest.sessionGoalWords ?? 500;
@@ -53,6 +62,7 @@ export function Composition() {
     null,
   );
   const [passed, setPassed] = useState<string[]>([]);
+  const [outline, setOutline] = useState(false);
   const offer = useMemo(() => {
     if (!scene) return null;
     const known = entries.map((entry) => ({
@@ -80,6 +90,15 @@ export function Composition() {
   const sceneNode = nodes.find((node) => node.id === scene?.id);
   const chapterNode = nodes.find((node) => node.id === sceneNode?.parentId);
   const bookNode = nodes.find((node) => node.id === chapterNode?.parentId);
+  const bookGoal = bookNode ? history.books[bookNode.id] : undefined;
+  const bookTotal = bookNode
+    ? bookWordCount(nodes, bookNode.id, scene ? { id: scene.id, words: liveWords } : undefined)
+    : 0;
+  const bookLine = bookGoal?.target
+    ? `Book ${bookTotal.toLocaleString()} of ${bookGoal.target.toLocaleString()}${bookGoal.deadline ? ` · due ${bookGoal.deadline}` : ""} · `
+    : bookGoal?.deadline
+      ? `Due ${bookGoal.deadline} · `
+      : "";
   const siblings = sceneNode ? siblingScenes(nodes, sceneNode) : [];
   const position = sceneNode ? siblings.findIndex((node) => node.id === sceneNode.id) + 1 : 0;
   const saveText = saveState === "saving" ? "Saving" : saveState === "dirty" ? "Unsaved" : "Saved";
@@ -120,27 +139,17 @@ export function Composition() {
             return;
           }
           const map = maps[0];
-          const layer = map?.layers[0] ?? { id: "base", name: "Places", visible: true };
-          void saveMap({
-            id: map?.id ?? crypto.randomUUID(),
-            title: map?.title ?? "Places",
-            parentId: map?.parentId ?? null,
-            imageName: map?.imageName ?? null,
-            layers: map?.layers.length ? map.layers : [layer],
-            regions: map?.regions ?? [],
-            pins: [
-              ...(map?.pins ?? []),
+          void saveMap(
+            pinPlace(
+              map ?? null,
+              { id: offer.place.id, title: offer.place.title },
               {
-                id: crypto.randomUUID(),
-                x: 0.5,
-                y: 0.5,
-                layerId: layer.id,
-                entryId: offer.place.id,
-                childMapId: null,
-                label: offer.place.title,
+                mapId: map?.id ?? crypto.randomUUID(),
+                layerId: map?.layers[0]?.id ?? crypto.randomUUID(),
+                pinId: crypto.randomUUID(),
               },
-            ],
-          });
+            ),
+          );
           setPassed((current) => [...current, offer.place.id]);
         }}
       >
@@ -214,6 +223,7 @@ export function Composition() {
                 : features.wordCount
                   ? `${liveWords.toLocaleString()} words · `
                   : null}
+              {bookLine}
               {saveText}
             </span>
           </div>
@@ -243,7 +253,12 @@ export function Composition() {
               : `${claudeWaiting} suggestions from Claude`}
           </button>
         ) : null}
-        {scene && features.snapshots && !compare ? (
+        {opened ? (
+          <button className="ghost" type="button" onClick={() => setOutline((open) => !open)}>
+            {outline ? "Back to the page" : "Manuscript outline"}
+          </button>
+        ) : null}
+        {scene && features.snapshots && !compare && !outline ? (
           <VersionsMenu
             snapshots={scene.snapshots}
             onScene={() => void takeSnapshot("Snapshot")}
@@ -254,88 +269,103 @@ export function Composition() {
           />
         ) : null}
       </TopBar>
-      <div className={hasMargin && scene && !compare ? "work" : "work no-margin"}>
-        <div className="gutter">
-          {sceneNode && siblings.length > 0 ? (
-            <p>
-              Scene {position} of {siblings.length}
-            </p>
-          ) : null}
-          {scene && features.wordCount && features.sessionGoals ? (
-            <p>{liveWords.toLocaleString()} words</p>
-          ) : null}
-        </div>
-        {scene ? (
-          compare ? (
-            <div className="page-column compare-span">
-              <CompareView
-                label={compare.label}
-                before={compare.body}
-                after={scene.body}
-                onBack={closeCompare}
-                onRestore={() => void restoreSnapshot(compare.id)}
-                mentions={mentionList}
-              />
-            </div>
-          ) : (
-            <SceneEditor
-              key={`${scene.id}:${sceneEpoch}`}
-              scene={scene}
-              notesEnabled={features.marginNotes}
-              onDirty={markDirty}
-              onWords={setLiveWords}
-              onSave={saveScene}
-              mentions={mentionList}
-              onOpenMention={(id) => {
-                useWorld.getState().openEntry(id);
-                useUi.getState().setSection("world");
-              }}
-              showMargin={hasMargin}
-              selectionAction={
-                import.meta.env.VITE_JOY_EDITION === "pioneer"
-                  ? (text) => (
-                      <AskSelection
-                        onAsk={() => {
-                          setChatSelection({ sceneId: scene.id, text });
-                          setChatOpen(true);
-                        }}
-                      />
-                    )
-                  : undefined
-              }
-              header={
-                <input
-                  key={scene.id}
-                  className="title-input"
-                  aria-label="Scene title"
-                  defaultValue={sceneTitle}
-                  onBlur={(event) => {
-                    const next = event.target.value.trim();
-                    if (next && next !== sceneTitle) void renameNode(scene.id, next);
-                  }}
-                />
-              }
-              marginTop={
-                <>
-                  <SceneSuggestions />
-                  <ContinuityPanel />
-                </>
-              }
-              marginBottom={
-                <>
-                  {askMargin}
-                  {offerCard}
-                </>
-              }
-            />
-          )
-        ) : (
-          <div className="page-column">
-            <h1>Choose a scene</h1>
-            <p className="lede">Or add one from the binder. The page will be empty until you do.</p>
+      {outline && opened ? (
+        <ManuscriptOutline path={opened.path} nodes={opened.nodes} />
+      ) : (
+        <div className={hasMargin && scene && !compare ? "work" : "work no-margin"}>
+          <div className="gutter">
+            {sceneNode && siblings.length > 0 ? (
+              <p>
+                Scene {position} of {siblings.length}
+              </p>
+            ) : null}
+            {scene && features.wordCount && features.sessionGoals ? (
+              <p>{liveWords.toLocaleString()} words</p>
+            ) : null}
           </div>
-        )}
-      </div>
+          {scene ? (
+            compare ? (
+              <div className="page-column compare-span">
+                <CompareView
+                  label={compare.label}
+                  before={compare.body}
+                  after={scene.body}
+                  onBack={closeCompare}
+                  onRestore={() => void restoreSnapshot(compare.id)}
+                  mentions={mentionList}
+                  conflicts={scene ? conflictsForScene(continuityOpen, scene.id) : []}
+                />
+              </div>
+            ) : (
+              <SceneEditor
+                key={`${scene.id}:${sceneEpoch}`}
+                scene={scene}
+                notesEnabled={features.marginNotes}
+                liveProofreading={features.liveProofreading ?? true}
+                dictionary={opened.manifest.dictionary ?? []}
+                onIgnoreWord={(word) => void ignoreWord(word)}
+                onDirty={markDirty}
+                onWords={setLiveWords}
+                onSave={saveScene}
+                mentions={mentionList}
+                onOpenMention={(id) => {
+                  useWorld.getState().openEntry(id);
+                  useUi.getState().setSection("world");
+                }}
+                showMargin={hasMargin}
+                selectionAction={
+                  import.meta.env.VITE_JOY_EDITION === "pioneer"
+                    ? (text) => (
+                        <AskSelection
+                          onAsk={() => {
+                            setChatSelection({ sceneId: scene.id, text });
+                            setChatOpen(true);
+                          }}
+                        />
+                      )
+                    : undefined
+                }
+                header={
+                  <input
+                    key={scene.id}
+                    className="title-input"
+                    aria-label="Scene title"
+                    defaultValue={sceneTitle}
+                    onBlur={(event) => {
+                      const next = event.target.value.trim();
+                      if (next && next !== sceneTitle) void renameNode(scene.id, next);
+                    }}
+                  />
+                }
+                marginTop={
+                  <>
+                    <SceneSynopsis
+                      key={scene.id}
+                      scene={scene}
+                      chapterId={sceneNode?.parentId ?? null}
+                    />
+                    <SceneSuggestions />
+                    <ContinuityPanel />
+                  </>
+                }
+                marginBottom={
+                  <>
+                    {askMargin}
+                    {offerCard}
+                  </>
+                }
+              />
+            )
+          ) : (
+            <div className="page-column">
+              <h1>Choose a scene</h1>
+              <p className="lede">
+                Or add one from the binder. The page will be empty until you do.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
       {import.meta.env.VITE_JOY_EDITION === "pioneer" ? (
         <WritingChat
           open={chatOpen}

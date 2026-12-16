@@ -80,6 +80,21 @@ test("creates a project, autosaves a scene, and keeps the words", async ({ page 
   await expect(pageBox).toContainText("The harbor was quiet.");
 });
 
+test("closes the project and still has the sentence when it is opened again", async ({ page }) => {
+  await openDesk(page);
+  const pageBox = page.getByLabel("Manuscript");
+  await pageBox.click();
+  await page.keyboard.insertText("The lamp stayed lit.");
+  await expect(page.getByText("Saved")).toBeVisible();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Close project" }).click();
+  await expect(page.getByRole("heading", { name: "Joy" })).toBeVisible();
+  await page.getByRole("button", { name: /Untitled novel/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("The lamp stayed lit.");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByLabel("Manuscript")).toContainText("The lamp stayed lit.");
+});
+
 test("adds a canon entry, a map pin, a timeline event, and a beat sheet", async ({ page }) => {
   await openDesk(page);
   await page.getByRole("button", { name: "World", exact: true }).click();
@@ -107,6 +122,26 @@ test("adds a canon entry, a map pin, a timeline event, and a beat sheet", async 
   await page.getByRole("button", { name: "Plot", exact: true }).click();
   await page.getByLabel("Beat template").selectOption({ label: "Three act" });
   await expect(page.getByText("The world as it stands")).toBeVisible();
+});
+
+test("a beat sheet lands on the plot line that is chosen", async ({ page }) => {
+  await openDesk(page);
+  await page.getByRole("button", { name: "Plot", exact: true }).click();
+  await page.getByRole("button", { name: "Add a plot line" }).click();
+  await page.getByRole("button", { name: "Rename plot line Plot line" }).click();
+  const name = page.getByLabel("Plot line name");
+  await name.fill("Harbor");
+  await name.press("Enter");
+  await page.getByLabel("Plot line for the beat sheet").selectOption("Harbor");
+  await page.getByLabel("Beat template").selectOption({ label: "Three act" });
+  const harborRow = page.locator(".board-row").filter({
+    has: page.getByRole("button", { name: "Rename plot line Harbor" }),
+  });
+  const mainRow = page.locator(".board-row").filter({
+    has: page.getByRole("button", { name: "Rename plot line Main" }),
+  });
+  await expect(harborRow.getByText("The world as it stands")).toBeVisible();
+  await expect(mainRow.getByText("The world as it stands")).toHaveCount(0);
 });
 
 test("plot board adds, edits and deletes cards, and renames and deletes plot lines", async ({
@@ -182,7 +217,7 @@ test("imports a markdown file and a docx file", async ({ page }) => {
     mimeType: "text/markdown",
     buffer: Buffer.from("# Chapter 1\n\nAda Voss said nothing. Ada Voss waited.\n"),
   });
-  await expect(page.getByText("Found 1 chapters.")).toBeVisible();
+  await expect(page.getByText("Found 1 chapter.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Accept" }).first()).toBeVisible();
 
   const docx = await Packer.toBuffer(
@@ -202,7 +237,7 @@ test("imports a markdown file and a docx file", async ({ page }) => {
     mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     buffer: docx,
   });
-  await expect(page.getByText(/Found \d+ chapters\./)).toBeVisible();
+  await expect(page.getByText(/Found \d+ chapters?\./)).toBeVisible();
   await page.getByRole("button", { name: "Add to this book" }).click();
   await expect(page.getByText("Added the chapters to this book.")).toBeVisible();
 });
@@ -366,4 +401,121 @@ test("Classic Library stores guides offline, indexes search as Library, and conf
   await expect(page.getByText(/Delete “Harbor Style Sheet”/)).toBeVisible();
   await page.getByRole("button", { name: "Confirm delete" }).click();
   await expect(page.getByRole("button", { name: /Harbor Style Sheet/ })).toHaveCount(0);
+});
+
+test("live proofreading flags spelling and punctuation, applies and undoes fixes, ignores fictional names, and works in Drafting focus", async ({
+  page,
+}) => {
+  const shotDir = process.env.JOY_PROOFREAD_SCREENSHOTS;
+  const captureShot = async (name: string) => {
+    if (!shotDir) return;
+    await page.screenshot({ path: `${shotDir}/${name}.png`, animations: "disabled" });
+  };
+
+  await openDesk(page);
+  const manuscript = page.getByLabel("Manuscript");
+  await manuscript.click();
+  await page.keyboard.insertText(
+    'Zyrathian will recieve the letter,quickly. "Wait..." she whispered; it cost 1,250 coins.',
+  );
+
+  // Spelling and punctuation underlines appear with distinct classes; ellipsis & numbers stay clean.
+  const spellingFlags = page.locator(".proofread-spelling");
+  const punctuationFlags = page.locator(".proofread-punctuation");
+  await expect(spellingFlags.filter({ hasText: "Zyrathian" })).toBeVisible();
+  await expect(spellingFlags.filter({ hasText: "recieve" })).toBeVisible();
+  await expect(punctuationFlags).toHaveCount(1);
+  await expect(page.locator(".proofread-punctuation", { hasText: /1,250/ })).toHaveCount(0);
+
+  // Mouse click opens spelling suggestions; capture light & dark screenshots with underlines + popover.
+  await spellingFlags.filter({ hasText: "recieve" }).click();
+  const spellDialog = page.getByRole("dialog", { name: "Spelling suggestions" });
+  await expect(spellDialog).toBeVisible();
+  await expect(spellDialog.getByRole("button", { name: "receive", exact: true })).toBeVisible();
+
+  await captureShot("proofread-light");
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "dark";
+  });
+  await captureShot("proofread-dark");
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "light";
+  });
+
+  // Apply spelling correction on click, verify flag clears, then undo normally with Ctrl+Z.
+  await spellDialog.getByRole("button", { name: "receive", exact: true }).click();
+  await expect(manuscript).toContainText("Zyrathian will receive the letter,quickly.");
+  await expect(spellingFlags.filter({ hasText: "recieve" })).toHaveCount(0);
+  await page.keyboard.press("Control+z");
+  await expect(manuscript).toContainText("Zyrathian will recieve the letter,quickly.");
+  await expect(spellingFlags.filter({ hasText: "recieve" })).toBeVisible();
+
+  // Typing a fix directly clears the flag.
+  await page.keyboard.press("Control+a");
+  await page.keyboard.insertText("Zyrathian will receive the letter,quickly.");
+  await expect(spellingFlags.filter({ hasText: "recieve" })).toHaveCount(0);
+
+  // Ignore a fictional name via the suggestion popover and verify it stays ignored.
+  await spellingFlags.filter({ hasText: "Zyrathian" }).click();
+  await expect(spellDialog).toBeVisible();
+  await spellDialog.getByRole("button", { name: /Ignore “Zyrathian”/ }).click();
+  await expect(spellingFlags.filter({ hasText: "Zyrathian" })).toHaveCount(0);
+
+  // Punctuation fix via keyboard shortcut Alt+., then undo.
+  await manuscript.click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Alt+.");
+  const punctDialog = page.getByRole("dialog", { name: "Punctuation suggestion" });
+  await expect(punctDialog).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(manuscript).toContainText("Zyrathian will receive the letter, quickly.");
+  await expect(punctuationFlags).toHaveCount(0);
+  await page.keyboard.press("Control+z");
+  await expect(manuscript).toContainText("Zyrathian will receive the letter,quickly.");
+  await expect(punctuationFlags).toHaveCount(1);
+
+  // Existing manual Review punctuation still works.
+  await page.getByText("Review punctuation", { exact: true }).click();
+  await expect(page.getByRole("button", { name: "Apply spacing change" })).toBeVisible();
+  await page.getByText("Review punctuation", { exact: true }).click();
+
+  // Works during a Drafting focus session, preserving bold formatting.
+  await openMenu(page, "Focus");
+  await page.getByRole("button", { name: "Begin" }).click();
+  await expect(page.getByRole("region", { name: "Focus" })).toContainText("Drafting");
+  await manuscript.click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Control+b");
+  await page.keyboard.insertText("recieve");
+  await page.keyboard.press("Control+b");
+  await page.keyboard.insertText(" Zyrathian,now.");
+  await expect(spellingFlags.filter({ hasText: "recieve" })).toBeVisible();
+  await expect(spellingFlags.filter({ hasText: "Zyrathian" })).toHaveCount(0);
+  await expect(punctuationFlags).toHaveCount(1);
+  await spellingFlags.filter({ hasText: "recieve" }).click();
+  await spellDialog.getByRole("button", { name: "receive", exact: true }).click();
+  await expect(manuscript.locator("strong")).toHaveText("receive");
+  await manuscript.click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.insertText("She carried the letter home");
+  await expect(punctuationFlags.filter({ hasText: "home" })).toBeVisible();
+  await punctuationFlags.filter({ hasText: "home" }).click();
+  await punctDialog.getByRole("button", { name: /Insert period/ }).click();
+  await expect(manuscript).toContainText("She carried the letter home.");
+  await expect(punctuationFlags).toHaveCount(0);
+
+  await page.getByRole("button", { name: "End focus" }).click();
+  await page.getByRole("button", { name: "Keep writing" }).click();
+
+  // Turning Live proofreading off in Settings clears all live flags.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.getByText("Ignored words in this project")).toBeVisible();
+  const toggle = page.getByRole("switch", { name: "Live proofreading" });
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await page.getByRole("button", { name: "Composition", exact: true }).click();
+  await expect(spellingFlags).toHaveCount(0);
+  await expect(punctuationFlags).toHaveCount(0);
 });

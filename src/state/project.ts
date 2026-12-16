@@ -1,5 +1,8 @@
 import { create } from "zustand";
-import { sessionDelta } from "@/data/words";
+import { normalizeDictionary } from "@/data/proofread";
+import { aiForFirstRun } from "@/data/firstRun";
+import { sessionDelta, countWords } from "@/data/words";
+import { emptyHistory, recordWords, todayKey, type WritingHistory } from "@/data/history";
 import type {
   Features,
   Manifest,
@@ -11,8 +14,19 @@ import type {
   SceneContent,
   SearchHit,
 } from "@/data/types";
+import type { TrashItem } from "@/data/trash";
 import { errorMessage } from "@/lib/message";
+import { holdEditor, readSceneSplit, releaseEditor } from "@/state/editorBridge";
 import { projectApi, type ProjectApi } from "@/persistence/api";
+import {
+  assignNotes,
+  combineNotes,
+  copyNotes,
+  copyTitle,
+  mergeBodies,
+  nextSibling,
+  orderAfter,
+} from "@/data/structure";
 import { useWorld } from "@/state/world";
 
 interface ProjectState {
@@ -25,6 +39,8 @@ interface ProjectState {
   baselines: Record<string, number>;
   liveWords: number;
   hits: SearchHit[];
+  history: WritingHistory;
+  trash: TrashItem[];
   compare: { id: string; label: string; body: string } | null;
   /** Bumped when the open scene's text was replaced from outside the editor, so it reloads. */
   sceneEpoch: number;
@@ -49,9 +65,17 @@ interface ProjectState {
   renameNode: (id: string, title: string) => Promise<void>;
   moveNode: (id: string, parentId: string | null, orderedIds: string[]) => Promise<void>;
   deleteNode: (id: string) => Promise<void>;
+  restoreTrash: (trashId: string) => Promise<void>;
+  restoreAllTrash: () => Promise<void>;
+  splitScene: (id: string) => Promise<void>;
+  mergeScene: (id: string) => Promise<void>;
+  duplicateNode: (id: string) => Promise<void>;
   updateFeatures: (features: Features) => Promise<void>;
   updateAi: (ai: ProjectAi) => Promise<void>;
+  ignoreWord: (word: string) => Promise<void>;
+  unignoreWord: (word: string) => Promise<void>;
   updateGoal: (words: number) => Promise<void>;
+  updateBookGoal: (bookId: string, target: number, deadline: string) => Promise<void>;
   renameProject: (name: string) => Promise<void>;
   search: (query: string) => Promise<void>;
   clearSearch: () => void;
@@ -64,6 +88,8 @@ interface ProjectState {
   closeCompare: () => void;
   restoreSnapshot: (snapshotId: string) => Promise<void>;
   backup: () => Promise<void>;
+  /** Saves the open scene, then returns to the welcome screen. The folder stays on disk. */
+  closeProject: () => Promise<void>;
   exportBook: (
     bookId: string,
     format: "md" | "docx" | "epub" | "pdf",
@@ -95,8 +121,10 @@ export const useProject = create<ProjectState>((set, get) => ({
   baselines: {},
   liveWords: 0,
   hits: [],
+  trash: [],
   compare: null,
   sceneEpoch: 0,
+  history: emptyHistory(),
   sceneChanged(scene, words) {
     const opened = get().opened;
     if (!opened) return;
@@ -137,7 +165,13 @@ export const useProject = create<ProjectState>((set, get) => ({
         set({ busy: false });
         return;
       }
-      const opened = await client.createProject(parent, name);
+      const created = await client.createProject(parent, name);
+      const choice =
+        typeof localStorage === "undefined" ? null : localStorage.getItem("joy-ai-choice");
+      const ai = aiForFirstRun(choice);
+      const opened = ai
+        ? { ...created, manifest: await client.updateProject(created.path, { ai }) }
+        : created;
       const scene = opened.lastSceneId
         ? await client.readScene(opened.path, opened.lastSceneId)
         : null;
@@ -148,6 +182,8 @@ export const useProject = create<ProjectState>((set, get) => ({
         liveWords: scene ? (opened.nodes.find((node) => node.id === scene.id)?.wordCount ?? 0) : 0,
         compare: null,
         hits: [],
+        trash: [],
+        history: emptyHistory(),
         recent: await client.recent(),
         busy: false,
       });
@@ -168,6 +204,8 @@ export const useProject = create<ProjectState>((set, get) => ({
       const sceneId =
         opened.lastSceneId ?? opened.nodes.find((node) => node.kind === "scene")?.id ?? null;
       const scene = sceneId ? await client.readScene(opened.path, sceneId) : null;
+      const trash = await client.listTrash(opened.path).catch(() => []);
+      const history = await client.loadHistory(opened.path).catch(() => emptyHistory());
       set({
         opened,
         scene,
@@ -175,6 +213,8 @@ export const useProject = create<ProjectState>((set, get) => ({
         liveWords: scene ? (opened.nodes.find((node) => node.id === scene.id)?.wordCount ?? 0) : 0,
         compare: null,
         hits: [],
+        trash,
+        history,
         recent: await client.recent(),
         busy: false,
       });
@@ -182,6 +222,9 @@ export const useProject = create<ProjectState>((set, get) => ({
         const { useUi } = await import("@/state/ui");
         useUi.getState().showOpening();
       }
+      void client.runAutoBackup(opened.path, "open").catch((error: unknown) => {
+        set({ error: errorMessage(error) });
+      });
     } catch (error) {
       set({ busy: false, error: errorMessage(error) });
     }
@@ -233,6 +276,12 @@ export const useProject = create<ProjectState>((set, get) => ({
         scene: scene?.id === id ? { ...scene, body, yjsBase64, notes } : scene,
         saveState: "saved",
       });
+      const delta = words - node.wordCount;
+      if (delta !== 0) {
+        const history = recordWords(get().history, todayKey(), delta);
+        set({ history });
+        void client.writeHistory(opened.path, history).catch(() => undefined);
+      }
       const world = useWorld.getState();
       if (world.path === opened.path) {
         const title = get().opened?.nodes.find((item) => item.id === id)?.title ?? node.title;
@@ -292,12 +341,190 @@ export const useProject = create<ProjectState>((set, get) => ({
       let scene = sceneGone ? null : get().scene;
       const nextId = sceneGone ? (nodes.find((node) => node.kind === "scene")?.id ?? null) : null;
       if (nextId) scene = await client.readScene(opened.path, nextId);
+      const trash = await client.listTrash(opened.path).catch(() => get().trash);
       set({
         opened: { ...opened, nodes, lastSceneId: scene?.id ?? null },
         scene,
+        trash,
         compare: null,
         error: null,
       });
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
+  },
+  async restoreTrash(trashId) {
+    const opened = get().opened;
+    if (!opened) return;
+    try {
+      const client = await api();
+      const nodes = await client.restoreTrash(opened.path, trashId);
+      const trash = await client.listTrash(opened.path);
+      set({ opened: { ...opened, nodes }, trash, error: null });
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
+  },
+  async restoreAllTrash() {
+    const opened = get().opened;
+    if (!opened) return;
+    try {
+      const client = await api();
+      const nodes = await client.restoreAllTrash(opened.path);
+      const trash = await client.listTrash(opened.path);
+      set({ opened: { ...opened, nodes }, trash, error: null });
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
+  },
+  async splitScene(id) {
+    const opened = get().opened;
+    if (!opened) return;
+    const split = readSceneSplit();
+    if (!split || split.sceneId !== id || !split.head.trim() || !split.tail.trim()) {
+      set({ error: "Open this scene and place the cursor where it should split." });
+      return;
+    }
+    const node = opened.nodes.find((item) => item.id === id);
+    if (!node || node.kind !== "scene") return;
+    // Set once the scene has been rewritten; until then a failure must let the editor save again.
+    let replaced = false;
+    try {
+      await holdEditor(id);
+      const client = await api();
+      const current = await client.readScene(opened.path, id);
+      const parts = assignNotes(current.notes, split.head, split.tail);
+      const scene = await client.replaceSceneText(
+        opened.path,
+        id,
+        split.head,
+        countWords(split.head),
+        parts.head,
+        node,
+        "Before the split",
+      );
+      get().sceneChanged(scene, countWords(split.head));
+      replaced = true;
+      const created = await client.createNode(
+        opened.path,
+        node.parentId,
+        "scene",
+        `${node.title} continued`,
+      );
+      await client.writeScene(
+        opened.path,
+        created.id,
+        split.tail,
+        countWords(split.tail),
+        null,
+        parts.tail,
+        created,
+      );
+      const order = orderAfter(opened.nodes, id, created.id);
+      const nodes = order
+        ? await client.moveNode(opened.path, created.id, node.parentId, order)
+        : (await client.openProject(opened.path)).nodes;
+      const latest = get().opened;
+      if (!latest) return;
+      set({ opened: { ...latest, nodes }, error: null });
+    } catch (error) {
+      if (!replaced) releaseEditor(id);
+      set({ error: errorMessage(error) });
+    }
+  },
+  async mergeScene(id) {
+    const opened = get().opened;
+    if (!opened) return;
+    const next = nextSibling(opened.nodes, id);
+    const node = opened.nodes.find((item) => item.id === id);
+    if (!node || node.kind !== "scene" || !next || next.kind !== "scene") {
+      set({ error: "This scene has no next scene." });
+      return;
+    }
+    // Set once the scene has been rewritten; until then a failure must let the editor save again.
+    let replaced = false;
+    try {
+      await holdEditor(id);
+      const client = await api();
+      const current = await client.readScene(opened.path, id);
+      const following = await client.readScene(opened.path, next.id);
+      const merged = {
+        body: mergeBodies(current.body, following.body),
+        notes: combineNotes(current.notes, following.notes),
+      };
+      const scene = await client.replaceSceneText(
+        opened.path,
+        id,
+        merged.body,
+        countWords(merged.body),
+        merged.notes,
+        node,
+        `Before merging with ${next.title}`,
+      );
+      get().sceneChanged(scene, countWords(merged.body));
+      replaced = true;
+      const nodes = await client.deleteNode(opened.path, next.id);
+      const latest = get().opened;
+      if (!latest) return;
+      set({
+        opened: { ...latest, nodes },
+        scene: get().scene?.id === id ? scene : get().scene,
+        error: null,
+      });
+    } catch (error) {
+      if (!replaced) releaseEditor(id);
+      set({ error: errorMessage(error) });
+    }
+  },
+  async duplicateNode(id) {
+    const opened = get().opened;
+    if (!opened) return;
+    const node = opened.nodes.find((item) => item.id === id);
+    if (!node || (node.kind !== "scene" && node.kind !== "chapter")) return;
+    try {
+      const client = await api();
+      const created = await client.createNode(
+        opened.path,
+        node.parentId,
+        node.kind,
+        copyTitle(node.title),
+      );
+      if (node.kind === "scene") {
+        const current = await client.readScene(opened.path, id);
+        await client.writeScene(
+          opened.path,
+          created.id,
+          current.body,
+          countWords(current.body),
+          null,
+          copyNotes(current.notes),
+          created,
+        );
+      } else {
+        const scenes = opened.nodes
+          .filter((item) => item.kind === "scene" && item.parentId === id)
+          .sort((a, b) => a.order - b.order);
+        for (const sceneNode of scenes) {
+          const current = await client.readScene(opened.path, sceneNode.id);
+          const copy = await client.createNode(opened.path, created.id, "scene", sceneNode.title);
+          await client.writeScene(
+            opened.path,
+            copy.id,
+            current.body,
+            countWords(current.body),
+            null,
+            copyNotes(current.notes),
+            copy,
+          );
+        }
+      }
+      const order = orderAfter(opened.nodes, id, created.id);
+      const nodes = order
+        ? await client.moveNode(opened.path, created.id, node.parentId, order)
+        : (await client.openProject(opened.path)).nodes;
+      const latest = get().opened;
+      if (!latest) return;
+      set({ opened: { ...latest, nodes }, error: null });
     } catch (error) {
       set({ error: errorMessage(error) });
     }
@@ -308,8 +535,43 @@ export const useProject = create<ProjectState>((set, get) => ({
   async updateAi(ai) {
     await patchManifest(set, get, { ai });
   },
+  async ignoreWord(word) {
+    const current = get().opened?.manifest.dictionary ?? [];
+    const next = normalizeDictionary([...current, word]);
+    if (next.length === current.length) return;
+    await patchManifest(set, get, { dictionary: next });
+  },
+  async unignoreWord(word) {
+    const current = get().opened?.manifest.dictionary ?? [];
+    const target = word.trim().replace(/['’]/g, "'").toLowerCase();
+    const next = current.filter(
+      (item) => item.trim().replace(/['’]/g, "'").toLowerCase() !== target,
+    );
+    if (next.length === current.length) return;
+    await patchManifest(set, get, { dictionary: next });
+  },
   async updateGoal(words) {
     await patchManifest(set, get, { sessionGoalWords: words });
+  },
+  async updateBookGoal(bookId, target, deadline) {
+    const opened = get().opened;
+    if (!opened) return;
+    const history = {
+      ...get().history,
+      books: {
+        ...get().history.books,
+        [bookId]: {
+          target: Math.min(5_000_000, Math.max(0, Math.round(target) || 0)),
+          deadline: deadline.trim(),
+        },
+      },
+    };
+    try {
+      const saved = await (await api()).writeHistory(opened.path, history);
+      set({ history: saved, error: null });
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
   },
   async renameProject(name) {
     await patchManifest(set, get, { name });
@@ -424,6 +686,47 @@ export const useProject = create<ProjectState>((set, get) => ({
       set({ error: errorMessage(error) });
     }
   },
+  async closeProject() {
+    if (!get().opened) return;
+    set({ busy: true, error: null });
+    try {
+      const { flushEditor } = await import("@/state/editorBridge");
+      await flushEditor();
+      const { useSlate } = await import("@/state/slate");
+      await useSlate.getState().flush();
+      useSlate.getState().clear();
+      const { useUi } = await import("@/state/ui");
+      useUi.setState({
+        focus: null,
+        opening: false,
+        report: null,
+        capture: null,
+        section: "composition",
+      });
+      useWorld.getState().clear();
+      const { useLibrary } = await import("@/state/library");
+      useLibrary.getState().clear();
+      const { useSuggestions } = await import("@/state/suggestions");
+      useSuggestions.getState().clear();
+      const { useCanonFill } = await import("@/state/canonFill");
+      useCanonFill.getState().reset(null);
+      const { usePlotFill } = await import("@/state/plotFill");
+      usePlotFill.getState().reset(null);
+      set({
+        opened: null,
+        scene: null,
+        baselines: {},
+        liveWords: 0,
+        hits: [],
+        compare: null,
+        saveState: "saved",
+        busy: false,
+        error: null,
+      });
+    } catch (error) {
+      set({ busy: false, error: errorMessage(error) });
+    }
+  },
   async exportBook(bookId, format, options) {
     const opened = get().opened;
     if (!opened) return;
@@ -460,7 +763,13 @@ export const useProject = create<ProjectState>((set, get) => ({
 async function patchManifest(
   set: (partial: Partial<ProjectState>) => void,
   get: () => ProjectState,
-  update: { features?: Features; sessionGoalWords?: number; name?: string; ai?: ProjectAi },
+  update: {
+    features?: Features;
+    sessionGoalWords?: number;
+    name?: string;
+    ai?: ProjectAi;
+    dictionary?: string[];
+  },
 ) {
   const opened = get().opened;
   if (!opened) return;

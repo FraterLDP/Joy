@@ -55,6 +55,7 @@ pub fn create_project(parent: &Path, name: &str) -> AppResult<OpenedProject> {
         features: Features::default(),
         session_goal_words: 500,
         ai: ProjectAi::default(),
+        dictionary: Vec::new(),
     };
     write_manifest(&root, &manifest)?;
 
@@ -107,6 +108,21 @@ pub fn update_project(root: &Path, update: ProjectUpdate) -> AppResult<Manifest>
     if let Some(ai) = update.ai {
         manifest.ai = ai;
     }
+    if let Some(dictionary) = update.dictionary {
+        let mut seen = HashSet::new();
+        let mut clean = Vec::new();
+        for raw in dictionary {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let key = trimmed.replace('’', "'").to_lowercase();
+            if seen.insert(key) {
+                clean.push(trimmed.to_string());
+            }
+        }
+        manifest.dictionary = clean;
+    }
     manifest.updated = stamp();
     write_manifest(root, &manifest)?;
     if let Some(scene_id) = update.last_scene_id {
@@ -143,7 +159,7 @@ pub fn scan_index(root: &Path) -> AppResult<IndexDump> {
                 order_index: doc.front.order,
                 word_count: doc.front.words,
                 updated_at: doc.front.updated.clone(),
-                body: doc.body.clone(),
+                body: indexed_body(doc),
             });
         }
         if doc.front.kind == "scene" {
@@ -209,7 +225,120 @@ pub fn read_scene(root: &Path, id: &str) -> AppResult<SceneContent> {
         yjs_base64,
         notes: read_notes(root, &docs, id)?,
         snapshots: snapshot_metas(&docs, id),
+        synopsis: clean_optional(doc.front.synopsis.as_deref()),
+        status: clean_optional(doc.front.status.as_deref()),
+        labels: clean_labels(&doc.front.labels),
     })
+}
+
+pub fn list_scene_meta(root: &Path) -> AppResult<Vec<SceneMetaCard>> {
+    let docs = scan_docs(root)?;
+    Ok(docs
+        .iter()
+        .filter(|doc| doc.front.kind == "scene")
+        .map(|doc| SceneMetaCard {
+            id: doc.front.id.clone(),
+            synopsis: clean_optional(doc.front.synopsis.as_deref()),
+            status: clean_optional(doc.front.status.as_deref()),
+            labels: clean_labels(&doc.front.labels),
+        })
+        .collect())
+}
+
+pub fn write_scene_meta(
+    root: &Path,
+    id: &str,
+    synopsis: &str,
+    status: &str,
+    labels: &[String],
+) -> AppResult<SceneContent> {
+    let mut docs = scan_docs(root)?;
+    let rel = canonical_rel(&docs, id)?;
+    let doc = find_mut(&mut docs, id)?;
+    if doc.front.kind != "scene" {
+        return Err(AppError::new("That item is not a scene."));
+    }
+    doc.front.synopsis = optional_text(synopsis);
+    doc.front.status = optional_text(status);
+    doc.front.labels = clean_labels(labels);
+    doc.front.updated = stamp();
+    write_stored(root, &rel, doc)?;
+    read_scene(root, id)
+}
+
+pub fn read_chapter_body(root: &Path, id: &str) -> AppResult<String> {
+    let docs = scan_docs(root)?;
+    let doc = find(&docs, id)?;
+    if doc.front.kind != "chapter" {
+        return Err(AppError::new("That item is not a chapter."));
+    }
+    Ok(doc.body.clone())
+}
+
+pub fn write_chapter_body(root: &Path, id: &str, body: &str) -> AppResult<String> {
+    let mut docs = scan_docs(root)?;
+    let rel = canonical_rel(&docs, id)?;
+    let doc = find_mut(&mut docs, id)?;
+    if doc.front.kind != "chapter" {
+        return Err(AppError::new("That item is not a chapter."));
+    }
+    doc.body = body.trim().to_string();
+    doc.front.updated = stamp();
+    let stored = doc.body.clone();
+    write_stored(root, &rel, doc)?;
+    Ok(stored)
+}
+
+fn optional_text(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+fn clean_optional(value: Option<&str>) -> String {
+    value.unwrap_or("").trim().to_string()
+}
+
+fn clean_labels(labels: &[String]) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut cleaned = Vec::new();
+    for label in labels {
+        let trimmed = label.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let key = trimmed.to_lowercase();
+        if seen.insert(key) {
+            cleaned.push(trimmed.to_string());
+        }
+    }
+    cleaned
+}
+
+fn indexed_body(doc: &Stored) -> String {
+    if doc.front.kind != "scene" {
+        return doc.body.clone();
+    }
+    let mut extra = Vec::new();
+    if let Some(synopsis) = doc.front.synopsis.as_ref().map(|item| item.trim()).filter(|item| !item.is_empty()) {
+        extra.push(synopsis.to_string());
+    }
+    if let Some(status) = doc.front.status.as_ref().map(|item| item.trim()).filter(|item| !item.is_empty()) {
+        extra.push(status.to_string());
+    }
+    for label in clean_labels(&doc.front.labels) {
+        extra.push(label);
+    }
+    if extra.is_empty() {
+        doc.body.clone()
+    } else if doc.body.is_empty() {
+        extra.join("\n")
+    } else {
+        format!("{}\n\n{}", doc.body, extra.join("\n"))
+    }
 }
 
 pub fn write_scene(
@@ -394,6 +523,23 @@ pub fn delete_node(root: &Path, id: &str) -> AppResult<Vec<NodeMeta>> {
     let rel = canonical_rel(&docs, id)?;
     let kind = doc.front.kind.clone();
     let parent = doc.front.parent.clone();
+    let parent_title = parent
+        .as_ref()
+        .and_then(|parent_id| find(&docs, parent_id).ok())
+        .map(|parent_doc| parent_doc.front.title.clone())
+        .unwrap_or_default();
+    let title = doc.front.title.clone();
+    let order = doc.front.order;
+    crate::trash::stash(
+        root,
+        id,
+        &kind,
+        &title,
+        parent.clone(),
+        &parent_title,
+        order,
+        &rel,
+    )?;
     if kind == "scene" {
         let path = inside(root, &rel)?;
         if path.exists() {
@@ -433,6 +579,157 @@ pub fn delete_node(root: &Path, id: &str) -> AppResult<Vec<NodeMeta>> {
     Ok(tree_nodes(&docs))
 }
 
+pub fn list_trash(root: &Path) -> AppResult<Vec<crate::trash::TrashItem>> {
+    crate::trash::list(root)
+}
+
+pub fn restore_trash(root: &Path, trash_id: &str) -> AppResult<Vec<NodeMeta>> {
+    let item = crate::trash::read_item(root, trash_id)?;
+    let docs = scan_docs(root)?;
+    if find(&docs, &item.node_id).is_ok() {
+        return Err(AppError::new("That item is already in the project."));
+    }
+    let parent_ok = item
+        .parent_id
+        .as_ref()
+        .is_some_and(|parent| find(&docs, parent).is_ok());
+    if !parent_ok && fallback_parent(&docs, &item.kind).is_none() {
+        return Err(AppError::new(
+            "Restore its parent first. Nothing of the right kind is left to hold it.",
+        ));
+    }
+    crate::trash::copy_back(root, &item)?;
+    if let Err(error) = settle_restored(root, &item) {
+        let _ = remove_copied(root, &item);
+        return Err(error);
+    }
+    crate::trash::forget(root, &item.id)?;
+    Ok(tree_nodes(&scan_docs(root)?))
+}
+
+pub fn restore_all_trash(root: &Path) -> AppResult<Vec<NodeMeta>> {
+    loop {
+        let items = crate::trash::list(root)?;
+        if items.is_empty() {
+            break;
+        }
+        let docs = scan_docs(root)?;
+        let next = items.iter().find(|item| match &item.parent_id {
+            None => true,
+            Some(parent) => {
+                find(&docs, parent).is_ok()
+                    || !items.iter().any(|other| other.node_id == *parent)
+            }
+        });
+        let Some(next) = next else {
+            return Err(AppError::new("Some trashed items could not be restored."));
+        };
+        restore_trash(root, &next.id)?;
+    }
+    Ok(tree_nodes(&scan_docs(root)?))
+}
+
+fn fallback_parent(docs: &[Stored], kind: &str) -> Option<String> {
+    let want = match kind {
+        "scene" => "chapter",
+        "chapter" => "book",
+        "book" => "series",
+        _ => return None,
+    };
+    docs.iter()
+        .find(|doc| doc.front.kind == want)
+        .map(|doc| doc.front.id.clone())
+}
+
+fn settle_restored(root: &Path, item: &crate::trash::TrashItem) -> AppResult<()> {
+    let mut docs = scan_docs(root)?;
+    if find(&docs, &item.node_id).is_err() {
+        return Err(AppError::new("The trashed files could not be read back."));
+    }
+    let current_parent = find(&docs, &item.node_id)?.front.parent.clone();
+    let parent_ok = current_parent
+        .as_ref()
+        .is_some_and(|parent| find(&docs, parent).is_ok());
+    let parent = if parent_ok {
+        current_parent
+    } else {
+        let fallback = fallback_parent(&docs, &item.kind).ok_or_else(|| {
+            AppError::new("Restore its parent first. Nothing of the right kind is left to hold it.")
+        })?;
+        let node = find_mut(&mut docs, &item.node_id)?;
+        node.front.parent = Some(fallback.clone());
+        let new_rel = canonical_rel(&docs, &item.node_id)?;
+        if item.kind == "scene" {
+            move_scene_files(root, &item.relative_path, &new_rel, &item.node_id)?;
+        } else {
+            move_container(root, &item.relative_path, &new_rel)?;
+        }
+        let stored = find(&docs, &item.node_id)?.clone();
+        write_stored(root, &new_rel, &stored)?;
+        docs = scan_docs(root)?;
+        Some(fallback)
+    };
+    let mut siblings: Vec<String> = docs
+        .iter()
+        .filter(|doc| doc.front.kind == item.kind && doc.front.parent == parent && doc.front.id != item.node_id)
+        .map(|doc| doc.front.id.clone())
+        .collect();
+    siblings.sort_by_key(|id| find(&docs, id).map(|doc| doc.front.order).unwrap_or(0));
+    let at = usize::try_from(item.order.max(0)).unwrap_or(siblings.len()).min(siblings.len());
+    siblings.insert(at, item.node_id.clone());
+    for (index, id) in siblings.iter().enumerate() {
+        find_mut(&mut docs, id)?.front.order = index as i64;
+        let rel = canonical_rel(&docs, id)?;
+        let stored = find(&docs, id)?.clone();
+        write_stored(root, &rel, &stored)?;
+    }
+    Ok(())
+}
+
+fn remove_copied(root: &Path, item: &crate::trash::TrashItem) -> AppResult<()> {
+    let rel = safe_project_rel(&item.relative_path)?;
+    if item.kind == "scene" {
+        let path = root.join(&rel);
+        if path.exists() {
+            fs::remove_file(path)?;
+        }
+        if let Some(parent) = rel.parent() {
+            for name in [
+                format!("{}.yjs", item.node_id),
+                format!("{}.notes.json", item.node_id),
+            ] {
+                let extra = root.join(parent).join(name);
+                if extra.exists() {
+                    fs::remove_file(extra)?;
+                }
+            }
+            let snaps = root.join(parent).join("snapshots").join(&item.node_id);
+            if snaps.exists() {
+                fs::remove_dir_all(snaps)?;
+            }
+        }
+    } else if let Some(dir) = rel.parent() {
+        let path = root.join(dir);
+        if path.exists() {
+            fs::remove_dir_all(path)?;
+        }
+    }
+    Ok(())
+}
+
+fn safe_project_rel(rel: &str) -> AppResult<PathBuf> {
+    if rel.is_empty()
+        || rel.starts_with('/')
+        || rel.starts_with('\\')
+        || rel.split(['/', '\\']).any(|part| part == ".." || part == ".joy")
+    {
+        return Err(AppError::new(
+            "The trash record has a path Joy will not restore.",
+        ));
+    }
+    Ok(PathBuf::from(rel))
+}
+
 pub fn take_snapshot(root: &Path, scene_id: &str, label: &str) -> AppResult<SnapshotMeta> {
     let mut docs = scan_docs(root)?;
     let scene = find(&docs, scene_id)?.clone();
@@ -462,6 +759,9 @@ pub fn take_snapshot(root: &Path, scene_id: &str, label: &str) -> AppResult<Snap
             scene: Some(scene_id.to_string()),
             label: Some(label.clone()),
             group: None,
+            synopsis: None,
+            status: None,
+            labels: Vec::new(),
         },
         body: scene.body.clone(),
     });
@@ -717,6 +1017,9 @@ fn blank(
             scene: None,
             label: None,
             group: None,
+            synopsis: None,
+            status: None,
+            labels: Vec::new(),
         },
         body: String::new(),
     }
@@ -1436,5 +1739,52 @@ mod tests {
         assert!(read_snapshot(&root, &made[0].id).is_err());
         assert!(read_snapshot(&root, &made[1].id).is_ok());
         assert_eq!(read_scene(&root, &first).unwrap().body, "First line.");
+    }
+
+    #[test]
+    fn scene_meta_stays_optional_and_is_indexed_with_the_chapter_synopsis() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = create_project(dir.path(), "Synopsis").unwrap();
+        let scene = scene_id(&project);
+        let chapter = project
+            .nodes
+            .iter()
+            .find(|node| node.kind == "chapter")
+            .unwrap()
+            .id
+            .clone();
+        let root = PathBuf::from(&project.path);
+        write_scene(&root, &scene, "The harbor was quiet.", 4, None, &[]).unwrap();
+        let saved = write_scene_meta(
+            &root,
+            &scene,
+            "A light on the water.",
+            "draft",
+            &["night".into(), " night ".into(), "harbor".into()],
+        )
+        .unwrap();
+        assert_eq!(saved.synopsis, "A light on the water.");
+        assert_eq!(saved.status, "draft");
+        assert_eq!(saved.labels, vec!["night", "harbor"]);
+        let cards = list_scene_meta(&root).unwrap();
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].synopsis, "A light on the water.");
+        assert_eq!(cards[0].labels, vec!["night", "harbor"]);
+        assert_eq!(saved.body, "The harbor was quiet.");
+        write_chapter_body(&root, &chapter, "The town before the storm.").unwrap();
+        assert_eq!(read_chapter_body(&root, &chapter).unwrap(), "The town before the storm.");
+        let index = scan_index(&root).unwrap();
+        let scene_doc = index.documents.iter().find(|doc| doc.id == scene).unwrap();
+        assert!(scene_doc.body.contains("The harbor was quiet."));
+        assert!(scene_doc.body.contains("A light on the water."));
+        assert!(scene_doc.body.contains("draft"));
+        assert!(scene_doc.body.contains("harbor"));
+        let chapter_doc = index.documents.iter().find(|doc| doc.id == chapter).unwrap();
+        assert_eq!(chapter_doc.body, "The town before the storm.");
+        let cleared = write_scene_meta(&root, &scene, "  ", "", &[]).unwrap();
+        assert!(cleared.synopsis.is_empty());
+        let again = scan_index(&root).unwrap();
+        let prose = again.documents.iter().find(|doc| doc.id == scene).unwrap();
+        assert_eq!(prose.body, "The harbor was quiet.");
     }
 }

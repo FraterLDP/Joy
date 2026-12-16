@@ -10,7 +10,8 @@ import {
   type Node,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { positionsDuringDrag } from "@/data/graphDrag";
 import type { StoryGraph } from "@/data/worldTypes";
 import { useWorld } from "@/state/world";
 
@@ -85,16 +86,26 @@ function GraphCanvas({
 }) {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+  const dragging = useRef(new Set<string>());
   useEffect(() => {
-    setNodes(
-      graph.nodes.map((node) => ({
-        id: node.id,
-        position: { x: node.x, y: node.y },
-        data: {
-          label: entries.find((entry) => entry.id === node.entryId)?.title ?? "Missing entry",
-        },
-      })),
-    );
+    setNodes((current) => {
+      const placed = positionsDuringDrag(
+        graph.nodes.map((node) => ({ id: node.id, x: node.x, y: node.y })),
+        current.map((node) => ({ id: node.id, x: node.position.x, y: node.position.y })),
+        dragging.current,
+      );
+      const byId = new Map(placed.map((node) => [node.id, node]));
+      return graph.nodes.map((node) => {
+        const position = byId.get(node.id) ?? node;
+        return {
+          id: node.id,
+          position: { x: position.x, y: position.y },
+          data: {
+            label: entries.find((entry) => entry.id === node.entryId)?.title ?? "Missing entry",
+          },
+        };
+      });
+    });
     setEdges(
       graph.edges.map((edge) => ({
         id: edge.id,
@@ -159,14 +170,32 @@ function GraphCanvas({
           edges={edges}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
-          onNodeDragStop={(_event, node) =>
+          onNodeDragStart={(_event, node) => {
+            dragging.current.add(node.id);
+          }}
+          onSelectionDragStart={(_event, dragged) => {
+            for (const node of dragged) dragging.current.add(node.id);
+          }}
+          onNodeDragStop={(_event, node) => {
+            dragging.current.delete(node.id);
             void onSave({
               ...graph,
               nodes: graph.nodes.map((item) =>
                 item.id === node.id ? { ...item, x: node.position.x, y: node.position.y } : item,
               ),
-            })
-          }
+            });
+          }}
+          onSelectionDragStop={(_event, dragged) => {
+            const moved = new Map(dragged.map((node) => [node.id, node.position]));
+            for (const node of dragged) dragging.current.delete(node.id);
+            void onSave({
+              ...graph,
+              nodes: graph.nodes.map((item) => {
+                const position = moved.get(item.id);
+                return position ? { ...item, x: position.x, y: position.y } : item;
+              }),
+            });
+          }}
           onConnect={onConnect}
           fitView
         >

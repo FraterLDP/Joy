@@ -16,6 +16,8 @@ interface LibraryState {
   update: (id: string, update: LibraryDocUpdate) => Promise<LibraryDoc | null>;
   remove: (id: string) => Promise<void>;
   clearError: () => void;
+  /** Drops the open library from memory. The files stay in the project folder. */
+  clear: () => void;
 }
 
 export const useLibrary = create<LibraryState>((set, get) => ({
@@ -77,8 +79,7 @@ export const useLibrary = create<LibraryState>((set, get) => ({
     try {
       await (await projectApi()).deleteLibraryDoc(path, id);
       const docs = get().docs.filter((doc) => doc.id !== id);
-      const selectedId =
-        get().selectedId === id ? (docs[0]?.id ?? null) : get().selectedId;
+      const selectedId = get().selectedId === id ? (docs[0]?.id ?? null) : get().selectedId;
       set({ docs, selectedId, error: null });
       const hits = useProject.getState().hits;
       if (hits.some((hit) => hit.id === id)) {
@@ -90,5 +91,8 @@ export const useLibrary = create<LibraryState>((set, get) => ({
   },
   clearError() {
     set({ error: null });
+  },
+  clear() {
+    set({ path: null, docs: [], selectedId: null, busy: false, error: null });
   },
 }));

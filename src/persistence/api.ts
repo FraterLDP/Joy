@@ -1,3 +1,4 @@
+import type { TrashItem } from "@/data/trash";
 import type {
   BookExport,
   Manifest,
@@ -9,8 +10,11 @@ import type {
   SearchHit,
   SnapshotMeta,
 } from "@/data/types";
+import type { AutoBackupSettings } from "@/data/autoBackup";
+import type { WritingHistory } from "@/data/history";
 import type { BeatTemplate, PlotBoard } from "@/data/plot";
 import type { ContinuityState } from "@/data/continuityState";
+import type { ReviewFile, ReviewKind } from "@/data/reviewFile";
 import type { LibraryDoc, LibraryDocInput, LibraryDocUpdate } from "@/data/library";
 import type { IdeaBank, SlateSession } from "@/data/slate";
 import type { SuggestionFile } from "@/data/suggestions";
@@ -32,6 +36,7 @@ export interface ProjectUpdate {
   sessionGoalWords?: number;
   lastSceneId?: string;
   ai?: Manifest["ai"];
+  dictionary?: string[];
 }
 
 export interface ProjectApi {
@@ -51,6 +56,15 @@ export interface ProjectApi {
     notes: MarginNote[],
     node: NodeMeta,
   ): Promise<void>;
+  writeSceneMeta(
+    path: string,
+    id: string,
+    synopsis: string,
+    status: string,
+    labels: string[],
+  ): Promise<SceneContent>;
+  readChapterBody(path: string, chapterId: string): Promise<string>;
+  writeChapterBody(path: string, chapterId: string, body: string): Promise<string>;
   /**
    * Replaces a scene's text from outside the editor (an accepted revision). Takes a
    * snapshot labelled `label` first and drops the editor state so the editor reloads
@@ -74,6 +88,9 @@ export interface ProjectApi {
     orderedIds: string[],
   ): Promise<NodeMeta[]>;
   deleteNode(path: string, id: string): Promise<NodeMeta[]>;
+  listTrash(path: string): Promise<TrashItem[]>;
+  restoreTrash(path: string, trashId: string): Promise<NodeMeta[]>;
+  restoreAllTrash(path: string): Promise<NodeMeta[]>;
   takeSnapshot(path: string, sceneId: string, label: string): Promise<SnapshotMeta>;
   snapshotChapter(path: string, chapterId: string, label: string): Promise<SnapshotMeta[]>;
   snapshotProject(path: string, label: string): Promise<SnapshotMeta[]>;
@@ -82,6 +99,9 @@ export interface ProjectApi {
   restoreSnapshot(path: string, sceneId: string, snapshotId: string): Promise<SceneContent>;
   readBook(path: string, bookId: string): Promise<BookExport>;
   backup(path: string, dest: string): Promise<void>;
+  readAutoBackup(path: string): Promise<AutoBackupSettings>;
+  writeAutoBackup(path: string, settings: AutoBackupSettings): Promise<AutoBackupSettings>;
+  runAutoBackup(path: string, moment: "open" | "close"): Promise<string | null>;
   writeExportFile(dest: string, bytes: Uint8Array): Promise<void>;
   search(path: string, query: string): Promise<SearchHit[]>;
   rebuildIndex(path: string): Promise<void>;
@@ -100,12 +120,18 @@ export interface ProjectApi {
   writeGraph(path: string, graph: StoryGraph): Promise<void>;
   deleteGraph(path: string, id: string): Promise<void>;
   listProse(path: string): Promise<ProseDoc[]>;
+  listSceneMeta(path: string): Promise<import("@/data/outline").SceneMetaCard[]>;
   loadBoard(path: string): Promise<PlotBoard>;
   writeBoard(path: string, board: PlotBoard): Promise<void>;
   loadPlotTemplates(path: string): Promise<BeatTemplate[]>;
   writePlotTemplates(path: string, templates: BeatTemplate[]): Promise<void>;
   loadContinuity(path: string): Promise<ContinuityState>;
   writeContinuity(path: string, state: ContinuityState): Promise<void>;
+  loadHistory(path: string): Promise<WritingHistory>;
+  writeHistory(path: string, history: WritingHistory): Promise<WritingHistory>;
+  /** Unaccepted Fill from book cards (`canon`) or plot drafts (`plot`). */
+  loadReview(path: string, kind: ReviewKind): Promise<ReviewFile>;
+  writeReview(path: string, kind: ReviewKind, file: ReviewFile): Promise<void>;
   loadSuggestions(path: string): Promise<SuggestionFile>;
   writeSuggestions(path: string, file: SuggestionFile): Promise<void>;
   writeAsset(path: string, fileName: string, bytesBase64: string): Promise<string>;

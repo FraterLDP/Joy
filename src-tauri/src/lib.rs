@@ -8,6 +8,7 @@ mod claude_desktop;
 mod keychain;
 mod commands;
 mod continuity;
+mod history;
 mod error;
 mod frontmatter;
 mod library;
@@ -15,8 +16,10 @@ mod model;
 mod paths;
 mod plot;
 mod project;
+mod review;
 mod slate;
 mod suggestions;
+mod trash;
 mod world;
 
 use tauri::Manager;
@@ -63,12 +66,19 @@ pub fn run() {
             commands::update_project,
             commands::scan_index,
             commands::read_scene,
+            commands::list_scene_meta,
+            commands::write_scene_meta,
+            commands::read_chapter_body,
+            commands::write_chapter_body,
             commands::write_scene,
             commands::replace_scene_text,
             commands::create_node,
             commands::rename_node,
             commands::move_node,
             commands::delete_node,
+            commands::list_trash,
+            commands::restore_trash,
+            commands::restore_all_trash,
             commands::take_snapshot,
             commands::snapshot_chapter,
             commands::snapshot_project,
@@ -77,6 +87,9 @@ pub fn run() {
             commands::restore_snapshot,
             commands::read_book,
             commands::backup_project,
+            commands::read_auto_backup,
+            commands::write_auto_backup,
+            commands::run_auto_backup,
             commands::write_export_file,
             commands::load_world,
             commands::write_entry,
@@ -99,6 +112,10 @@ pub fn run() {
             commands::write_plot_templates,
             commands::load_continuity,
             commands::write_continuity,
+            commands::load_review,
+            commands::write_review,
+            commands::load_history,
+            commands::write_history,
             commands::write_asset,
             commands::keychain_set,
             commands::keychain_get,

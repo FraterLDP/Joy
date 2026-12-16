@@ -81,6 +81,8 @@ interface SlateState {
   recordSprint: (id: string, sprint: SlateSprint) => void;
   removeSession: (id: string) => Promise<void>;
   flush: () => Promise<void>;
+  /** Drops Blank Slate from memory after a flush. Sessions on disk stay. */
+  clear: () => void;
   bankIdea: (input: {
     kind?: IdeaKind;
     title?: string;
@@ -347,6 +349,25 @@ export const useSlate = create<SlateState>((set, get) => {
       await writes;
     },
 
+    clear() {
+      get().controller?.abort();
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+      set({
+        path: null,
+        sessions: [],
+        bank: emptyBank(),
+        activeId: null,
+        view: "session",
+        error: null,
+        note: "",
+        pending: {},
+        pull: { phase: "idle", message: "", done: 0, total: 0 },
+        plan: null,
+        controller: null,
+      });
+    },
+
     async bankIdea(input) {
       if (!get().path) return null;
       const idea = makeIdea(input, crypto.randomUUID(), now());
@@ -487,6 +508,7 @@ export const useSlate = create<SlateState>((set, get) => {
         privacy: ai.privacy,
         preview: ai.preview,
         confirmed: false,
+        sealedChapterIds: ai.sealedChapters ?? [],
       }).gate;
       if (gate.action === "block") {
         set({
@@ -590,6 +612,7 @@ export const useSlate = create<SlateState>((set, get) => {
           privacy: now_.privacy,
           preview: now_.preview,
           confirmed: true,
+          sealedChapterIds: now_.sealedChapters ?? [],
         });
         if (prepared.gate.action === "block") {
           finish("stopped", pullBlockedReason(now_, prepared.gate.reason), done);

@@ -31,6 +31,7 @@ was wasn't we we'd we'll we're we've well were weren't what what's whatever when
 yeah yes yesterday yet you you'd you'll you're you've your yours yourself yourselves
 monday tuesday wednesday thursday friday saturday sunday
 january february july september october november december
+hope god michaelmas christmas easter illustration copyright ladyship gutenberg heaven
 `
     .split(/\s+/)
     .filter(Boolean),
@@ -41,7 +42,7 @@ january february july september october november december
  * ("Lady Maeve"). On their own they are not suggested.
  */
 const TITLES = new Set(
-  "sir lady lord king queen prince princess duke duchess god goddess gods mother father brother sister aunt uncle captain master mistress mister miss mr mrs ms dr doctor saint father's mother's".split(
+  "sir lady lord king queen prince princess duke duchess god goddess gods mother father brother sister aunt uncle captain colonel major general lieutenant master mistress mister miss mr mrs ms dr doctor saint father's mother's ladyship".split(
     " ",
   ),
 );
@@ -55,9 +56,11 @@ export interface KnownName {
 export interface Candidate {
   name: string;
   count: number;
-  kind: "name" | "dialogue" | "alias";
+  kind: "name" | "dialogue" | "alias" | "place";
   sample: string;
   existingId?: string;
+  /** A shorter form folded into this name, such as "Sreng" for "Sreng mac Del". */
+  aliases?: string[];
 }
 
 const fold = (word: string) => word.toLowerCase().replace(/’/g, "'");
@@ -80,7 +83,9 @@ export function extractCandidates(text: string, existing: KnownName[] = []): Can
     }
     counts.set(key, { name, count: 1, kind, sample });
   };
-  for (const match of text.matchAll(/\b[A-Z][\p{L}'’]+(?:\s+[A-Z][\p{L}'’]+){0,2}\b/gu)) {
+  for (const match of text.matchAll(
+    /\b[A-Z][\p{L}'’]+(?:\s+(?:(?:mac|ap|van|von|de|di|bin|of)\s+)?[A-Z][\p{L}'’]+){0,3}\b/gu,
+  )) {
     const words = match[0].split(/\s+/);
     let index = match.index ?? 0;
     // "Then Maeve" is Maeve; drop the sentence starter in front of a name.
@@ -91,6 +96,15 @@ export function extractCandidates(text: string, existing: KnownName[] = []): Can
     const name = stripNamePossessive(words.join(" "));
     if (name.length < 2) continue;
     if (words.length === 1 && (COMMON.has(fold(name)) || TITLES.has(fold(name)))) continue;
+    if (words.length > 1 && TITLES.has(fold((words[0] ?? "").replace(/\.$/u, "")))) continue;
+    const before = text.slice(Math.max(0, index - 16), index);
+    if (
+      /\b(Mr|Mrs|Ms|Miss|Dr|Doctor|Captain|Colonel|Major|General|Lieutenant|Lord|Lady|Sir|Master|Mistress|Saint|King|Queen|Prince|Princess|Duke|Duchess)\.?\s+$/u.test(
+        before,
+      )
+    ) {
+      continue;
+    }
     const start = Math.max(0, index - 20);
     add(name, "name", text.slice(start, start + name.length + 40).trim());
     if (opensSentence(text, index)) {
@@ -98,12 +112,30 @@ export function extractCandidates(text: string, existing: KnownName[] = []): Can
     }
   }
   for (const match of text.matchAll(
-    /\b([A-Z][\p{L}'’]+)\s+(?:said|asked|whispered|called|cried|muttered)\b/gu,
+    /\b([A-Z][\p{L}'’]+)\s+(?:said|asked|whispered|called|cried|muttered|replied|answered)\b/gu,
   )) {
     const name = stripNamePossessive(match[1] ?? "");
     if (name && !COMMON.has(fold(name)) && !TITLES.has(fold(name))) {
-      add(name, "dialogue", match[0]);
+      add(name, "dialogue", sentenceAt(text, match.index ?? 0));
     }
+  }
+  for (const match of text.matchAll(
+    /\b(?:said|asked|whispered|called|cried|muttered|replied|answered)\s+([A-Z][\p{L}'’]+)\b/gu,
+  )) {
+    const name = stripNamePossessive(match[1] ?? "");
+    if (name && !COMMON.has(fold(name)) && !TITLES.has(fold(name))) {
+      add(name, "dialogue", sentenceAt(text, match.index ?? 0));
+    }
+  }
+  for (const match of text.matchAll(
+    /\b(Mr|Mrs|Ms|Miss|Dr|Doctor|Captain|Colonel|Major|General|Lieutenant|Lord|Lady|Sir|Master|Mistress|Saint|King|Queen|Prince|Princess|Duke|Duchess)\.?\s+([A-Z][\p{L}'’]+(?:\s+[A-Z][\p{L}'’]+)?)/gu,
+  )) {
+    const title = match[1] ?? "";
+    const rest = stripNamePossessive(match[2] ?? "");
+    if (!rest || TITLES.has(fold(rest))) continue;
+    const dotted = /^(Mr|Mrs|Ms|Dr)$/u.test(title);
+    const name = dotted ? `${title}. ${rest}` : `${title} ${rest}`;
+    add(name, "name", sentenceAt(text, match.index ?? 0));
   }
   const candidates = [...counts.values()].filter(
     (candidate) => candidate.count >= 2 || candidate.kind === "dialogue",
@@ -119,9 +151,9 @@ export function extractCandidates(text: string, existing: KnownName[] = []): Can
       candidate.existingId = known.id;
     }
   }
-  return candidates
-    .filter((candidate) => !mostlyStartsSentences(candidate, starts))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  return mergeShortForms(
+    candidates.filter((candidate) => !mostlyStartsSentences(candidate, starts)),
+  ).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
 // Only known English starters use the positional rule. Repeated unfamiliar
@@ -143,4 +175,368 @@ function opensSentence(text: string, index: number): boolean {
   }
   if (at < 0) return true;
   return /[.!?…:;]/u.test(text.charAt(at));
+}
+
+/** The sentence around an index, trimmed for the review list. */
+function sentenceAt(text: string, index: number): string {
+  const prior = Math.max(
+    text.lastIndexOf(".", index - 1),
+    text.lastIndexOf("!", index - 1),
+    text.lastIndexOf("?", index - 1),
+    text.lastIndexOf("\n", index - 1),
+  );
+  const begin = prior < 0 ? 0 : prior + 1;
+  let end = text.length;
+  for (const mark of [".", "!", "?", "\n"]) {
+    const at = text.indexOf(mark, index);
+    if (at >= 0 && at < end) end = mark === "\n" ? at : at + 1;
+  }
+  return text.slice(begin, end).replace(/\s+/g, " ").trim().slice(0, 180);
+}
+
+/**
+ * Fold "Sreng" into "Sreng mac Del" when the short form is not already its own
+ * canon entry. Two longer names that share a surname ("Mr. Bennet", "Mrs. Bennet")
+ * keep the bare surname out only when it never stands alone.
+ */
+function mergeShortForms(candidates: Candidate[]): Candidate[] {
+  const drop = new Set<string>();
+  const longs = candidates.filter((candidate) => candidate.name.includes(" "));
+  for (const short of candidates) {
+    if (short.name.includes(" ") || short.existingId) continue;
+    const hosts = longs.filter((long) => {
+      const parts = long.name.split(/\s+/);
+      const first = (parts[0] ?? "").replace(/\.$/u, "");
+      const last = parts[parts.length - 1] ?? "";
+      return fold(first) === fold(short.name) || fold(last) === fold(short.name);
+    });
+    if (hosts.length !== 1) continue;
+    const host = hosts[0];
+    if (!host) continue;
+    host.count += short.count;
+    host.aliases = [...new Set([...(host.aliases ?? []), short.name])];
+    if (short.kind === "dialogue") host.kind = host.kind === "alias" ? "alias" : "dialogue";
+    drop.add(fold(short.name));
+  }
+  return candidates.filter((candidate) => !drop.has(fold(candidate.name)));
+}
+
+const LAND = new Set(
+  "river ridge keep forest creek mountain mount lake bay sea island valley hill wood woods castle harbor harbour glen ford bridge falls peak pass marsh desert coast shore moor heath vale hall tower gate park manor abbey house parsonage lodge inn street square village town county".split(
+    " ",
+  ),
+);
+
+/** Real places a rules pass can recognize without a network call. Fiction names come from the text. */
+const MONTHS = new Set(
+  "january february march april may june july august september october november december".split(
+    " ",
+  ),
+);
+
+const GAZETTEER = new Set(
+  "london paris rome york dublin edinburgh athens cairo venice florence oxford cambridge boston england france ireland scotland italy spain greece egypt india china japan africa america europe asia thames nile alps mediterranean".split(
+    " ",
+  ),
+);
+
+const PREPOSITION =
+  /\b(?:in|at|to|from|toward|towards|near)\s+([A-Z][\p{L}'’]+(?:\s+[A-Z][\p{L}'’]+){0,2})/gu;
+
+export interface SceneCast {
+  chapterTitle: string;
+  sceneTitle: string;
+  characters: string[];
+}
+
+export interface Appearance {
+  name: string;
+  first: string;
+  last: string;
+  count: number;
+}
+
+export interface SuggestedLink {
+  left: string;
+  right: string;
+  count: number;
+  sample: string;
+}
+
+export function mergeSuggestedLinks(
+  current: SuggestedLink[],
+  incoming: SuggestedLink[],
+): SuggestedLink[] {
+  const out = current.map((link) => ({ ...link }));
+  for (const link of incoming) {
+    const index = out.findIndex(
+      (item) => fold(item.left) === fold(link.left) && fold(item.right) === fold(link.right),
+    );
+    if (index < 0) out.push({ ...link });
+    else {
+      const kept = out[index];
+      if (kept) out[index] = { ...kept, count: Math.max(kept.count, link.count) };
+    }
+  }
+  return out.sort((a, b) => b.count - a.count || a.left.localeCompare(b.left));
+}
+
+export interface ManuscriptChapter {
+  title: string;
+  body: string;
+}
+
+export interface ManuscriptReading {
+  characters: Candidate[];
+  places: Candidate[];
+  scenes: SceneCast[];
+  appearances: Appearance[];
+  links: SuggestedLink[];
+}
+
+function worthPlace(name: string): boolean {
+  const words = name.split(/\s+/);
+  if (words.some((word) => TITLES.has(fold(word.replace(/\.$/u, ""))) || fold(word) === "mr")) {
+    return false;
+  }
+  if (words.length === 1 && (COMMON.has(fold(name)) || TITLES.has(fold(name)))) return false;
+  return true;
+}
+
+/** Places only: prepositions, land words, and a small gazetteer. No plot summary. */
+export function extractPlaces(text: string): Candidate[] {
+  const seeds = new Map<string, string>();
+  const seed = (name: string) => {
+    const clean = stripNamePossessive(name).replace(/\s+/g, " ").trim();
+    const bare = clean.replace(/^(?:The|A|An)\s+/u, "");
+    if (!worthPlace(bare) || MONTHS.has(fold(bare))) return;
+    if (bare.length < 4 && !GAZETTEER.has(fold(bare))) return;
+    const key = fold(bare);
+    if (!seeds.has(key)) seeds.set(key, bare);
+  };
+  PREPOSITION.lastIndex = 0;
+  for (const match of text.matchAll(PREPOSITION)) seed(match[1] ?? "");
+  for (const match of text.matchAll(/\b([A-Z][\p{L}'’]+(?:\s+[A-Z][\p{L}'’]+){1,2})\b/gu)) {
+    const name = match[1] ?? "";
+    if (!name.split(/\s+/).some((word) => LAND.has(fold(word)))) continue;
+    seed(name);
+  }
+  for (const match of text.matchAll(/\b([A-Z][\p{L}'’]+)\b/gu)) {
+    if (!GAZETTEER.has(fold(match[1] ?? ""))) continue;
+    seed(match[1] ?? "");
+  }
+  const found: Candidate[] = [];
+  for (const [, name] of seeds) {
+    const full = [...text.matchAll(new RegExp(namePattern(name).source, "gu"))];
+    const words = name.split(/\s+/);
+    const tail = words[words.length - 1] ?? "";
+    const head = words.length >= 2 && LAND.has(fold(tail)) ? words.slice(0, -1).join(" ") : "";
+    const extra =
+      head && !COMMON.has(fold(head))
+        ? [
+            ...text.matchAll(
+              new RegExp(
+                `${namePattern(head).source}(?!\\s+${tail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`,
+                "gu",
+              ),
+            ),
+          ]
+        : [];
+    const count = full.length + extra.length;
+    if (count < 2) continue;
+    const at = full[0]?.index ?? extra[0]?.index ?? 0;
+    found.push({ name, count, kind: "place", sample: sentenceAt(text, at) });
+  }
+  return collapsePlaces(mergeShortForms(found));
+}
+
+/** One card for Netherfield, Netherfield Park, and Netherfield House. */
+function collapsePlaces(places: Candidate[]): Candidate[] {
+  const groups = new Map<string, Candidate[]>();
+  for (const place of places) {
+    const head =
+      place.name
+        .split(/\s+/)
+        .find((word) => !LAND.has(fold(word)) && !TITLES.has(fold(word.replace(/\.$/u, "")))) ??
+      place.name;
+    const list = groups.get(fold(head)) ?? [];
+    list.push(place);
+    groups.set(fold(head), list);
+  }
+  const out: Candidate[] = [];
+  for (const list of groups.values()) {
+    list.sort(
+      (a, b) =>
+        b.count - a.count ||
+        Number(/\bPark\b/u.test(b.name)) - Number(/\bPark\b/u.test(a.name)) ||
+        b.name.length - a.name.length,
+    );
+    const keeper = { ...list[0]! };
+    keeper.count = Math.max(...list.map((place) => place.count));
+    keeper.aliases = [
+      ...new Set([
+        ...(keeper.aliases ?? []),
+        ...list.slice(1).flatMap((place) => [place.name, ...(place.aliases ?? [])]),
+      ]),
+    ].filter((alias) => fold(alias) !== fold(keeper.name));
+    out.push(keeper);
+  }
+  return out.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+function namePattern(name: string): RegExp {
+  const body = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<![\\p{L}\\p{N}])${body}(?![\\p{L}\\p{N}])`, "u");
+}
+
+function mentions(text: string, name: string): boolean {
+  return namePattern(name).test(text);
+}
+
+function splitScenes(body: string): string[] {
+  const parts = body
+    .split(/\n\s*(?:\*\s*\*\s*\*|---+|#+\s*scene\b|scene\s+\d+)\s*\n/iu)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return parts.length ? parts : [body.trim()].filter(Boolean);
+}
+
+function stopped(name: string, dismissed: string[]): boolean {
+  const set = new Set(dismissed.map((item) => fold(item)));
+  return set.has(fold(name)) || COMMON.has(fold(name));
+}
+
+/** Characters, places, who shares a scene, and who appears together. Nothing is written. */
+export function readManuscript(
+  chapters: ManuscriptChapter[],
+  existing: KnownName[] = [],
+  dismissed: string[] = [],
+): ManuscriptReading {
+  const body = chapters.filter(
+    (chapter) => chapter.title !== "Front matter" && chapter.body.trim(),
+  );
+  const cleaned = body.map((chapter) => ({
+    title: chapter.title,
+    body: chapter.body
+      .split(/\n/)
+      .filter(
+        (line) =>
+          !/^\s*\[(?:Illustration|Copyright|_Copyright)/i.test(line) &&
+          !/project gutenberg/i.test(line),
+      )
+      .join("\n"),
+  }));
+  const text = cleaned.map((chapter) => chapter.body).join("\n\n");
+  const titled = (name: string) =>
+    name.split(/\s+/).some((word) => TITLES.has(fold(word.replace(/\.$/u, ""))));
+  const landName = (name: string) => name.split(/\s+/).some((word) => LAND.has(fold(word)));
+  let characters = extractCandidates(text, existing).filter(
+    (candidate) => !stopped(candidate.name, dismissed),
+  );
+  characters = characters.filter(
+    (candidate) =>
+      candidate.kind === "dialogue" || titled(candidate.name) || !landName(candidate.name),
+  );
+  let places = extractPlaces(text).filter((place) => !stopped(place.name, dismissed));
+  const samePerson = (placeName: string) =>
+    characters.find(
+      (candidate) =>
+        fold(candidate.name) === fold(placeName) ||
+        (candidate.aliases ?? []).some((alias) => fold(alias) === fold(placeName)),
+    );
+  places = places.filter((place) => {
+    const person = samePerson(place.name);
+    if (
+      person &&
+      !landName(place.name) &&
+      !GAZETTEER.has(fold(place.name)) &&
+      (person.kind === "dialogue" || titled(person.name) || person.count > place.count * 2)
+    ) {
+      return false;
+    }
+    const words = place.name
+      .split(/\s+/)
+      .map((word) => fold(word.replace(/\.$/u, "")))
+      .filter((word) => !LAND.has(word) && !TITLES.has(word));
+    const people = new Set(
+      characters.flatMap((candidate) => [
+        fold(candidate.name),
+        ...(candidate.aliases ?? []).map(fold),
+        ...candidate.name.split(/\s+/).map((word) => fold(word.replace(/\.$/u, ""))),
+      ]),
+    );
+    if (words.length > 1 && words.every((word) => people.has(word))) return false;
+    const surname = fold(place.name.split(/\s+/).at(-1) ?? "");
+    const titledSurname = characters.some((candidate) => {
+      if (!titled(candidate.name)) return false;
+      const last = fold(candidate.name.split(/\s+/).at(-1) ?? "");
+      return last === surname && surname.length > 3;
+    });
+    if (titledSurname && !landName(place.name) && !GAZETTEER.has(fold(place.name))) return false;
+    return true;
+  });
+  const placeNames = new Set(
+    places.flatMap((place) => [fold(place.name), ...(place.aliases ?? []).map(fold)]),
+  );
+  characters = characters.filter(
+    (candidate) =>
+      candidate.kind === "dialogue" ||
+      titled(candidate.name) ||
+      !placeNames.has(fold(candidate.name)),
+  );
+  const scenes: SceneCast[] = [];
+  for (const chapter of cleaned) {
+    const parts = splitScenes(chapter.body);
+    parts.forEach((part, index) => {
+      const present = characters
+        .filter(
+          (candidate) =>
+            mentions(part, candidate.name) ||
+            (candidate.aliases ?? []).some((alias) => mentions(part, alias)),
+        )
+        .map((candidate) => candidate.name);
+      scenes.push({
+        chapterTitle: chapter.title,
+        sceneTitle: parts.length > 1 ? `${chapter.title} · ${index + 1}` : chapter.title,
+        characters: present,
+      });
+    });
+  }
+  const appearances: Appearance[] = characters.map((candidate) => {
+    const seen = cleaned.filter(
+      (chapter) =>
+        mentions(chapter.body, candidate.name) ||
+        (candidate.aliases ?? []).some((alias) => mentions(chapter.body, alias)),
+    );
+    return {
+      name: candidate.name,
+      first: seen[0]?.title ?? "",
+      last: seen[seen.length - 1]?.title ?? "",
+      count: candidate.count,
+    };
+  });
+  const pairs = new Map<string, SuggestedLink>();
+  for (const scene of scenes) {
+    const names = [...scene.characters].sort((a, b) => a.localeCompare(b));
+    for (let i = 0; i < names.length; i += 1) {
+      for (let j = i + 1; j < names.length; j += 1) {
+        const left = names[i] ?? "";
+        const right = names[j] ?? "";
+        const key = `${fold(left)}\0${fold(right)}`;
+        const current = pairs.get(key);
+        if (current) current.count += 1;
+        else pairs.set(key, { left, right, count: 1, sample: scene.sceneTitle });
+      }
+    }
+  }
+  return {
+    characters,
+    places,
+    scenes,
+    appearances,
+    links: [...pairs.values()]
+      .filter((link) => link.count >= 2)
+      .sort((a, b) => b.count - a.count || a.left.localeCompare(b.left))
+      .slice(0, 40),
+  };
 }

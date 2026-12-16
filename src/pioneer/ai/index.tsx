@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
+  packetTouchesSeal,
   prepareAsk as prepare,
   savedAi,
   type AiHost,
@@ -73,9 +74,12 @@ export function prepareAsk(input: Omit<AskInput, "edition">) {
 }
 
 export async function sendPacket(packet: AiPacket, options: SendOptions): Promise<string> {
-  const ai = useProject.getState().opened?.manifest.ai;
+  const opened = useProject.getState().opened;
+  const ai = opened?.manifest.ai;
   if (!ai || ai.sanctuary || ai.privacy === "off")
     throw new Error("AI is unavailable for this project.");
+  if (packetTouchesSeal(opened?.nodes ?? [], packet.citations, ai.sealedChapters))
+    throw new Error("Sanctuary seals a chapter in this request. Nothing was sent.");
   if (ai.host !== options.host || ai.model !== options.model)
     throw new Error("AI settings changed. Review the message again.");
   checkModel(ai);
@@ -83,10 +87,13 @@ export async function sendPacket(packet: AiPacket, options: SendOptions): Promis
 }
 
 export async function holdKey(host: string, secret: string) {
+  if (isTauri()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("keychain_set", { account: host, secret });
+    const stored = await invoke<string | null>("keychain_get", { account: host });
+    if (stored !== secret) throw new Error("Joy could not verify the saved API key.");
+  }
   held.set(host, secret);
-  if (!isTauri()) return;
-  const { invoke } = await import("@tauri-apps/api/core");
-  await invoke("keychain_set", { account: host, secret });
 }
 
 export function currentKey(host: string): string | null {
@@ -115,11 +122,62 @@ export function AiBackground() {
   return null;
 }
 
+function ProviderKeyField({ host }: { host: string }) {
+  const [key, setKey] = useState("");
+  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+
+  async function saveKey() {
+    const secret = key.trim();
+    if (!secret || status === "saving") return;
+    setStatus("saving");
+    try {
+      await holdKey(host, secret);
+      setKey("");
+      setStatus("saved");
+    } catch {
+      setStatus("failed");
+    }
+  }
+
+  return (
+    <div className="field">
+      <label>
+        <span>API key, stored in the system keychain</span>
+        <input
+          aria-label="API key"
+          type="password"
+          value={key}
+          autoComplete="off"
+          readOnly={status === "saving"}
+          onChange={(event) => {
+            setKey(event.target.value);
+            setStatus("idle");
+          }}
+          onBlur={() => void saveKey()}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+        />
+      </label>
+      {status === "saving" ? <p role="status">Saving API key�</p> : null}
+      {status === "saved" ? (
+        <p role="status">
+          {isTauri() ? "API key saved to the system keychain." : "API key saved for this session."}
+        </p>
+      ) : null}
+      {status === "failed" ? (
+        <p role="alert">
+          Joy could not save your API key to the system keychain. Press Enter to retry.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function PioneerSettings() {
   const opened = useProject((state) => state.opened);
   const updateAi = useProject((state) => state.updateAi);
   const ai = opened?.manifest.ai ?? emptyAi();
-  const [key, setKey] = useState("");
   const [models, setModels] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const [token, setToken] = useState("");
@@ -192,34 +250,56 @@ function PioneerSettings() {
             {opened.nodes
               .filter((node) => node.kind === kind)
               .map((node) => (
-                <label key={node.id} className="quiet">
-                  <input
-                    type="checkbox"
-                    checked={
-                      (kind === "book" ? ai.context.bookIds : ai.context.chapterIds) === null ||
-                      (kind === "book" ? ai.context.bookIds : ai.context.chapterIds)?.includes(
-                        node.id,
-                      ) === true
-                    }
-                    onChange={(event) => {
-                      const key = kind === "book" ? "bookIds" : "chapterIds";
-                      const current =
-                        ai.context[key] ??
-                        opened.nodes.filter((item) => item.kind === kind).map((item) => item.id);
-                      const next = event.target.checked
-                        ? [...new Set([...current, node.id])]
-                        : current.filter((id) => id !== node.id);
-                      const all = opened.nodes
-                        .filter((item) => item.kind === kind)
-                        .map((item) => item.id);
-                      save({
-                        ...ai,
-                        context: { ...ai.context, [key]: next.length === all.length ? null : next },
-                      });
-                    }}
-                  />{" "}
-                  {node.title}
-                </label>
+                <Fragment key={node.id}>
+                  <label className="quiet">
+                    <input
+                      type="checkbox"
+                      checked={
+                        (kind === "book" ? ai.context.bookIds : ai.context.chapterIds) === null ||
+                        (kind === "book" ? ai.context.bookIds : ai.context.chapterIds)?.includes(
+                          node.id,
+                        ) === true
+                      }
+                      onChange={(event) => {
+                        const key = kind === "book" ? "bookIds" : "chapterIds";
+                        const current =
+                          ai.context[key] ??
+                          opened.nodes.filter((item) => item.kind === kind).map((item) => item.id);
+                        const next = event.target.checked
+                          ? [...new Set([...current, node.id])]
+                          : current.filter((id) => id !== node.id);
+                        const all = opened.nodes
+                          .filter((item) => item.kind === kind)
+                          .map((item) => item.id);
+                        save({
+                          ...ai,
+                          context: {
+                            ...ai.context,
+                            [key]: next.length === all.length ? null : next,
+                          },
+                        });
+                      }}
+                    />{" "}
+                    {node.title}
+                  </label>
+                  {kind === "chapter" ? (
+                    <label className="quiet">
+                      <input
+                        type="checkbox"
+                        aria-label={`Sanctuary for ${node.title}`}
+                        checked={(ai.sealedChapters ?? []).includes(node.id)}
+                        onChange={(event) => {
+                          const current = ai.sealedChapters ?? [];
+                          const sealedChapters = event.target.checked
+                            ? [...new Set([...current, node.id])]
+                            : current.filter((id) => id !== node.id);
+                          save({ ...ai, sealedChapters });
+                        }}
+                      />{" "}
+                      Sanctuary
+                    </label>
+                  ) : null}
+                </Fragment>
               ))}
           </div>
         ))}
@@ -305,21 +385,14 @@ function PioneerSettings() {
           />
         </label>
       )}
-      {ai.privacy === "connected" ? (
-        <label className="field">
-          <span>API key, stored in the system keychain</span>
-          <input
-            aria-label="API key"
-            type="password"
-            value={key}
-            autoComplete="off"
-            onChange={(event) => setKey(event.target.value)}
-            onBlur={() => {
-              if (key.trim()) void holdKey(ai.host || "connected", key.trim());
-              setKey("");
-            }}
-          />
-        </label>
+      {ai.host === "gemini" ? (
+        <p className="quiet">
+          Enter the API model ID from Google AI Studio, such as gemini-3.5-flash-lite.
+        </p>
+      ) : null}
+      {ai.privacy === "connected" &&
+      (ai.host === "anthropic" || ai.host === "openai" || ai.host === "gemini") ? (
+        <ProviderKeyField key={ai.host} host={ai.host} />
       ) : null}
       <p className="quiet">
         Anthropic privacy: https://www.anthropic.com/legal/privacy. OpenAI privacy:

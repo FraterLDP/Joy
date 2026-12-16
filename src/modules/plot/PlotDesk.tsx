@@ -19,6 +19,7 @@ import {
   addPlotline,
   blankCard,
   cardsFromTemplate,
+  plotlineForBeats,
   filterCards,
   moveCard,
   outlineFromBoard,
@@ -50,6 +51,7 @@ export function PlotDesk() {
   const [fresh, setFresh] = useState<string | null>(null);
   const [sheetName, setSheetName] = useState("");
   const [sheetBeats, setSheetBeats] = useState("");
+  const [beatLineId, setBeatLineId] = useState("");
   const nodes = opened?.nodes ?? [];
   const books = nodes.filter((node) => node.kind === "book");
   const activeBook = bookId ?? books[0]?.id ?? null;
@@ -159,19 +161,34 @@ export function PlotDesk() {
                 onChange={(event) => setTag(event.target.value)}
               />
               <select
+                aria-label="Plot line for the beat sheet"
+                value={
+                  board.plotlines.some((line) => line.id === beatLineId)
+                    ? beatLineId
+                    : (board.plotlines[0]?.id ?? "")
+                }
+                onChange={(event) => setBeatLineId(event.target.value)}
+              >
+                {board.plotlines.map((line) => (
+                  <option key={line.id} value={line.id}>
+                    {line.name}
+                  </option>
+                ))}
+              </select>
+              <select
                 aria-label="Beat template"
                 defaultValue=""
                 onChange={(event) => {
                   const template = templates.find((item) => item.id === event.target.value);
                   if (!template) return;
+                  const lineId = plotlineForBeats(board.plotlines, beatLineId);
+                  if (!lineId) return;
                   const ids = template.beats.map(() => crypto.randomUUID());
-                  const line = board.plotlines[0];
-                  if (!line) return;
                   const cards = [
                     ...board.cards,
                     ...cardsFromTemplate(
                       template,
-                      line.id,
+                      lineId,
                       chapters.map((chapter) => chapter.id),
                       ids,
                     ),

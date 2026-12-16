@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { findContinuityIssues, type ContinuityIssue } from "@/data/continuity";
+import { findContinuityIssues, readingOrder, type ContinuityIssue } from "@/data/continuity";
 import type { ContinuityState } from "@/data/continuityState";
 import { emptyContinuity } from "@/data/continuityState";
 import { projectApi } from "@/persistence/api";
@@ -29,7 +29,7 @@ export function useContinuity() {
 
   const issues = useMemo(() => {
     if (!opened || !enabled) return [];
-    const order = new Map(opened.nodes.map((node) => [node.id, node.order]));
+    const order = readingOrder(opened.nodes);
     const scenes = prose
       .filter((doc) => doc.kind === "scene")
       .map((doc) => ({

@@ -17,9 +17,10 @@ export function FillPane() {
   const [book, setBook] = useState<string>(ALL);
   const path = opened?.path ?? null;
   useEffect(() => {
+    if (!path) return;
     const state = useCanonFill.getState();
     if (state.forPath !== path) state.reset(path);
-    if (path) void useCanonFill.getState().loadDismissed();
+    void state.load(path);
   }, [path]);
 
   const allTemplates = templatesFor(templates);
@@ -161,6 +162,7 @@ export function FillPane() {
         <p className="quiet fill-empty">No new cards to review.</p>
       ) : null}
 
+      <SuggestedBonds />
       <SetAside />
       {fill.plan && !running ? <SendPreview /> : null}
       {entries.length === 0 && groups.length === 0 && fill.phase === "idle" ? (
@@ -323,12 +325,16 @@ function ProposalCard({ proposal, running }: { proposal: Proposal; running: bool
         </dl>
       ) : null}
       {proposal.sample ? <p className="quiet fill-sample">“{proposal.sample}”</p> : null}
-      {proposal.sources.length ? (
-        <p className="quiet">
-          Seen in {proposal.sources.slice(0, 6).join(", ")}
-          {proposal.sources.length > 6 ? ` and ${proposal.sources.length - 6} more` : ""}
-        </p>
-      ) : null}
+      <p className="quiet">
+        {proposal.count} {proposal.count === 1 ? "mention" : "mentions"}
+        {proposal.sources.length
+          ? ` · first in ${proposal.sources[0]}${
+              proposal.sources[proposal.sources.length - 1] !== proposal.sources[0]
+                ? `, last in ${proposal.sources[proposal.sources.length - 1]}`
+                : ""
+            }`
+          : ""}
+      </p>
       <div className="actions">
         <button
           className="ghost"
@@ -383,19 +389,76 @@ function ProposalCard({ proposal, running }: { proposal: Proposal; running: bool
   );
 }
 
+function SuggestedBonds() {
+  const links = useCanonFill((state) => state.links);
+  const acceptLink = useCanonFill((state) => state.acceptLink);
+  const rejectLink = useCanonFill((state) => state.rejectLink);
+  if (links.length === 0) return null;
+  return (
+    <section>
+      <p className="kind">Appear together</p>
+      <ul className="recent">
+        {links.map((link) => (
+          <li key={`${link.left}-${link.right}`}>
+            <strong>
+              {link.left} and {link.right}
+            </strong>
+            <span className="quiet">
+              {" "}
+              {link.count} {link.count === 1 ? "scene" : "scenes"}
+              {link.sample ? ` · ${link.sample}` : ""}
+            </span>
+            <div className="actions">
+              <button className="ghost" type="button" onClick={() => void acceptLink(link)}>
+                Accept
+              </button>
+              <button className="texty" type="button" onClick={() => void rejectLink(link)}>
+                Reject
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function SetAside() {
   const dismissed = useCanonFill((state) => state.dismissed);
   const restore = useCanonFill((state) => state.restore);
-  if (dismissed.length === 0) return null;
+  const addStop = useCanonFill((state) => state.addStop);
+  const [word, setWord] = useState("");
   return (
     <details className="fill-aside">
       <summary>
         Set-aside names <span className="quiet">{dismissed.length}</span>
       </summary>
       <p className="quiet">
-        Names you rejected here or in Import. They are left out of every scan until you restore
-        them.
+        Names you rejected here or in Import, and words you add. They are left out of every scan
+        until you restore them. Hope, God, and Sunday are already left out.
       </p>
+      <form
+        className="field"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const next = word.trim();
+          if (!next) return;
+          setWord("");
+          void addStop(next);
+        }}
+      >
+        <span>Leave this word out</span>
+        <div className="actions">
+          <input
+            aria-label="Word to set aside"
+            value={word}
+            onChange={(event) => setWord(event.target.value)}
+          />
+          <button className="ghost" type="submit">
+            Add
+          </button>
+        </div>
+      </form>
       <ul className="recent">
         {[...dismissed].sort().map((name) => (
           <li key={name}>

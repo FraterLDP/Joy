@@ -58,6 +58,9 @@ mod tests {
             scene: None,
             label: None,
             group: None,
+            synopsis: None,
+            status: None,
+            labels: Vec::new(),
         }
     }
 
@@ -75,6 +78,32 @@ mod tests {
         let text = compose(&sample(), "").unwrap();
         let (_, body) = split_document(&text).unwrap();
         assert_eq!(body, "");
+    }
+
+    #[test]
+    fn keeps_format_version_files_that_have_no_synopsis() {
+        let legacy = "---\nid: scene-1\nkind: scene\ntitle: Harbor\nparent: chapter-1\norder: 2\ncreated: 2026-12-05T18:00:00Z\nupdated: 2026-12-05T18:00:00Z\nwords: 3\n---\nThe harbor.\n";
+        let (front, body) = split_document(legacy).unwrap();
+        assert_eq!(front.synopsis, None);
+        assert_eq!(front.status, None);
+        assert!(front.labels.is_empty());
+        assert_eq!(body, "The harbor.");
+        let again = compose(&front, &body).unwrap();
+        assert!(!again.contains("synopsis:"));
+        assert!(!again.contains("labels:"));
+    }
+
+    #[test]
+    fn round_trips_optional_scene_fields_and_omits_them_when_blank() {
+        let mut front = sample();
+        front.synopsis = Some("A light on the water.".into());
+        front.status = Some("draft".into());
+        front.labels = vec!["night".into(), "harbor".into()];
+        let text = compose(&front, "The harbor.").unwrap();
+        let (parsed, _) = split_document(&text).unwrap();
+        assert_eq!(parsed.synopsis.as_deref(), Some("A light on the water."));
+        assert_eq!(parsed.status.as_deref(), Some("draft"));
+        assert_eq!(parsed.labels, vec!["night", "harbor"]);
     }
 
     #[test]

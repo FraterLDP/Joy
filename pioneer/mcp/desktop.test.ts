@@ -13,7 +13,7 @@ function project() {
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, `---\n${front}\n---\n${body}`);
   };
-  writeFileSync(path.join(root, "joy.json"), JSON.stringify({ name: "Hallowed Veil" }));
+  writeFileSync(path.join(root, "joy.project.json"), JSON.stringify({ name: "Hallowed Veil" }));
   doc("series/s1/series.md", "id: s1\nkind: series\ntitle: The Hallowed Veil\norder: 0");
   doc("series/s1/books/b1/book.md", "id: b1\nkind: book\ntitle: Nemeton\nparent: s1\norder: 0");
   doc(
@@ -224,5 +224,33 @@ describe("Claude Desktop connector", () => {
     const doc = readFront(file);
     expect(doc?.front).toMatchObject({ id: "a", kind: "scene", title: "It's here" });
     expect(doc?.body).toBe("Body");
+  });
+
+  it("never shares a chapter sealed in Sanctuary, or a project in Sanctuary", () => {
+    const root = project();
+    const manifest = path.join(root, "joy.project.json");
+    writeFileSync(
+      manifest,
+      JSON.stringify({ name: "Hallowed Veil", ai: { sealedChapters: ["c1"] } }),
+    );
+    const sealed = "Sealed in Sanctuary";
+    expect(textOf(call(root, true, "get_chapter", { id: "c1" }))).toContain(sealed);
+    expect(textOf(call(root, true, "get_chapter", { id: "c1" }))).not.toContain("Maeve");
+    expect(textOf(call(root, true, "get_scene", { id: "sc1" }))).not.toContain("Maeve");
+    expect(textOf(call(root, true, "search_manuscript", { query: "lamp" }))).toBe(
+      "No scene contains that.",
+    );
+    expect(textOf(call(root, true, "get_binder"))).toContain("Arrival (sc1, sealed)");
+    const edit = call(root, true, "propose_scene_edit", {
+      scene_id: "sc1",
+      title: "Sharper",
+      edits: [{ find: "came down", replace: "stumbled down" }],
+    });
+    expect(edit.result.isError).toBe(true);
+
+    writeFileSync(manifest, JSON.stringify({ name: "Hallowed Veil", ai: { sanctuary: true } }));
+    const blocked = call(root, true, "get_binder");
+    expect(blocked.result.isError).toBe(true);
+    expect(textOf(blocked)).toContain("Sanctuary");
   });
 });

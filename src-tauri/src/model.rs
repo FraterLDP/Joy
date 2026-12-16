@@ -18,6 +18,8 @@ pub struct Features {
     pub secrets: bool,
     pub continuity: bool,
     pub focus_mode: bool,
+    #[serde(default = "preview_on")]
+    pub live_proofreading: bool,
     pub ai: bool,
 }
 
@@ -37,6 +39,7 @@ impl Default for Features {
             secrets: true,
             continuity: true,
             focus_mode: true,
+            live_proofreading: true,
             ai: false,
         }
     }
@@ -86,6 +89,8 @@ pub struct ProjectAi {
     pub allow_chat_in_focus: bool,
     #[serde(default)]
     pub dont_save_chat_history: bool,
+    #[serde(default)]
+    pub sealed_chapters: Vec<String>,
 }
 
 fn ai_off() -> String {
@@ -103,6 +108,7 @@ impl Default for ProjectAi {
             context: AiContext::default(),
             allow_chat_in_focus: false,
             dont_save_chat_history: false,
+            sealed_chapters: Vec::new(),
         }
     }
 }
@@ -119,6 +125,8 @@ pub struct Manifest {
     pub session_goal_words: u32,
     #[serde(default)]
     pub ai: ProjectAi,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dictionary: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -139,6 +147,15 @@ pub struct FrontMatter {
     pub label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
+    /// Optional scene synopsis. Omitted when empty so older files stay format version 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synopsis: Option<String>,
+    /// Optional scene status, in the writer's own words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// Optional scene labels. An empty list is omitted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -188,6 +205,21 @@ pub struct SceneContent {
     pub yjs_base64: Option<String>,
     pub notes: Vec<MarginNote>,
     pub snapshots: Vec<SnapshotMeta>,
+    #[serde(default)]
+    pub synopsis: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub labels: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneMetaCard {
+    pub id: String,
+    pub synopsis: String,
+    pub status: String,
+    pub labels: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -273,6 +305,8 @@ pub struct ProjectUpdate {
     pub last_scene_id: Option<String>,
     #[serde(default)]
     pub ai: Option<ProjectAi>,
+    #[serde(default)]
+    pub dictionary: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

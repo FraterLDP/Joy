@@ -38,6 +38,8 @@ interface SuggestionState {
     status: "accepted" | "rejected",
   ) => Promise<void>;
   setNote: (note: string) => void;
+  /** Drops suggestions from memory. The file in the project folder stays. */
+  clear: () => void;
 }
 
 export const useSuggestions = create<SuggestionState>((set, get) => {
@@ -360,6 +362,9 @@ export const useSuggestions = create<SuggestionState>((set, get) => {
     },
     setNote(note) {
       set({ note });
+    },
+    clear() {
+      set({ path: null, file: emptySuggestions(), note: "", busy: false });
     },
   };
 });

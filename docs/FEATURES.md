@@ -8,19 +8,26 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Zustand for UI and project state
 - [x] Tailwind and a small design system: warm paper palette, readable type, light and dark themes
 - [x] Left rail with Composition, Plot, World, and Brainstorm, able to hide completely
-- [x] Create a project folder and open an existing one
+- [x] Create a project folder, open an existing one, and close it from Settings back to the welcome screen. Closing saves the open scene first. The folder stays on disk
 - [x] On-disk layout: series, books, chapters, and scenes as Markdown with YAML front matter
 - [x] Yjs state saved beside each scene's Markdown
 - [x] SQLite search index in the project folder, rebuilt from files, queried through the Tauri SQL plugin
+- [x] Find and replace across scenes, with case, whole word, and project, book, or chapter scope. A preview lists the count in each scene and replaces only the checked matches. Each changed scene is snapshotted first, and the Markdown and editor state are written in the same step. The preview list is a plain placeholder.
 - [x] Distraction-free TipTap editor with autosave
 - [x] Binder tree for books, chapters, and scenes
+- [x] Delete a scene, chapter, or book into `.joy/trash/` and restore it, notes and snapshots included. The list in Settings is a plain placeholder.
+- [x] Split a scene at the cursor, merge it with the next scene (a snapshot is kept first, and margin notes stay with the text that still contains their quote), and duplicate a scene or chapter without its snapshots
 - [x] Drag to reorder within a parent and to move onto a new parent of the right kind
 - [x] Snapshots and a side-by-side compare
 - [x] Word count and a session word goal
+- [x] A book word target and optional deadline, and a plain count of words written each day in `.joy/history.json`. The day list is a placeholder.
 - [x] Margin notes on a text range
+- [x] Optional scene synopsis, status, and labels in front matter. Older files still open, and the format version stays 1. A chapter synopsis is the chapter's own text, which export already prints. Search includes these fields. The margin list is a plain placeholder.
+- [x] Manuscript outline lists each chapter and scene with its synopsis, word count, status, and labels, plus chapter and book totals. It uses the plot outline's list.
 - [x] Settings with a toggle for every module
 - [x] Export a book as Markdown and as DOCX
 - [x] Export the project folder as a zip
+- [x] Automatic local zip backups when a project opens or closes, into a chosen folder or the folder beside the project, keeping the last few
 - [x] Classic and pioneer build targets, with the AI module and network permission only on pioneer
 - [x] Vitest and `cargo test` for the data layer
 - [x] ESLint and Prettier
@@ -33,12 +40,12 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Auto-linking of names and aliases in the manuscript and in entries
 - [x] Backlinks ("mentioned in") on every entry
 - [x] Image maps with pins, layers, regions, and labels
-- [x] Pins linked to entries
+- [x] Pins linked to entries. A place in the wiki can be pinned on the first map, or on a new map named Places, from the entry itself
 - [x] Maps inside maps
 - [x] Timelines with a custom calendar
 - [x] Timeline events linked to entries and map locations
 - [x] Chronicle view that pans the map as the timeline moves
-- [x] Family trees and faction webs (React Flow)
+- [x] Family trees and faction webs (React Flow). A node keeps its place if the desk redraws while it is being dragged
 - [x] Secret and spoiler flags, hidden in a reader preview
 - [x] Procedural map draft from places in canon, still editable
 
@@ -47,7 +54,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Scene board with plotline rows and chapter or beat columns
 - [x] Cards with POV, goal, conflict, status, and custom fields
 - [x] Drag-and-drop cards, color coding, filters by character, place, or tag
-- [x] Beat templates: Hero's Journey, Three Act, a save-the-cat style sheet, Seven Point, and user-defined templates, in original wording
+- [x] Beat templates: Hero's Journey, Three Act, a save-the-cat style sheet, Seven Point, and user-defined templates, in original wording. The sheet lands on the plot line chosen beside it, which starts as the first line
 - [x] Outline view generated from the board
 - [x] Series view across books
 - [x] Add a card from any square on the board with its + button, in any plot line and chapter or in Unplaced. The new card opens in the editor with its title selected. Delete a card from the editor, with a confirm
@@ -57,8 +64,10 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 ## Phase 4 — Canon engine and continuity
 
 - [x] Import DOCX, PDF, TXT, Markdown, and images
-- [x] Split an imported manuscript into chapters by headings
+- [x] Split an imported manuscript into chapters by headings. The count says "1 chapter" or "2 chapters"
 - [x] Rules-based extraction with no AI: candidate names, aliases, facts from typed fields
+- [x] Split an imported manuscript into chapters by headings
+- [x] Rules-based extraction with no AI: candidate names, aliases, places (prepositions, land words, a small gazetteer), who appears in each scene, and who appears together. One-off names are left out. Hope, God, and Sunday are left out, and the writer can add words to that stop-list. Suggestions, with a mention count and a sample sentence, wait in the Fill from book review list until the writer accepts, edits, merges, or rejects them. Accepting a shared appearance can add a bond on the Appears-with graph. Plot is not summarized by these rules
 - [x] Review screen to accept, merge, or reject entities
 - [x] Fill from book (World desk): rescan the chapters already in the project, one book or every book, without uploading again. Name cards land in a review list with a type picker, the chapter each name first shows up in, and Accept, Edit, Merge, Reject, and Accept all of a type
 - [x] Set-aside names: names rejected in Import or Fill from book are listed with Restore and Restore all
@@ -66,8 +75,10 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Living series bible shared across the books in a series
 - [x] Continuity checker, Warning mode: flag contradictions inline and in a panel
 - [x] Continuity checker, Proactive mode: suggest fixes and keep open decisions
-- [x] Starter rules: conflicting attributes, a character appearing after their death, events out of order, a place spelled two ways, a progression contradicted by a later scene
+- [x] Starter rules: conflicting attributes, a character appearing after their death, events out of order, a place spelled two ways, a progression contradicted by a later scene. "Later" follows the book: series, then book, then chapter, then the scene inside that chapter
 - [x] Rewrite compare: canon changes between two versions of a book or chapter
+- [x] Starter rules: conflicting attributes, a character appearing after their death, events out of order, a place spelled two ways, a progression contradicted by a later scene
+- [x] Rewrite compare: canon changes between two versions of a book or chapter, and open continuity conflicts that touch the newer scene are listed beside the diff
 
 ## Phase 5 — Focus mode, first run, opening screen
 
@@ -77,7 +88,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] On exit, show what changed and offer to log new facts to the bible
 - [x] Optional ambience from original or properly licensed audio only
 - [x] First-run wizard: blank slate or import
-- [x] First-run choice of AI off, Vault, or Connected, and the choice can be skipped
+- [x] First-run choice of AI off, Vault, or Connected, and the choice can be skipped. Vault and Connected are written onto the new project: Vault only uses Ollama or LM Studio on this computer, and Connected only uses the writer's own provider keys
 - [x] Opening screen for an existing project: the map, key characters, and the last line written
 - [x] Gentle unlocks: offer a character card when a new name repeats, offer to pin a place when it is mentioned
 
@@ -85,14 +96,14 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 
 - [x] Classic build has no AI client. Pioneer keeps AI off until the writer turns it on for that project
 - [x] A preview of the text and canon that would be sent, with Send and Cancel. The preview can be turned off
-- [x] Sanctuary seals a project against AI, with no override
+- [x] Sanctuary seals a project against AI, with no override. A chapter can be sealed on its own from Settings, under AI. Chat, fill, plot drafts, and any other send that would include that chapter are blocked in the request itself, not only in the button
 - [x] API keys go to the operating system keychain, not the project, logs, or exports
 - [x] Privacy switch: Off, Vault (Ollama or LM Studio on this computer), Connected (the writer's own Anthropic or OpenAI key)
 - [x] Local connector on 127.0.0.1 with a token. Read tools for chapters, canon, timelines, the beat sheet, and continuity notes. Writes are suggestions, off until allowed
 - [x] Ask the bible, continuity questions, brainstorm prompts, margin notes, and a focus wrap-up. None of them edit the manuscript
 - [x] The writer can limit which books and chapters the model sees
-- [x] AI card fill (Fill from book): the model reads the chosen book chapter by chapter (long chapters in parts sized for the model) and proposes cards for every entry type the templates define, with aliases, filled fields, a short summary, and the chapter each fact came from. Cards that share a name or alias are merged across chapters. A card that names an existing entry is offered as an update that only fills empty fields and adds names, so nothing the writer wrote is replaced. One send preview covers the run: requests, chapters, parts, a token estimate, the instructions, and the first part. Progress shows while it runs, Stop ends it and keeps what was found, and nothing reaches the canon until the writer accepts it. Respects Sanctuary, the privacy switch, and the books, chapters, and entries the model may see. Secret entries are not sent
-- [x] Draft cards from chapters (Plot desk): the model reads the book on the board one chapter at a time and proposes plot cards with a title, point of view, goal, conflict, tags, the chapter, and a plot line. A card names an existing plot line or suggests a new one, which is only made if the writer accepts that card. Cards already on the board in that chapter are not offered again. Same send preview, progress, Stop, and gates as AI card fill. Only chapter text and plot line names are sent, no canon. Nothing lands on the board until the writer accepts it, and the manuscript is never changed. Classic has no button and no AI
+- [x] AI card fill (Fill from book): the model reads the chosen book chapter by chapter (long chapters in parts sized for the model) and proposes cards for every entry type the templates define, with aliases, filled fields, a short summary, and the chapter each fact came from. Cards that share a name or alias are merged across chapters. A card that names an existing entry is offered as an update that only fills empty fields and adds names, so nothing the writer wrote is replaced. One send preview covers the run: requests, chapters, parts, a token estimate, the instructions, and the first part. Progress shows while it runs, Stop ends it and keeps what was found, and nothing reaches the canon until the writer accepts it. Unaccepted cards stay in the project folder and come back when that project is opened again. Respects Sanctuary, the privacy switch, and the books, chapters, and entries the model may see. Secret entries are not sent
+- [x] Draft cards from chapters (Plot desk): the model reads the book on the board one chapter at a time and proposes plot cards with a title, point of view, goal, conflict, tags, the chapter, and a plot line. A card names an existing plot line or suggests a new one, which is only made if the writer accepts that card. Cards already on the board in that chapter are not offered again. Same send preview, progress, Stop, and gates as AI card fill. Only chapter text and plot line names are sent, no canon. Nothing lands on the board until the writer accepts it, and the manuscript is never changed. Unaccepted drafts stay in the project folder and come back when that project is opened again. Classic has no button and no AI
 - [ ] Speech-to-text and handwriting import. Not part of this pass
 - [ ] Character interviews as a separate desk. Brainstorm covers character, plot, and what-if questions
 
