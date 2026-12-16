@@ -60,6 +60,7 @@ export function BinderTree() {
   const mergeScene = useProject((state) => state.mergeScene);
   const duplicateNode = useProject((state) => state.duplicateNode);
   const exportBook = useProject((state) => state.exportBook);
+  const editChapter = useProject((state) => state.editChapter);
   const path = useProject((state) => state.opened?.path ?? "");
   const [compile, setCompile] = useState<CompileFile>(emptyCompile());
   const [closed, setClosed] = useState<Set<string>>(new Set());
@@ -173,6 +174,7 @@ export function BinderTree() {
               onSplit={() => void splitScene(node.id)}
               onMerge={() => void mergeScene(node.id)}
               onDuplicate={() => void duplicateNode(node.id)}
+              onEditChapter={() => void editChapter(node.id)}
               onImportVersion={(file) =>
                 void useVersionImport.getState().load(
                   {
@@ -209,6 +211,7 @@ function TreeRow({
   onSplit,
   onMerge,
   onDuplicate,
+  onEditChapter,
   onImportVersion,
 }: {
   node: NodeMeta;
@@ -228,6 +231,7 @@ function TreeRow({
   onSplit: () => void;
   onMerge: () => void;
   onDuplicate: () => void;
+  onEditChapter: () => void;
   onImportVersion: (file: File) => void;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } =
@@ -352,9 +356,14 @@ function TreeRow({
               </>
             ) : null}
             {node.kind === "chapter" ? (
-              <button type="button" onClick={(event) => closeMenu(event, onDuplicate)}>
-                Duplicate
-              </button>
+              <>
+                <button type="button" onClick={(event) => closeMenu(event, onEditChapter)}>
+                  Edit as one chapter
+                </button>
+                <button type="button" onClick={(event) => closeMenu(event, onDuplicate)}>
+                  Duplicate
+                </button>
+              </>
             ) : null}
             <button
               type="button"

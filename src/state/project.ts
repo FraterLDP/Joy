@@ -16,7 +16,7 @@ import type {
 } from "@/data/types";
 import type { TrashItem } from "@/data/trash";
 import { errorMessage } from "@/lib/message";
-import { holdEditor, readSceneSplit, releaseEditor } from "@/state/editorBridge";
+import { flushEditor, holdEditor, readSceneSplit, releaseEditor } from "@/state/editorBridge";
 import { projectApi, type ProjectApi } from "@/persistence/api";
 import {
   assignNotes,
@@ -44,6 +44,9 @@ interface ProjectState {
   compare: { id: string; label: string; body: string } | null;
   /** Bumped when the open scene's text was replaced from outside the editor, so it reloads. */
   sceneEpoch: number;
+  /** A chapter open as one document. Null when a single scene is open. */
+  editingChapterId: string | null;
+  editChapter: (id: string | null) => Promise<void>;
   /** Shows a scene whose text or notes changed outside the editor, and updates its word count. */
   sceneChanged: (scene: SceneContent, words: number) => void;
   /** Puts nodes created or moved outside the binder (an accepted new scene) into the tree. */
@@ -124,6 +127,7 @@ export const useProject = create<ProjectState>((set, get) => ({
   trash: [],
   compare: null,
   sceneEpoch: 0,
+  editingChapterId: null,
   history: emptyHistory(),
   sceneChanged(scene, words) {
     const opened = get().opened;
@@ -181,6 +185,7 @@ export const useProject = create<ProjectState>((set, get) => ({
         baselines: scene ? withSceneBaseline({}, scene, opened.nodes) : {},
         liveWords: scene ? (opened.nodes.find((node) => node.id === scene.id)?.wordCount ?? 0) : 0,
         compare: null,
+        editingChapterId: null,
         hits: [],
         trash: [],
         history: emptyHistory(),
@@ -212,6 +217,7 @@ export const useProject = create<ProjectState>((set, get) => ({
         baselines: scene ? withSceneBaseline({}, scene, opened.nodes) : {},
         liveWords: scene ? (opened.nodes.find((node) => node.id === scene.id)?.wordCount ?? 0) : 0,
         compare: null,
+        editingChapterId: null,
         hits: [],
         trash,
         history,
@@ -229,10 +235,14 @@ export const useProject = create<ProjectState>((set, get) => ({
       set({ busy: false, error: errorMessage(error) });
     }
   },
+  async editChapter(id) {
+    await flushEditor();
+    set({ editingChapterId: id, compare: null, error: null });
+  },
   async selectScene(id) {
     const opened = get().opened;
-    if (!opened || get().scene?.id === id) return;
-    set({ busy: true, error: null, compare: null });
+    if (!opened || (get().scene?.id === id && get().editingChapterId === null)) return;
+    set({ busy: true, error: null, compare: null, editingChapterId: null });
     try {
       const client = await api();
       const scene = await client.readScene(opened.path, id);
@@ -719,6 +729,7 @@ export const useProject = create<ProjectState>((set, get) => ({
         liveWords: 0,
         hits: [],
         compare: null,
+        editingChapterId: null,
         saveState: "saved",
         busy: false,
         error: null,

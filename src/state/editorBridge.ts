@@ -6,8 +6,14 @@
  */
 interface EditorHandle {
   sceneId: string;
+  /** When set, a hold for any of these scenes holds this editor. A chapter editor covers its scenes. */
+  covers?: (sceneId: string) => boolean;
   flush: () => Promise<void>;
   hold: (held: boolean) => void;
+}
+
+function coversScene(handle: EditorHandle, sceneId: string): boolean {
+  return handle.covers?.(sceneId) ?? handle.sceneId === sceneId;
 }
 
 let current: EditorHandle | null = null;
@@ -20,13 +26,13 @@ export function registerEditor(handle: EditorHandle): () => void {
 }
 
 export async function holdEditor(sceneId: string): Promise<void> {
-  if (current?.sceneId !== sceneId) return;
+  if (!current || !coversScene(current, sceneId)) return;
   await current.flush();
   current.hold(true);
 }
 
 export function releaseEditor(sceneId: string): void {
-  if (current?.sceneId === sceneId) current.hold(false);
+  if (current && coversScene(current, sceneId)) current.hold(false);
 }
 
 /** Writes the open scene to disk now, for example before the desk is closed, so the last sentence is on disk. */
