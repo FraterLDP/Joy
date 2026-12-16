@@ -582,6 +582,12 @@ input[type="radio"] {
   opacity: 1;
 }
 
+/* Each row is moved by a transform, so its open menu must lift the whole row above the rows after it. */
+.tree-row:has(details[open]) {
+  position: relative;
+  z-index: 30;
+}
+
 .tree-row.active:hover .tree-tools,
 .tree-row.active:focus-within .tree-tools {
   background: linear-gradient(90deg, transparent, var(--wash) 10px);
@@ -2970,4 +2976,115 @@ textarea {
 
 .claude-waiting {
   font-size: 12.5px;
+}
+
+/* ---------- Import a new version ---------- */
+
+.version-review {
+  padding: 1.25rem 0;
+}
+
+.version-review h2 {
+  margin: 0 0 0.25rem;
+}
+
+.version-counts {
+  color: var(--ink-soft);
+}
+
+.version-list {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.version-chapter {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  padding: 0.7rem 0.9rem;
+}
+
+.version-chapter.status-same {
+  opacity: 0.65;
+}
+
+.version-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.version-check {
+  flex: 0 0 1.1rem;
+}
+
+.version-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+}
+
+.version-status {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.status-changed .version-status {
+  color: var(--moss-ink);
+}
+
+.status-missing .version-status {
+  color: var(--clay-ink);
+}
+
+.version-note {
+  margin: 0.35rem 0 0 1.7rem;
+  font-size: 13px;
+}
+
+.version-chapter details {
+  margin: 0.4rem 0 0 1.7rem;
+}
+
+.version-chapter summary {
+  cursor: pointer;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.version-scene {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  margin: 0.8rem 0 0.3rem;
+}
+
+.version-diff {
+  margin-top: 0.5rem;
+  color: var(--prose);
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  max-height: 28rem;
+  overflow: auto;
+}
+
+.version-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 0;
+  background: var(--chrome);
+  border-top: 1px solid var(--line);
+}
+
+.version-actions .spacer {
+  flex: 1;
 }

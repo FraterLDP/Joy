@@ -19,6 +19,8 @@ import { usePopover } from "./usePopover";
 import { SceneEditor } from "./SceneEditor";
 import { SceneSynopsis } from "./SceneSynopsis";
 import { ManuscriptOutline } from "./ManuscriptOutline";
+import { VersionReview } from "./VersionReview";
+import { useVersionImport } from "@/state/versionImport";
 import { SceneSuggestions } from "./SuggestionCards";
 import { openSuggestions, suggestionsForScene } from "@/data/suggestions";
 import { useSuggestions } from "@/state/suggestions";
@@ -63,6 +65,7 @@ export function Composition() {
   );
   const [passed, setPassed] = useState<string[]>([]);
   const [outline, setOutline] = useState(false);
+  const reviewingVersion = useVersionImport((state) => state.target !== null);
   const offer = useMemo(() => {
     if (!scene) return null;
     const known = entries.map((entry) => ({
@@ -269,7 +272,14 @@ export function Composition() {
           />
         ) : null}
       </TopBar>
-      {outline && opened ? (
+      {reviewingVersion && opened ? (
+        <div className="work no-margin">
+          <div className="gutter" />
+          <div className="page-column compare-span">
+            <VersionReview />
+          </div>
+        </div>
+      ) : outline && opened ? (
         <ManuscriptOutline path={opened.path} nodes={opened.nodes} />
       ) : (
         <div className={hasMargin && scene && !compare ? "work" : "work no-margin"}>

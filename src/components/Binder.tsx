@@ -14,10 +14,11 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { childrenOf, planMove } from "@/data/tree";
 import type { NodeMeta } from "@/data/types";
 import { useProject } from "@/state/project";
+import { useVersionImport, VERSION_FILES } from "@/state/versionImport";
 
 const childKind: Record<string, string | undefined> = {
   series: "book",
@@ -130,6 +131,16 @@ export function BinderTree() {
               onSplit={() => void splitScene(node.id)}
               onMerge={() => void mergeScene(node.id)}
               onDuplicate={() => void duplicateNode(node.id)}
+              onImportVersion={(file) =>
+                void useVersionImport.getState().load(
+                  {
+                    kind: node.kind === "book" ? "book" : "chapter",
+                    id: node.id,
+                    title: node.title,
+                  },
+                  file,
+                )
+              }
             />
           ))}
         </SortableContext>
@@ -154,6 +165,7 @@ function TreeRow({
   onSplit,
   onMerge,
   onDuplicate,
+  onImportVersion,
 }: {
   node: NodeMeta;
   depth: number;
@@ -178,6 +190,7 @@ function TreeRow({
   onSplit: () => void;
   onMerge: () => void;
   onDuplicate: () => void;
+  onImportVersion: (file: File) => void;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } =
     useSortable({
@@ -190,10 +203,20 @@ function TreeRow({
   const [chapterHeadings, setChapterHeadings] = useState(true);
   const [frontMatter, setFrontMatter] = useState(true);
   const canAdd = childKind[node.kind] !== undefined;
+  const canImportVersion = node.kind === "book" || node.kind === "chapter";
+  const menuRef = useRef<HTMLDetailsElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   return (
     <div
       ref={setNodeRef}
       className={`tree-row kind-${node.kind}${active ? " active" : ""}`}
+      onContextMenu={(event) => {
+        // Right-click opens the same actions menu as the ··· button.
+        if (!menuRef.current) return;
+        event.preventDefault();
+        menuRef.current.open = true;
+        menuRef.current.querySelector<HTMLElement>("div button")?.focus();
+      }}
       style={{
         transform: CSS.Transform.toString(transform),
         transition,
@@ -248,12 +271,20 @@ function TreeRow({
         >
           ⋮⋮
         </button>
-        <details className="export">
+        <details className="export" ref={menuRef}>
           <summary aria-label={`Actions for ${node.title}`}>···</summary>
           <div>
             {canAdd ? (
               <button type="button" onClick={(event) => closeMenu(event, onAdd)}>
                 Add {childLabel[node.kind]}
+              </button>
+            ) : null}
+            {canImportVersion ? (
+              <button
+                type="button"
+                onClick={(event) => closeMenu(event, () => fileRef.current?.click())}
+              >
+                Import new version…
               </button>
             ) : null}
             {node.kind === "book" ? (
@@ -337,6 +368,21 @@ function TreeRow({
             </button>
           </div>
         </details>
+        {canImportVersion ? (
+          <input
+            ref={fileRef}
+            type="file"
+            hidden
+            accept={VERSION_FILES}
+            aria-label={`Import new version of ${node.title}`}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              menuRef.current?.removeAttribute("open");
+              if (file) onImportVersion(file);
+            }}
+          />
+        ) : null}
       </div>
     </div>
   );
