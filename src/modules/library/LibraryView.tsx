@@ -478,9 +478,9 @@ function LibraryDocumentEditor({
 
       {confirmDelete ? (
         <div className="library-confirm-delete" role="alert">
-          <span>Delete “{doc.title}” from the Library?</span>
+          <span>Move “{doc.title}” to the trash?</span>
           <button className="primary" type="button" onClick={() => void onDelete()}>
-            Confirm delete
+            Move to trash
           </button>
           <button className="ghost" type="button" onClick={() => setConfirmDelete(false)}>
             Cancel
@@ -497,7 +497,7 @@ function LibraryDocumentEditor({
             type="button"
             onClick={() => setConfirmDelete(true)}
           >
-            Delete
+            Move to trash
           </button>
         </div>
       )}

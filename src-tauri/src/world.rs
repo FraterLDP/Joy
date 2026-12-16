@@ -363,6 +363,13 @@ pub fn delete_entry(root: &Path, id: &str) -> AppResult<()> {
     ensure_project(root)?;
     safe_id(id)?;
     if let Some(path) = find_canon_file(root, id)? {
+        let title = read_entries(root)?
+            .into_iter()
+            .find(|entry| entry.id == id)
+            .map(|entry| entry.title)
+            .unwrap_or_else(|| "Entry".into());
+        let rel = relative_slash(root, &path)?;
+        crate::trash::stash(root, id, "canon", &title, None, "Canon", 0, &rel)?;
         let yjs = path.with_extension("yjs");
         fs::remove_file(path)?;
         if yjs.exists() {
@@ -398,6 +405,21 @@ pub fn delete_map(root: &Path, id: &str) -> AppResult<()> {
     safe_id(id)?;
     let dir = root.join("maps").join(id);
     if dir.exists() {
+        let title = read_maps(root)?
+            .into_iter()
+            .find(|map| map.id == id)
+            .map(|map| map.title)
+            .unwrap_or_else(|| "Map".into());
+        crate::trash::stash(
+            root,
+            id,
+            "map",
+            &title,
+            None,
+            "Maps",
+            0,
+            &format!("maps/{id}"),
+        )?;
         fs::remove_dir_all(dir)?;
     }
     Ok(())
@@ -575,6 +597,17 @@ pub struct ProseDoc {
     pub title: String,
     pub kind: String,
     pub body: String,
+}
+
+fn relative_slash(root: &Path, path: &Path) -> AppResult<String> {
+    let rel = path
+        .strip_prefix(root)
+        .map_err(|_| AppError::new("The trash record has a path Joy will not restore."))?;
+    Ok(rel
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/"))
 }
 
 fn canon_path(root: &Path, entry_type: &str, id: &str) -> PathBuf {
@@ -813,5 +846,65 @@ mod tests {
         assert_eq!(load_world(&root).unwrap().calendars.len(), 1);
         delete_entry(&root, "ada-voss").unwrap();
         assert!(load_world(&root).unwrap().entries.is_empty());
+    }
+
+    #[test]
+    fn trashing_an_entry_a_map_and_a_library_document_can_be_undone() {
+        use crate::library::{LibraryDocInput, create_library_doc, list_library};
+        use crate::project::{list_trash, restore_trash};
+
+        let dir = tempfile::tempdir().unwrap();
+        let project = create_project(dir.path(), "Trash desk").unwrap();
+        let root = PathBuf::from(&project.path);
+        write_entry(&root, &sample_entry(), Some(&STANDARD.encode(b"yjs"))).unwrap();
+        write_map(
+            &root,
+            &StoryMap {
+                id: "coast".into(),
+                title: "Coast".into(),
+                parent_id: None,
+                image_name: None,
+                layers: vec![],
+                pins: vec![],
+                regions: vec![],
+            },
+        )
+        .unwrap();
+        write_map_image(&root, "coast", "coast.png", &STANDARD.encode(b"png-bytes")).unwrap();
+        create_library_doc(
+            &root,
+            &LibraryDocInput {
+                title: "Harbor notes".into(),
+                tags: vec![],
+                source_file_name: None,
+                use_in_chat: true,
+                body: "The lamp.".into(),
+            },
+        )
+        .unwrap();
+        delete_entry(&root, "ada-voss").unwrap();
+        delete_map(&root, "coast").unwrap();
+        let library_id = list_library(&root).unwrap()[0].id.clone();
+        crate::library::delete_library_doc(&root, &library_id).unwrap();
+        assert!(load_world(&root).unwrap().entries.is_empty());
+        assert!(load_world(&root).unwrap().maps.is_empty());
+        assert!(list_library(&root).unwrap().is_empty());
+        assert!(!root.join("canon/character/ada-voss.md").exists());
+        let trashed = list_trash(&root).unwrap();
+        assert_eq!(trashed.len(), 3);
+        for item in trashed {
+            restore_trash(&root, &item.id).unwrap();
+        }
+        let world = load_world(&root).unwrap();
+        assert_eq!(world.entries[0].title, "Ada Voss");
+        assert_eq!(world.entries[0].body, "She arrives with the tide.");
+        assert!(root.join("canon/character/ada-voss.yjs").is_file());
+        assert_eq!(world.maps[0].title, "Coast");
+        let image = read_map_image(&root, "coast").unwrap().unwrap();
+        assert_eq!(STANDARD.decode(image.base64).unwrap(), b"png-bytes");
+        let docs = list_library(&root).unwrap();
+        assert_eq!(docs[0].title, "Harbor notes");
+        assert_eq!(docs[0].body, "The lamp.");
+        assert!(list_trash(&root).unwrap().is_empty());
     }
 }

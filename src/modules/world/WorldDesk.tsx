@@ -646,7 +646,7 @@ function EntryForm({
             </button>
           ) : null}
           <button className="texty" type="button" onClick={onDelete}>
-            Delete entry
+            Move to trash
           </button>
         </div>
       </article>

@@ -397,9 +397,9 @@ test("Classic Library stores guides offline, indexes search as Library, and conf
   await hit.click();
   await expect(page.getByLabel("Document title")).toHaveValue("Harbor Style Sheet");
 
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(page.getByText(/Delete “Harbor Style Sheet”/)).toBeVisible();
-  await page.getByRole("button", { name: "Confirm delete" }).click();
+  await page.getByRole("button", { name: "Move to trash", exact: true }).click();
+  await expect(page.getByText(/Move “Harbor Style Sheet” to the trash/)).toBeVisible();
+  await page.getByRole("button", { name: "Move to trash", exact: true }).click();
   await expect(page.getByRole("button", { name: /Harbor Style Sheet/ })).toHaveCount(0);
 });
 

@@ -134,7 +134,7 @@ export function MapPane() {
               }}
             />
             <button className="texty" type="button" onClick={() => void removeMap(map.id)}>
-              Delete map
+              Move to trash
             </button>
           </header>
           <MapToolbar

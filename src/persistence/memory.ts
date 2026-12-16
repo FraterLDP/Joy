@@ -15,6 +15,7 @@ import { normalizeAutoBackup, type AutoBackupSettings } from "@/data/autoBackup"
 import { emptyBoard, type BeatTemplate, type PlotBoard } from "@/data/plot";
 import { restoreParent, type TrashItem } from "@/data/trash";
 import { parseLabels, searchableSceneText } from "@/data/sceneMeta";
+import type { CanonEntry, StoryMap } from "@/data/worldTypes";
 import { memoryWorldMethods } from "./memoryWorld";
 
 /** Matches the Rust side and the binder, which names the next book "Book 2". */
@@ -63,6 +64,10 @@ interface MemoryTrash {
   nodes: NodeMeta[];
   bodies: [string, MemoryBody][];
   snapshots: [string, MemorySnapshot][];
+  canon?: CanonEntry;
+  map?: StoryMap;
+  mapImage?: { name: string; base64: string } | null;
+  library?: LibraryDoc;
 }
 
 interface MemoryProject {
@@ -162,6 +167,71 @@ function opened(path: string, project: MemoryProject): OpenedProject {
     nodes: project.nodes.map((item) => ({ ...item })),
     lastSceneId: project.lastSceneId,
   };
+}
+
+function stashDesk(
+  path: string,
+  title: string,
+  kind: "canon" | "map" | "library",
+  parentTitle: string,
+  nodeId: string,
+  extra: Pick<MemoryTrash, "canon" | "map" | "mapImage" | "library">,
+) {
+  const project = requireProject(path);
+  project.trash.push({
+    item: {
+      id: id(),
+      nodeId,
+      kind,
+      title,
+      parentId: null,
+      parentTitle,
+      order: 0,
+      deletedAt: stamp(),
+      relativePath: kind,
+    },
+    nodes: [],
+    bodies: [],
+    snapshots: [],
+    ...extra,
+  });
+}
+
+async function restoreDesk(path: string, record: MemoryTrash) {
+  if (record.canon) {
+    const world = await memoryWorldMethods.loadWorld(path);
+    if (world.entries.some((entry) => entry.id === record.canon?.id)) {
+      throw new Error("That item is already in the project.");
+    }
+    await memoryWorldMethods.writeEntry(path, record.canon);
+    return;
+  }
+  if (record.map) {
+    const world = await memoryWorldMethods.loadWorld(path);
+    if (world.maps.some((map) => map.id === record.map?.id)) {
+      throw new Error("That item is already in the project.");
+    }
+    await memoryWorldMethods.writeMap(path, record.map);
+    if (record.mapImage) {
+      await memoryWorldMethods.writeMapImage(
+        path,
+        record.map.id,
+        record.mapImage.name,
+        record.mapImage.base64,
+      );
+    }
+    return;
+  }
+  if (record.library) {
+    const project = requireProject(path);
+    if (project.library.has(record.library.id)) {
+      throw new Error("That item is already in the project.");
+    }
+    project.library.set(record.library.id, {
+      ...record.library,
+      tags: [...record.library.tags],
+    });
+  }
 }
 
 export const memoryApi: ProjectApi = {
@@ -414,6 +484,15 @@ export const memoryApi: ProjectApi = {
     const index = project.trash.findIndex((record) => record.item.id === trashId);
     if (index < 0) throw new Error("That is not in the trash.");
     const [record] = project.trash.splice(index, 1);
+    if (record.canon || record.map || record.library) {
+      try {
+        await restoreDesk(path, record);
+      } catch (error) {
+        project.trash.splice(index, 0, record);
+        throw error;
+      }
+      return project.nodes.map((node) => ({ ...node }));
+    }
     if (project.nodes.some((node) => node.id === record.item.nodeId)) {
       project.trash.splice(index, 0, record);
       throw new Error("That item is already in the project.");
@@ -633,10 +712,25 @@ export const memoryApi: ProjectApi = {
   },
   loadWorld: (path) => memoryWorldMethods.loadWorld(path),
   writeEntry: (path, entry) => memoryWorldMethods.writeEntry(path, entry),
-  deleteEntry: (path, id) => memoryWorldMethods.deleteEntry(path, id),
+  async deleteEntry(path, id) {
+    const entry = (await memoryWorldMethods.loadWorld(path)).entries.find((item) => item.id === id);
+    if (entry) stashDesk(path, entry.title, "canon", "Canon", entry.id, { canon: entry });
+    await memoryWorldMethods.deleteEntry(path, id);
+  },
   writeTemplates: (path, templates) => memoryWorldMethods.writeTemplates(path, templates),
   writeMap: (path, map) => memoryWorldMethods.writeMap(path, map),
-  deleteMap: (path, id) => memoryWorldMethods.deleteMap(path, id),
+  async deleteMap(path, id) {
+    const world = await memoryWorldMethods.loadWorld(path);
+    const map = world.maps.find((item) => item.id === id);
+    const image = await memoryWorldMethods.readMapImage(path, id);
+    if (map) {
+      stashDesk(path, map.title, "map", "Maps", map.id, {
+        map,
+        mapImage: image ? { name: image.name, base64: image.base64 } : null,
+      });
+    }
+    await memoryWorldMethods.deleteMap(path, id);
+  },
   writeMapImage: (path, id, fileName, bytesBase64) =>
     memoryWorldMethods.writeMapImage(path, id, fileName, bytesBase64),
   readMapImage: (path, id) => memoryWorldMethods.readMapImage(path, id),
@@ -796,8 +890,11 @@ export const memoryApi: ProjectApi = {
   },
   async deleteLibraryDoc(path, docId) {
     const project = requireProject(path);
-    if (!project.library.has(docId))
-      throw new Error("That library document is not in the project.");
+    const doc = project.library.get(docId);
+    if (!doc) throw new Error("That library document is not in the project.");
+    stashDesk(path, doc.title, "library", "Library", doc.id, {
+      library: { ...doc, tags: [...doc.tags] },
+    });
     project.library.delete(docId);
   },
   async listSlateSessions(path) {

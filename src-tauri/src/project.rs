@@ -63,7 +63,14 @@ pub fn create_project(parent: &Path, name: &str) -> AppResult<OpenedProject> {
         blank(&series_id, "series", &name, None, 0, &now),
         // The series carries the project name; the first book gets its own so the
         // binder does not list the same name twice.
-        blank(&book_id, "book", FIRST_BOOK_TITLE, Some(series_id.clone()), 0, &now),
+        blank(
+            &book_id,
+            "book",
+            FIRST_BOOK_TITLE,
+            Some(series_id.clone()),
+            0,
+            &now,
+        ),
         blank(
             &chapter_id,
             "chapter",
@@ -323,10 +330,22 @@ fn indexed_body(doc: &Stored) -> String {
         return doc.body.clone();
     }
     let mut extra = Vec::new();
-    if let Some(synopsis) = doc.front.synopsis.as_ref().map(|item| item.trim()).filter(|item| !item.is_empty()) {
+    if let Some(synopsis) = doc
+        .front
+        .synopsis
+        .as_ref()
+        .map(|item| item.trim())
+        .filter(|item| !item.is_empty())
+    {
         extra.push(synopsis.to_string());
     }
-    if let Some(status) = doc.front.status.as_ref().map(|item| item.trim()).filter(|item| !item.is_empty()) {
+    if let Some(status) = doc
+        .front
+        .status
+        .as_ref()
+        .map(|item| item.trim())
+        .filter(|item| !item.is_empty())
+    {
         extra.push(status.to_string());
     }
     for label in clean_labels(&doc.front.labels) {
@@ -585,6 +604,9 @@ pub fn list_trash(root: &Path) -> AppResult<Vec<crate::trash::TrashItem>> {
 
 pub fn restore_trash(root: &Path, trash_id: &str) -> AppResult<Vec<NodeMeta>> {
     let item = crate::trash::read_item(root, trash_id)?;
+    if matches!(item.kind.as_str(), "canon" | "map" | "library") {
+        return restore_desk_item(root, &item);
+    }
     let docs = scan_docs(root)?;
     if find(&docs, &item.node_id).is_ok() {
         return Err(AppError::new("That item is already in the project."));
@@ -617,8 +639,7 @@ pub fn restore_all_trash(root: &Path) -> AppResult<Vec<NodeMeta>> {
         let next = items.iter().find(|item| match &item.parent_id {
             None => true,
             Some(parent) => {
-                find(&docs, parent).is_ok()
-                    || !items.iter().any(|other| other.node_id == *parent)
+                find(&docs, parent).is_ok() || !items.iter().any(|other| other.node_id == *parent)
             }
         });
         let Some(next) = next else {
@@ -626,6 +647,19 @@ pub fn restore_all_trash(root: &Path) -> AppResult<Vec<NodeMeta>> {
         };
         restore_trash(root, &next.id)?;
     }
+    Ok(tree_nodes(&scan_docs(root)?))
+}
+
+fn restore_desk_item(root: &Path, item: &crate::trash::TrashItem) -> AppResult<Vec<NodeMeta>> {
+    let rel = crate::trash::safe_rel(&item.relative_path)?;
+    if root.join(&rel).exists() {
+        return Err(AppError::new("That item is already in the project."));
+    }
+    crate::trash::copy_back(root, item)?;
+    if !root.join(&rel).exists() {
+        return Err(AppError::new("The trashed files could not be read back."));
+    }
+    crate::trash::forget(root, &item.id)?;
     Ok(tree_nodes(&scan_docs(root)?))
 }
 
@@ -671,11 +705,17 @@ fn settle_restored(root: &Path, item: &crate::trash::TrashItem) -> AppResult<()>
     };
     let mut siblings: Vec<String> = docs
         .iter()
-        .filter(|doc| doc.front.kind == item.kind && doc.front.parent == parent && doc.front.id != item.node_id)
+        .filter(|doc| {
+            doc.front.kind == item.kind
+                && doc.front.parent == parent
+                && doc.front.id != item.node_id
+        })
         .map(|doc| doc.front.id.clone())
         .collect();
     siblings.sort_by_key(|id| find(&docs, id).map(|doc| doc.front.order).unwrap_or(0));
-    let at = usize::try_from(item.order.max(0)).unwrap_or(siblings.len()).min(siblings.len());
+    let at = usize::try_from(item.order.max(0))
+        .unwrap_or(siblings.len())
+        .min(siblings.len());
     siblings.insert(at, item.node_id.clone());
     for (index, id) in siblings.iter().enumerate() {
         find_mut(&mut docs, id)?.front.order = index as i64;
@@ -721,7 +761,9 @@ fn safe_project_rel(rel: &str) -> AppResult<PathBuf> {
     if rel.is_empty()
         || rel.starts_with('/')
         || rel.starts_with('\\')
-        || rel.split(['/', '\\']).any(|part| part == ".." || part == ".joy")
+        || rel
+            .split(['/', '\\'])
+            .any(|part| part == ".." || part == ".joy")
     {
         return Err(AppError::new(
             "The trash record has a path Joy will not restore.",
@@ -778,7 +820,11 @@ pub fn take_snapshot(root: &Path, scene_id: &str, label: &str) -> AppResult<Snap
     })
 }
 
-pub fn snapshot_chapter(root: &Path, chapter_id: &str, label: &str) -> AppResult<Vec<SnapshotMeta>> {
+pub fn snapshot_chapter(
+    root: &Path,
+    chapter_id: &str,
+    label: &str,
+) -> AppResult<Vec<SnapshotMeta>> {
     let docs = scan_docs(root)?;
     let chapter = find(&docs, chapter_id)?;
     if chapter.front.kind != "chapter" {
@@ -786,9 +832,7 @@ pub fn snapshot_chapter(root: &Path, chapter_id: &str, label: &str) -> AppResult
     }
     let mut scenes: Vec<String> = docs
         .iter()
-        .filter(|doc| {
-            doc.front.kind == "scene" && doc.front.parent.as_deref() == Some(chapter_id)
-        })
+        .filter(|doc| doc.front.kind == "scene" && doc.front.parent.as_deref() == Some(chapter_id))
         .map(|doc| doc.front.id.clone())
         .collect();
     scenes.sort();
@@ -1596,8 +1640,15 @@ mod tests {
         let project = create_project(dir.path(), "Reopen").unwrap();
         let root = PathBuf::from(&project.path);
         let scene = scene_id(&project);
-        write_scene(&root, &scene, "The lamp stayed lit.", 4, Some(&STANDARD.encode(b"ok")), &[])
-            .unwrap();
+        write_scene(
+            &root,
+            &scene,
+            "The lamp stayed lit.",
+            4,
+            Some(&STANDARD.encode(b"ok")),
+            &[],
+        )
+        .unwrap();
         drop(project);
         let opened = open_project(&root).unwrap();
         let again = read_scene(&root, &scene_id(&opened)).unwrap();
@@ -1664,7 +1715,8 @@ mod tests {
                 &format!("Chapter {index}"),
             )
             .unwrap();
-            let scene = create_node(&root, Some(chapter.id), "scene", &format!("Scene {index}")).unwrap();
+            let scene =
+                create_node(&root, Some(chapter.id), "scene", &format!("Scene {index}")).unwrap();
             write_scene(&root, &scene.id, &prose, 3_000, None, &[]).unwrap();
         }
         for index in 0..300 {
@@ -1700,7 +1752,11 @@ mod tests {
             .sum();
         assert_eq!(words, 120_000);
         assert_eq!(
-            opened.nodes.iter().filter(|node| node.kind == "chapter").count(),
+            opened
+                .nodes
+                .iter()
+                .filter(|node| node.kind == "chapter")
+                .count(),
             40
         );
         let bundle = crate::world::load_world(&root).unwrap();
@@ -1710,8 +1766,16 @@ mod tests {
             one_save.as_millis(),
             reopen.as_millis()
         );
-        assert!(one_save.as_millis() < 500, "one save took {} ms", one_save.as_millis());
-        assert!(reopen.as_millis() < 3_000, "reopen took {} ms", reopen.as_millis());
+        assert!(
+            one_save.as_millis() < 500,
+            "one save took {} ms",
+            one_save.as_millis()
+        );
+        assert!(
+            reopen.as_millis() < 3_000,
+            "reopen took {} ms",
+            reopen.as_millis()
+        );
     }
 
     #[test]
@@ -1719,8 +1783,20 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let project = create_project(dir.path(), "History").unwrap();
         let root = PathBuf::from(&project.path);
-        let book = project.nodes.iter().find(|node| node.kind == "book").unwrap().id.clone();
-        let chapter = project.nodes.iter().find(|node| node.kind == "chapter").unwrap().id.clone();
+        let book = project
+            .nodes
+            .iter()
+            .find(|node| node.kind == "book")
+            .unwrap()
+            .id
+            .clone();
+        let chapter = project
+            .nodes
+            .iter()
+            .find(|node| node.kind == "chapter")
+            .unwrap()
+            .id
+            .clone();
         let first = scene_id(&project);
         write_scene(&root, &first, "First line.", 2, None, &[]).unwrap();
         let second = create_node(&root, Some(chapter.clone()), "scene", "Scene 2").unwrap();
@@ -1772,14 +1848,21 @@ mod tests {
         assert_eq!(cards[0].labels, vec!["night", "harbor"]);
         assert_eq!(saved.body, "The harbor was quiet.");
         write_chapter_body(&root, &chapter, "The town before the storm.").unwrap();
-        assert_eq!(read_chapter_body(&root, &chapter).unwrap(), "The town before the storm.");
+        assert_eq!(
+            read_chapter_body(&root, &chapter).unwrap(),
+            "The town before the storm."
+        );
         let index = scan_index(&root).unwrap();
         let scene_doc = index.documents.iter().find(|doc| doc.id == scene).unwrap();
         assert!(scene_doc.body.contains("The harbor was quiet."));
         assert!(scene_doc.body.contains("A light on the water."));
         assert!(scene_doc.body.contains("draft"));
         assert!(scene_doc.body.contains("harbor"));
-        let chapter_doc = index.documents.iter().find(|doc| doc.id == chapter).unwrap();
+        let chapter_doc = index
+            .documents
+            .iter()
+            .find(|doc| doc.id == chapter)
+            .unwrap();
         assert_eq!(chapter_doc.body, "The town before the storm.");
         let cleared = write_scene_meta(&root, &scene, "  ", "", &[]).unwrap();
         assert!(cleared.synopsis.is_empty());
