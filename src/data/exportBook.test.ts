@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { bookToDocx, bookToEpub, bookToMarkdown, bookToPdf, exportFileName } from "./exportBook";
+import {
+  applyPreset,
+  bookToDocx,
+  bookToEpub,
+  bookToMarkdown,
+  bookToPdf,
+  COMPILE_PRESETS,
+  exportFileName,
+} from "./exportBook";
 import type { BookExport } from "./types";
 
 const book: BookExport = {
@@ -110,6 +118,70 @@ it("uses Windows-safe export names", () => {
   expect(exportFileName("A Book: A Story?", "docx")).toBe("A Book  A Story.docx");
   expect(exportFileName("CON", "pdf")).toBe("_CON.pdf");
   expect(exportFileName("...", "md")).toBe("book.md");
+});
+
+describe("compile presets", () => {
+  it("adds front and back pages and a preset's scene break without a network call", async () => {
+    const preset = applyPreset(
+      COMPILE_PRESETS.find((item) => item.id === "ebook")!,
+      {
+        penName: "A. Writer",
+        sceneBreaks: false,
+        chapterHeadings: true,
+        frontMatter: false,
+      },
+    );
+    const options = {
+      ...preset,
+      matter: {
+        dedication: "For Ada.",
+        copyright: "Copyright 2026.",
+        acknowledgments: "Thanks to the harbor.",
+        about: "Writes at night.",
+      },
+    };
+    const withTwo = {
+      ...book,
+      chapters: [
+        {
+          ...book.chapters[0]!,
+          scenes: [
+            book.chapters[0]!.scenes[0]!,
+            { title: "Scene 2", body: "Then the lamp went out." },
+          ],
+        },
+      ],
+    };
+    const markdown = bookToMarkdown(withTwo, options);
+    expect(markdown).toContain("by A. Writer");
+    expect(markdown.indexOf("## Dedication")).toBeLessThan(markdown.indexOf("## Chapter 1"));
+    expect(markdown).toContain("For Ada.");
+    expect(markdown).toContain("Copyright 2026.");
+    expect(markdown.indexOf("## Acknowledgments")).toBeGreaterThan(
+      markdown.indexOf("She kept walking."),
+    );
+    expect(markdown).toContain("Writes at night.");
+    expect(markdown).toContain("* * *");
+    expect(markdown).not.toContain("### Scene 1");
+    const print = applyPreset(
+      COMPILE_PRESETS.find((item) => item.id === "print")!,
+      options,
+    );
+    const pdf = await bookToPdf(withTwo, { ...print, matter: options.matter });
+    const task = getDocument({ data: pdf, useSystemFonts: false, disableFontFace: true });
+    try {
+      const document = await task.promise;
+      expect(document.numPages).toBeGreaterThan(1);
+      const first = await (await document.getPage(1)).getViewport({ scale: 1 });
+      expect(Math.round(first.width)).toBe(432);
+      expect(Math.round(first.height)).toBe(648);
+    } finally {
+      await task.destroy();
+    }
+    const epub = new TextDecoder().decode(bookToEpub(withTwo, options));
+    expect(epub).toContain("Dedication");
+    expect(epub).toContain("About the author");
+  });
 });
 
 describe("bookToDocx", () => {

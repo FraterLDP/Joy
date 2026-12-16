@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { memoryApi } from "@/persistence/memory";
+import { normalizeCompile } from "./compile";
+
+describe("compile file", () => {
+  it("keeps a book's pages and drops a blank or unknown preset", () => {
+    const file = normalizeCompile({
+      books: {
+        "book-1": {
+          preset: "print",
+          penName: " A. Writer ",
+          dedication: "For Ada.",
+          copyright: "Copyright 2026.",
+          acknowledgments: "",
+          about: "Lives by the harbor.",
+        },
+        blank: {
+          preset: "nope",
+          penName: "",
+          dedication: "  ",
+          copyright: "",
+          acknowledgments: "",
+          about: "",
+        },
+      },
+    });
+    expect(file.books["book-1"]).toMatchObject({
+      preset: "print",
+      penName: "A. Writer",
+      dedication: "For Ada.",
+    });
+    expect(file.books.blank).toBeUndefined();
+  });
+
+  it("treats a missing file as no choices", () => {
+    expect(normalizeCompile(null)).toEqual({ books: {} });
+  });
+
+  it("stores a book's pages in the project and reloads them", async () => {
+    const opened = await memoryApi.createProject("/tmp", "Compile");
+    const book = opened.nodes.find((node) => node.kind === "book");
+    expect(book).toBeTruthy();
+    await memoryApi.writeCompile(opened.path, {
+      books: {
+        [book!.id]: {
+          preset: "submission",
+          penName: "A. Writer",
+          dedication: "For Ada.",
+          copyright: "",
+          acknowledgments: "The readers.",
+          about: "",
+          sceneBreaks: true,
+          chapterHeadings: true,
+          frontMatter: true,
+          page: "letter",
+          sceneBreakMark: "#",
+        },
+      },
+    });
+    const loaded = await memoryApi.loadCompile(opened.path);
+    expect(loaded.books[book!.id]?.dedication).toBe("For Ada.");
+    expect(loaded.books[book!.id]?.preset).toBe("submission");
+  });
+});

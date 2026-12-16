@@ -4,11 +4,23 @@ import manuscriptFont from "@/assets/DejaVuSansMono.woff?inline";
 import { Document, HeadingLevel, Packer, PageBreak, Paragraph, TextRun } from "docx";
 import type { BookExport } from "./types";
 
+export interface MatterPages {
+  dedication: string;
+  copyright: string;
+  acknowledgments: string;
+  about: string;
+}
+
 export interface ManuscriptOptions {
   penName: string;
   sceneBreaks: boolean;
   chapterHeadings: boolean;
   frontMatter: boolean;
+  /** Omitted means the existing US Letter page. `trade` is 6 by 9 inches. */
+  page?: "letter" | "trade";
+  /** Mark between scenes when scene breaks are on. Omitted means "#". */
+  sceneBreakMark?: string;
+  matter?: Partial<MatterPages>;
 }
 
 export const defaultManuscript: ManuscriptOptions = {
@@ -17,6 +29,69 @@ export const defaultManuscript: ManuscriptOptions = {
   chapterHeadings: true,
   frontMatter: false,
 };
+
+export type CompilePresetId = "submission" | "ebook" | "print";
+
+export interface CompilePreset {
+  id: CompilePresetId;
+  name: string;
+  detail: string;
+  sceneBreaks: boolean;
+  chapterHeadings: boolean;
+  frontMatter: boolean;
+  page: "letter" | "trade";
+  sceneBreakMark: string;
+}
+
+/** Local compile shapes. Wording is Joy's, not a publisher's form. */
+export const COMPILE_PRESETS: CompilePreset[] = [
+  {
+    id: "submission",
+    name: "Standard manuscript",
+    detail: "A title page, chapter headings, a hash between scenes, and a US Letter page.",
+    sceneBreaks: true,
+    chapterHeadings: true,
+    frontMatter: true,
+    page: "letter",
+    sceneBreakMark: "#",
+  },
+  {
+    id: "ebook",
+    name: "Ebook",
+    detail: "Chapter headings and a spaced break between scenes, for a reflowing book.",
+    sceneBreaks: true,
+    chapterHeadings: true,
+    frontMatter: true,
+    page: "letter",
+    sceneBreakMark: "* * *",
+  },
+  {
+    id: "print",
+    name: "Print trim",
+    detail: "Chapter headings and a 6 by 9 inch page.",
+    sceneBreaks: true,
+    chapterHeadings: true,
+    frontMatter: true,
+    page: "trade",
+    sceneBreakMark: "#",
+  },
+];
+
+export function presetById(id: string): CompilePreset | null {
+  return COMPILE_PRESETS.find((preset) => preset.id === id) ?? null;
+}
+
+/** Applies a preset's page shape and keeps the pen name and front and back pages. */
+export function applyPreset(preset: CompilePreset, current: ManuscriptOptions): ManuscriptOptions {
+  return {
+    ...current,
+    sceneBreaks: preset.sceneBreaks,
+    chapterHeadings: preset.chapterHeadings,
+    frontMatter: preset.frontMatter,
+    page: preset.page,
+    sceneBreakMark: preset.sceneBreakMark,
+  };
+}
 
 export function exportFileName(title: string, format: "md" | "docx" | "epub" | "pdf"): string {
   const clean = Array.from(title, (char) =>
@@ -30,29 +105,51 @@ export function exportFileName(title: string, format: "md" | "docx" | "epub" | "
 }
 
 type Block =
-  | { kind: "title" | "byline" | "chapter" | "scene" | "break"; text: string }
-  | { kind: "prose"; text: string };
+  | { kind: "title" | "byline" | "chapter" | "scene" | "break" | "matter"; text: string }
+  | { kind: "prose"; text: string }
+  | { kind: "page" };
+
+function paragraphs(text: string): Block[] {
+  return text
+    .replace(/\r\n?/g, "\n")
+    .split(/\n{2,}/u)
+    .filter((paragraph) => paragraph.trim())
+    .map((paragraph) => ({ kind: "prose", text: paragraph }));
+}
+
+function matterSection(title: string, body: string | undefined): Block[] {
+  const text = body?.trim() ?? "";
+  if (!text) return [];
+  return [{ kind: "page" }, { kind: "matter", text: title }, ...paragraphs(text)];
+}
 
 function blocks(book: BookExport, options: ManuscriptOptions): Block[] {
+  const mark = options.sceneBreakMark?.trim() || "#";
   const out: Block[] = [{ kind: "title", text: book.title }];
   if (options.frontMatter && options.penName.trim()) {
     out.push({ kind: "byline", text: options.penName.trim() });
   }
+  out.push(
+    ...matterSection("Dedication", options.matter?.dedication),
+    ...matterSection("Copyright", options.matter?.copyright),
+  );
   for (const chapter of book.chapters) {
     if (options.chapterHeadings) out.push({ kind: "chapter", text: chapter.title });
     const synopsis = chapter.synopsis.trim();
     if (synopsis) out.push({ kind: "prose", text: synopsis });
     chapter.scenes.forEach((scene, index) => {
       if (options.sceneBreaks) {
-        if (index > 0) out.push({ kind: "break", text: "#" });
+        if (index > 0) out.push({ kind: "break", text: mark });
       } else {
         out.push({ kind: "scene", text: scene.title });
       }
-      for (const paragraph of scene.body.replace(/\r\n?/g, "\n").split(/\n{2,}/u)) {
-        if (paragraph.trim()) out.push({ kind: "prose", text: paragraph });
-      }
+      out.push(...paragraphs(scene.body));
     });
   }
+  out.push(
+    ...matterSection("Acknowledgments", options.matter?.acknowledgments),
+    ...matterSection("About the author", options.matter?.about),
+  );
   return out;
 }
 
@@ -64,9 +161,11 @@ export function bookToMarkdown(
   for (const block of blocks(book, options)) {
     if (block.kind === "title") lines.push(`# ${block.text}`, "");
     else if (block.kind === "byline") lines.push(`by ${block.text}`, "");
-    else if (block.kind === "chapter") lines.push(`## ${block.text}`, "");
+    else if (block.kind === "chapter" || block.kind === "matter")
+      lines.push(`## ${block.text}`, "");
     else if (block.kind === "scene") lines.push(`### ${block.text}`, "");
     else if (block.kind === "break") lines.push(block.text, "");
+    else if (block.kind === "page") lines.push("");
     else lines.push(block.text, "");
   }
   return `${lines
@@ -97,7 +196,7 @@ export async function bookToDocx(
         }),
       );
       children.push(new Paragraph({ children: [new PageBreak()] }));
-    } else if (block.kind === "chapter") {
+    } else if (block.kind === "chapter" || block.kind === "matter") {
       children.push(
         new Paragraph({
           heading: HeadingLevel.HEADING_1,
@@ -106,6 +205,8 @@ export async function bookToDocx(
           children: [new TextRun({ text: block.text, font: "Courier New", size: 24 })],
         }),
       );
+    } else if (block.kind === "page") {
+      continue;
     } else if (block.kind === "scene") {
       children.push(
         new Paragraph({
@@ -120,7 +221,7 @@ export async function bookToDocx(
         new Paragraph({
           alignment: "center",
           spacing: { before: 240, after: 240 },
-          children: [new TextRun({ text: "#", font: "Courier New", size: 24 })],
+          children: [new TextRun({ text: block.text, font: "Courier New", size: 24 })],
         }),
       );
     } else {
@@ -148,16 +249,17 @@ export function bookToEpub(
   const chapters: { id: string; title: string }[] = [];
   const xhtml = blocks(book, options)
     .map((block) => {
+      if (block.kind === "page") return "";
       const text = escapeXml(block.text);
       if (block.kind === "title") return `<h1 id="start">${text}</h1>`;
       if (block.kind === "byline") return `<p class="by">by ${text}</p>`;
-      if (block.kind === "chapter") {
+      if (block.kind === "chapter" || block.kind === "matter") {
         const id = `chapter-${chapters.length + 1}`;
         chapters.push({ id, title: text });
         return `<h2 id="${id}">${text}</h2>`;
       }
       if (block.kind === "scene") return `<h3>${text}</h3>`;
-      if (block.kind === "break") return `<p class="break">#</p>`;
+      if (block.kind === "break") return `<p class="break">${text}</p>`;
       return `<p>${text.replace(/\n/g, "<br/>")}</p>`;
     })
     .join("\n");
@@ -208,8 +310,18 @@ export async function bookToPdf(
   document.registerFontkit(fontkit);
   const font = await document.embedFont(manuscriptFont, { subset: true });
   const supported = new Set(font.getCharacterSet());
-  const lines: string[] = [];
+  const layout = pageLayout(options.page);
+  const pages: string[][] = [[]];
+  const pushLine = (line: string) => {
+    const current = pages[pages.length - 1] ?? [];
+    if (current.length >= layout.lines) pages.push([]);
+    pages[pages.length - 1]?.push(line);
+  };
   for (const block of blocks(book, options)) {
+    if (block.kind === "page") {
+      if ((pages[pages.length - 1]?.length ?? 0) > 0) pages.push([]);
+      continue;
+    }
     const text = (block.kind === "byline" ? `by ${block.text}` : block.text).normalize("NFC");
     for (const line of text.replaceAll("\t", "    ").split("\n")) {
       const unsupported = Array.from(line).find((char) => !supported.has(char.codePointAt(0)!));
@@ -218,18 +330,29 @@ export async function bookToPdf(
           `The PDF font cannot display “${unsupported}”. Export as DOCX, EPUB, or Markdown to keep that character.`,
         );
       }
-      lines.push(...wrap(line, 64));
+      for (const row of wrap(line, layout.width)) pushLine(row);
     }
-    if (block.kind !== "scene") lines.push("");
+    if (block.kind !== "scene") pushLine("");
   }
-  const linesPerPage = 40;
-  for (let index = 0; index < lines.length; index += linesPerPage) {
-    const page = document.addPage([612, 792]);
-    lines.slice(index, index + linesPerPage).forEach((line, row) => {
-      if (line) page.drawText(line, { x: 72, y: 720 - 16 * row, font, size: 12 });
+  const drawn = pages.some((page) => page.some((line) => line)) ? pages : [[]];
+  for (const lines of drawn) {
+    const page = document.addPage(layout.size);
+    lines.forEach((line, row) => {
+      if (line) page.drawText(line, { x: layout.x, y: layout.top - 16 * row, font, size: 12 });
     });
   }
   return document.save();
+}
+
+function pageLayout(page: ManuscriptOptions["page"]): {
+  size: [number, number];
+  width: number;
+  lines: number;
+  x: number;
+  top: number;
+} {
+  if (page === "trade") return { size: [432, 648], width: 44, lines: 32, x: 54, top: 576 };
+  return { size: [612, 792], width: 64, lines: 40, x: 72, top: 720 };
 }
 
 function wrap(line: string, width: number): string[] {

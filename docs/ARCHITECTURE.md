@@ -72,6 +72,7 @@ Phase 2 canon, maps, timelines, and graphs should land as new folders under `src
   .joy/
     index.sqlite
     ui.json         (last open scene)
+    compile.json    (optional compile preset and front and back pages, per book)
 ```
 
 `joy.project.json` holds the project id, name, format version, feature toggles, and the session word goal. Appearance (light, dark, or system) and whether the rail is hidden live on the device in `localStorage`, because they are properties of the screen, not of the book.
