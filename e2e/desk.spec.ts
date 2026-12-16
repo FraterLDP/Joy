@@ -540,6 +540,16 @@ test("preflight fixes straight quotes and double spaces, and undo puts them back
   await expect(page.getByLabel("Manuscript")).toContainText('"hello"');
 });
 
+test("a book font can be chosen for the export", async ({ page }) => {
+  await openDesk(page);
+  await page.locator('[aria-label="Actions for Book 1"]').click();
+  await expect(page.getByLabel("Body font")).toHaveValue("literata");
+  await expect(page.getByLabel("Heading font")).toHaveValue("source-sans-3");
+  await page.getByLabel("Body font").selectOption("eb-garamond");
+  await expect(page.getByLabel("Body font")).toHaveValue("eb-garamond");
+  await expect(page.getByText("Print PDF and EPUB.")).toBeVisible();
+});
+
 test("an interior can be chosen for the exported book", async ({ page }) => {
   await openDesk(page);
   await page.locator('[aria-label="Actions for Book 1"]').click();

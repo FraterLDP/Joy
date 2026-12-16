@@ -1,9 +1,11 @@
 import fontkit from "@pdf-lib/fontkit";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, type PDFFont, type PDFPage } from "pdf-lib";
 import manuscriptFont from "@/assets/DejaVuSansMono.woff?inline";
 import { Document, HeadingLevel, Packer, PageBreak, Paragraph, TextRun } from "docx";
+import { bookFontData, bookFontPackage, type BookFontFace } from "./bookFonts";
 import { interiorStyle } from "./interior";
-import { layoutPrint } from "./printBook";
+import { layoutPrint, type PrintBox, type PrintLine } from "./printBook";
+import { emphasisRuns, type EmphasisRun } from "./emphasis";
 import type { BookExport } from "./types";
 
 export interface MatterPages {
@@ -37,6 +39,13 @@ export interface ManuscriptOptions {
   };
   /** Plain interior for the EPUB and the print PDF. Omitted means Plain. */
   interior?: "plain" | "novel" | "compact";
+  /**
+   * Body face for the print PDF and the EPUB. Omitted means Literata.
+   * The manuscript page (no trim) stays the monospace proof face.
+   */
+  bodyFont?: string;
+  /** Chapter titles, running headers, and page numbers. Omitted means Source Sans 3. */
+  headingFont?: string;
 }
 
 export const defaultManuscript: ManuscriptOptions = {
@@ -259,10 +268,22 @@ export async function bookToDocx(
 }
 
 /** Book CSS lives inside the EPUB, not in the app. Kept plain on purpose. */
-function epubCss(style: ReturnType<typeof interiorStyle>): string {
+function epubCss(
+  style: ReturnType<typeof interiorStyle>,
+  bodyName: string,
+  bodyGeneric: string,
+  headingName: string,
+  headingGeneric: string,
+  fontRules: string,
+): string {
   return [
-    `body { font-family: serif; font-size: ${style.bodySize}pt; line-height: ${(style.leading / style.bodySize).toFixed(2)}; margin: 5%; }`,
-    `h1 { font-weight: normal; font-size: ${style.titleSize}pt; text-align: center; }`,
+    fontRules,
+    `body { font-family: "${bodyName}", ${bodyGeneric}; font-size: ${style.bodySize}pt; line-height: ${(style.leading / style.bodySize).toFixed(2)}; margin: 5%; }`,
+    `h1, h2 { font-family: "${headingName}", ${headingGeneric}; font-weight: normal; text-align: center; }`,
+    `h1 { font-size: ${style.titleSize}pt; }`,
+    `h2 { font-size: ${style.bodySize}pt; }`,
+    "em { font-style: italic; }",
+    "strong { font-weight: 700; }",
     "p.by, p.break { text-align: center; }",
     "p.break { margin: 1.4em 0; }",
     "nav ol { list-style: none; padding: 0; }",
@@ -285,6 +306,7 @@ export function bookToEpub(
   const title = escapeXml(book.title);
   const author = options.penName.trim();
   const style = interiorStyle(options.interior);
+  const fonts = bookFontPackage(options.bodyFont, options.headingFont);
   const mark = escapeXml(style.sceneBreak || options.sceneBreakMark?.trim() || "#");
   const docs: EpubDoc[] = [];
 
@@ -420,6 +442,9 @@ export function bookToEpub(
   const modified = new Date().toISOString().replace(/\.\d+Z$/, "Z");
   const manifest = [
     `<item id="style" href="style.css" media-type="text/css"/>`,
+    ...fonts.files.map(
+      (file) => `<item id="${file.id}" href="${file.href}" media-type="${file.mediaType}"/>`,
+    ),
     ...spine.map(
       (doc) =>
         `<item id="${doc.id}" href="${doc.href}" media-type="application/xhtml+xml"${doc.properties ? ` properties="${doc.properties}"` : ""}/>`,
@@ -437,7 +462,20 @@ export function bookToEpub(
       ),
     },
     { name: "OEBPS/content.opf", data: textBytes(opf) },
-    { name: "OEBPS/style.css", data: textBytes(epubCss(style)) },
+    {
+      name: "OEBPS/style.css",
+      data: textBytes(
+        epubCss(
+          style,
+          fonts.body.name,
+          fonts.body.generic,
+          fonts.heading.name,
+          fonts.heading.generic,
+          fonts.rules,
+        ),
+      ),
+    },
+    ...fonts.files.map((file) => ({ name: `OEBPS/${file.href}`, data: file.bytes })),
     ...spine.map((doc) => ({ name: `OEBPS/${doc.href}`, data: textBytes(doc.html) })),
   ];
   return zipStored(files);
@@ -447,9 +485,26 @@ function proseHtml(text: string, heading?: string): string {
   const parts: string[] = [];
   if (heading) parts.push(`<h1>${escapeXml(heading)}</h1>`);
   for (const paragraph of text.replace(/\r\n?/g, "\n").split(/\n{2,}/u)) {
-    if (paragraph.trim()) parts.push(`<p>${escapeXml(paragraph).replace(/\n/g, "<br/>")}</p>`);
+    if (!paragraph.trim()) continue;
+    const html = paragraph
+      .split("\n")
+      .map((line) => inlineHtml(line))
+      .join("<br/>");
+    if (html) parts.push(`<p>${html}</p>`);
   }
   return parts.join("\n");
+}
+
+function inlineHtml(text: string): string {
+  return emphasisRuns(text)
+    .map((run) => {
+      let piece = escapeXml(run.text);
+      if (!piece) return "";
+      if (run.italic) piece = `<em>${piece}</em>`;
+      if (run.bold) piece = `<strong>${piece}</strong>`;
+      return piece;
+    })
+    .join("");
 }
 
 function xhtmlPage(title: string, epubType: string, body: string): string {
@@ -464,29 +519,35 @@ export async function bookToPdf(
   document.setTitle(book.title);
   if (options.penName.trim()) document.setAuthor(options.penName.trim());
   document.registerFontkit(fontkit);
-  const font = await document.embedFont(manuscriptFont, { subset: true });
-  const supported = new Set(font.getCharacterSet());
   if (options.print?.trim) {
-    const layout = layoutPrint(book, options, (text, size) => font.widthOfTextAtSize(text, size));
-    for (const line of layout.sheets.flatMap((sheet) => sheet.lines)) {
-      assertGlyphs(line.text, supported);
-    }
+    const body = await embedFamily(document, options.bodyFont, "literata");
+    const heading = await embedFamily(document, options.headingFont, "source-sans-3");
+    const measure = (text: string, size: number) =>
+      Math.max(
+        body.regular.widthOfTextAtSize(text, size),
+        body.italic.widthOfTextAtSize(text, size),
+        body.bold.widthOfTextAtSize(text, size),
+        body.boldItalic.widthOfTextAtSize(text, size),
+      );
+    const layout = layoutPrint(book, options, measure);
+    const headingMeasure = (text: string, size: number) =>
+      heading.regular.widthOfTextAtSize(text, size);
     for (const [index, sheet] of layout.sheets.entries()) {
       const page = document.addPage([layout.pageWidth, layout.pageHeight]);
       const box = (index + 1) % 2 === 1 ? layout.recto : layout.verso;
       if (sheet.header) {
-        const header = fit(sheet.header, 9, box.right - box.left, (text, size) =>
-          font.widthOfTextAtSize(text, size),
-        );
-        page.drawText(header, { x: box.left, y: box.top - 10, font, size: 9 });
+        const header = fit(sheet.header, 9, box.right - box.left, headingMeasure);
+        assertGlyphs(header, heading.chars.get(heading.regular)!);
+        page.drawText(header, { x: box.left, y: box.top - 10, font: heading.regular, size: 9 });
       }
       if (sheet.number !== null) {
         const folio = String(sheet.number);
-        const folioWidth = font.widthOfTextAtSize(folio, 9);
+        const folioWidth = heading.regular.widthOfTextAtSize(folio, 9);
+        assertGlyphs(folio, heading.chars.get(heading.regular)!);
         page.drawText(folio, {
           x: (box.left + box.right - folioWidth) / 2,
           y: box.bottom + 2,
-          font,
+          font: heading.regular,
           size: 9,
         });
       }
@@ -495,14 +556,14 @@ export async function bookToPdf(
       sheet.lines.forEach((line, row) => {
         const y = start - leading * row;
         if (!line.text || y < box.bottom + 16) return;
-        const width = font.widthOfTextAtSize(line.text, line.size);
-        const x = line.align === "center" ? (box.left + box.right - width) / 2 : box.left;
-        page.drawText(line.text, { x, y, font, size: line.size });
+        drawBookLine(page, line, y, box, body, heading);
       });
     }
     if (layout.sheets.length === 0) document.addPage([layout.pageWidth, layout.pageHeight]);
     return document.save();
   }
+  const font = await document.embedFont(manuscriptFont, { subset: true });
+  const supported = new Set(font.getCharacterSet());
   const layout = pageLayout(options.page);
   const pages: string[][] = [[]];
   const pushLine = (line: string) => {
@@ -546,6 +607,75 @@ function pageLayout(page: ManuscriptOptions["page"]): {
 } {
   if (page === "trade") return { size: [432, 648], width: 44, lines: 32, x: 54, top: 576 };
   return { size: [612, 792], width: 64, lines: 40, x: 72, top: 720 };
+}
+
+interface EmbeddedFamily {
+  regular: PDFFont;
+  italic: PDFFont;
+  bold: PDFFont;
+  boldItalic: PDFFont;
+  chars: Map<PDFFont, Set<number>>;
+}
+
+async function embedFamily(
+  document: PDFDocument,
+  id: string | undefined,
+  fallback: string,
+): Promise<EmbeddedFamily> {
+  const cache = new Map<string, PDFFont>();
+  const load = async (face: BookFontFace) => {
+    const data = bookFontData(id || fallback, face);
+    const hit = cache.get(data);
+    if (hit) return hit;
+    const font = await document.embedFont(data, { subset: true });
+    cache.set(data, font);
+    return font;
+  };
+  const regular = await load("400");
+  const italic = await load("400i");
+  const bold = await load("700");
+  const boldItalic = await load("700i");
+  const chars = new Map<PDFFont, Set<number>>();
+  for (const font of [regular, italic, bold, boldItalic]) {
+    if (!chars.has(font)) chars.set(font, new Set(font.getCharacterSet()));
+  }
+  return { regular, italic, bold, boldItalic, chars };
+}
+
+function faceFor(family: EmbeddedFamily, run: EmphasisRun, heading: boolean): PDFFont {
+  if (heading) return family.regular;
+  if (run.bold && run.italic) return family.boldItalic;
+  if (run.bold) return family.bold;
+  if (run.italic) return family.italic;
+  return family.regular;
+}
+
+function drawBookLine(
+  page: PDFPage,
+  line: PrintLine,
+  y: number,
+  box: PrintBox,
+  body: EmbeddedFamily,
+  heading: EmbeddedFamily,
+) {
+  const family = line.role === "heading" ? heading : body;
+  const runs = line.runs?.length ? line.runs : [{ text: line.text, bold: false, italic: false }];
+  const visible = runs.filter((run) => run.text);
+  if (visible.length === 0) return;
+  for (const run of visible) {
+    const font = faceFor(family, run, line.role === "heading");
+    assertGlyphs(run.text, family.chars.get(font)!);
+  }
+  const width = visible.reduce((sum, run) => {
+    const font = faceFor(family, run, line.role === "heading");
+    return sum + font.widthOfTextAtSize(run.text, line.size);
+  }, 0);
+  let x = line.align === "center" ? (box.left + box.right - width) / 2 : box.left;
+  for (const run of visible) {
+    const font = faceFor(family, run, line.role === "heading");
+    page.drawText(run.text, { x, y, font, size: line.size });
+    x += font.widthOfTextAtSize(run.text, line.size);
+  }
 }
 
 function assertGlyphs(text: string, supported: Set<number>) {

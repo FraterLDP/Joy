@@ -151,4 +151,40 @@ describe("print pages", () => {
     );
     expect(epub).toContain("font-size: 10pt");
   });
+
+  it("drops emphasis marks and keeps the words", () => {
+    const layout = layoutPrint(
+      {
+        title: "Marks",
+        chapters: [
+          {
+            title: "Chapter 1",
+            synopsis: "",
+            scenes: [{ title: "Scene", body: "She *kept* walking and **then** stopped." }],
+          },
+        ],
+      },
+      {
+        penName: "",
+        sceneBreaks: false,
+        chapterHeadings: true,
+        frontMatter: false,
+        print: { trim: "6x9" },
+      },
+      (text) => text.length * 4,
+    );
+    const body = layout.sheets
+      .flatMap((sheet) => sheet.lines)
+      .filter((line) => line.role === "body");
+    expect(body.map((line) => line.text).join(" ")).toBe("She kept walking and then stopped.");
+    expect(
+      body.some((line) => line.runs?.some((run) => run.italic && run.text.includes("kept"))),
+    ).toBe(true);
+    expect(
+      body.some((line) => line.runs?.some((run) => run.bold && run.text.includes("then"))),
+    ).toBe(true);
+    expect(layout.sheets.some((sheet) => sheet.lines.some((line) => line.text.includes("*")))).toBe(
+      false,
+    );
+  });
 });

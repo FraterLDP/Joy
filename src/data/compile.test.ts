@@ -38,6 +38,33 @@ describe("compile file", () => {
     expect(file.books.blank).toBeUndefined();
   });
 
+  it("keeps a known book font and drops an unknown one", () => {
+    const file = normalizeCompile({
+      books: {
+        chosen: {
+          penName: "A. Writer",
+          bodyFont: "eb-garamond",
+          headingFont: "dejavu",
+        },
+        unknown: {
+          penName: "A. Writer",
+          bodyFont: "comic-sans",
+          headingFont: "alegreya",
+        },
+        defaults: {
+          bodyFont: "literata",
+          headingFont: "source-sans-3",
+        },
+      },
+    });
+    expect(file.books.chosen).toMatchObject({
+      bodyFont: "eb-garamond",
+      headingFont: "dejavu",
+    });
+    expect(file.books.unknown).toMatchObject({ bodyFont: "", headingFont: "alegreya" });
+    expect(file.books.defaults).toBeUndefined();
+  });
+
   it("treats a missing file as no choices", () => {
     expect(normalizeCompile(null)).toEqual({ books: {} });
   });
@@ -61,6 +88,8 @@ describe("compile file", () => {
           customWidth: 0,
           customHeight: 0,
           interior: "",
+          bodyFont: "",
+          headingFont: "",
           sceneBreaks: true,
           chapterHeadings: true,
           frontMatter: true,

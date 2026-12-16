@@ -72,7 +72,7 @@ Phase 2 canon, maps, timelines, and graphs should land as new folders under `src
   .joy/
     index.sqlite
     ui.json         (last open scene)
-    compile.json    (optional compile preset and front and back pages, per book)
+    compile.json    (optional compile preset, front and back pages, and book fonts, per book)
     collections.json (named lists of scenes, by hand or from a saved search)
 ```
 
