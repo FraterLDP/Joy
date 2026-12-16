@@ -520,6 +520,26 @@ test("live proofreading flags spelling and punctuation, applies and undoes fixes
   await expect(punctuationFlags).toHaveCount(0);
 });
 
+test("a saved collection keeps a scene and a search", async ({ page }) => {
+  await openDesk(page);
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.insertText("The harbor was quiet.");
+  await expect(page.getByText("Unsaved")).toBeVisible();
+  await expect(page.getByText("Saved")).toBeVisible();
+  await page.getByLabel("Collection name").fill("Harbor night");
+  await page.getByRole("button", { name: "Save this scene" }).click();
+  await page.getByRole("button", { name: /Harbor night/ }).click();
+  await expect(page.getByRole("button", { name: "Scene 1", exact: true }).last()).toBeVisible();
+  await page.getByRole("textbox", { name: "Manuscript" }).click();
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("Saved")).toBeVisible();
+  await page.getByRole("searchbox", { name: "Search" }).fill("harbor");
+  await expect(page.getByRole("button", { name: /The harbor was quiet/ })).toBeVisible();
+  await page.getByLabel("Collection name").fill("From the search");
+  await page.getByRole("button", { name: "Save this search" }).click();
+  await expect(page.getByRole("button", { name: /From the search/ })).toBeVisible();
+});
+
 test("split view shows another scene beside the page", async ({ page }) => {
   await openDesk(page);
   await page.getByLabel("Manuscript").click();

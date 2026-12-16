@@ -10,6 +10,7 @@ import type {
   SearchHit,
   SnapshotMeta,
 } from "@/data/types";
+import type { CollectionFile } from "@/data/collections";
 import type { CompileFile } from "@/data/compile";
 import type { AutoBackupSettings } from "@/data/autoBackup";
 import type { WritingHistory } from "@/data/history";
@@ -133,6 +134,9 @@ export interface ProjectApi {
   /** Compile presets and front and back pages. Missing file means no choices. */
   loadCompile(path: string): Promise<CompileFile>;
   writeCompile(path: string, file: CompileFile): Promise<CompileFile>;
+  /** Named lists of scenes. Missing file means none. */
+  loadCollections(path: string): Promise<CollectionFile>;
+  writeCollections(path: string, file: CollectionFile): Promise<CollectionFile>;
   /** Unaccepted Fill from book cards (`canon`) or plot drafts (`plot`). */
   loadReview(path: string, kind: ReviewKind): Promise<ReviewFile>;
   writeReview(path: string, kind: ReviewKind, file: ReviewFile): Promise<void>;

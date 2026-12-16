@@ -4,6 +4,7 @@ mod chat;
 #[path = "pioneer/chatgpt.rs"]
 mod chatgpt;
 mod backup;
+mod collections;
 mod compile;
 mod claude_desktop;
 mod keychain;
@@ -119,6 +120,8 @@ pub fn run() {
             commands::write_history,
             commands::load_compile,
             commands::write_compile,
+            commands::load_collections,
+            commands::write_collections,
             commands::write_asset,
             commands::keychain_set,
             commands::keychain_get,
