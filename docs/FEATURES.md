@@ -33,6 +33,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Settings with a toggle for every module
 - [x] Export a book as Markdown, DOCX, EPUB, or PDF, with local compile presets (standard manuscript, ebook, print trim) and optional dedication, copyright, acknowledgments, and about-the-author pages. Choices live in `.joy/compile.json`. The binder has no part level, so a chapter titled Part stays a chapter
 - [x] EPUB 3 for Kindle and other ebook stores: a title page, copyright, dedication, a contents document, one file per chapter, then acknowledgments, also by, and about the author when those pages have text. Scene breaks stay inside the chapter. No MOBI and no upload
+- [x] Print-ready PDF when a trim is chosen: 5×8, 5.25×8, 5.5×8.5, 6×9, or a custom size. Inside margin follows KDP's page-count table, with optional 0.125 in bleed. Chapters start on a right-hand page. Page numbers and running headers stay off chapter openings and blank pages. The font already in the app is embedded. Nothing is uploaded
 - [x] Export the project folder as a zip
 - [x] Automatic local zip backups when a project opens or closes, into a chosen folder or the folder beside the project, keeping the last few
 - [x] Classic and pioneer build targets, with the AI module and network permission only on pioneer

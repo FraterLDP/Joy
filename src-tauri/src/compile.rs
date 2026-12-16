@@ -21,7 +21,7 @@ fn hash_mark() -> String {
     "#".into()
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct BookCompile {
     #[serde(default)]
@@ -38,6 +38,14 @@ pub struct BookCompile {
     pub about: String,
     #[serde(default)]
     pub also_by: String,
+    #[serde(default)]
+    pub trim: String,
+    #[serde(default)]
+    pub bleed: bool,
+    #[serde(default)]
+    pub custom_width: f64,
+    #[serde(default)]
+    pub custom_height: f64,
     #[serde(default = "yes")]
     pub scene_breaks: bool,
     #[serde(default = "yes")]
@@ -50,7 +58,7 @@ pub struct BookCompile {
     pub scene_break_mark: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct CompileFile {
     #[serde(default)]
@@ -120,6 +128,21 @@ fn normalize(file: CompileFile) -> CompileFile {
             acknowledgments: clip(&book.acknowledgments),
             about: clip(&book.about),
             also_by: clip(&book.also_by),
+            trim: match book.trim.as_str() {
+                "5x8" | "5.25x8" | "5.5x8.5" | "6x9" | "custom" => book.trim,
+                _ => String::new(),
+            },
+            bleed: book.bleed,
+            custom_width: if book.custom_width.is_finite() && book.custom_width > 0.0 {
+                book.custom_width.min(20.0)
+            } else {
+                0.0
+            },
+            custom_height: if book.custom_height.is_finite() && book.custom_height > 0.0 {
+                book.custom_height.min(20.0)
+            } else {
+                0.0
+            },
             scene_breaks: book.scene_breaks,
             chapter_headings: book.chapter_headings,
             front_matter: book.front_matter,
@@ -133,6 +156,8 @@ fn normalize(file: CompileFile) -> CompileFile {
             && next.acknowledgments.trim().is_empty()
             && next.about.trim().is_empty()
             && next.also_by.trim().is_empty()
+            && next.trim.is_empty()
+            && !next.bleed
             && next.scene_breaks
             && next.chapter_headings
             && next.front_matter
@@ -166,6 +191,10 @@ mod tests {
             acknowledgments: String::new(),
             about: "Lives by the harbor.".into(),
             also_by: String::new(),
+            trim: String::new(),
+            bleed: false,
+            custom_width: 0.0,
+            custom_height: 0.0,
             scene_breaks: true,
             chapter_headings: true,
             front_matter: true,

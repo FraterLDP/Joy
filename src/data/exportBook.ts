@@ -2,6 +2,7 @@ import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument } from "pdf-lib";
 import manuscriptFont from "@/assets/DejaVuSansMono.woff?inline";
 import { Document, HeadingLevel, Packer, PageBreak, Paragraph, TextRun } from "docx";
+import { layoutPrint } from "./printBook";
 import type { BookExport } from "./types";
 
 export interface MatterPages {
@@ -23,6 +24,16 @@ export interface ManuscriptOptions {
   /** Mark between scenes when scene breaks are on. Omitted means "#". */
   sceneBreakMark?: string;
   matter?: Partial<MatterPages>;
+  /**
+   * When set, PDF uses a print-ready page instead of the plain manuscript page.
+   * Other formats ignore it.
+   */
+  print?: {
+    trim: "5x8" | "5.25x8" | "5.5x8.5" | "6x9" | "custom";
+    widthIn?: number;
+    heightIn?: number;
+    bleed?: boolean;
+  };
 }
 
 export const defaultManuscript: ManuscriptOptions = {
@@ -449,6 +460,42 @@ export async function bookToPdf(
   document.registerFontkit(fontkit);
   const font = await document.embedFont(manuscriptFont, { subset: true });
   const supported = new Set(font.getCharacterSet());
+  if (options.print?.trim) {
+    const layout = layoutPrint(book, options, (text, size) => font.widthOfTextAtSize(text, size));
+    for (const line of layout.sheets.flatMap((sheet) => sheet.lines)) {
+      assertGlyphs(line.text, supported);
+    }
+    for (const [index, sheet] of layout.sheets.entries()) {
+      const page = document.addPage([layout.pageWidth, layout.pageHeight]);
+      const box = (index + 1) % 2 === 1 ? layout.recto : layout.verso;
+      if (sheet.header) {
+        const header = fit(sheet.header, 9, box.right - box.left, (text, size) =>
+          font.widthOfTextAtSize(text, size),
+        );
+        page.drawText(header, { x: box.left, y: box.top - 10, font, size: 9 });
+      }
+      if (sheet.number !== null) {
+        const folio = String(sheet.number);
+        const folioWidth = font.widthOfTextAtSize(folio, 9);
+        page.drawText(folio, {
+          x: (box.left + box.right - folioWidth) / 2,
+          y: box.bottom + 2,
+          font,
+          size: 9,
+        });
+      }
+      const start = box.top - (sheet.kind === "text" ? 28 : 16);
+      sheet.lines.forEach((line, row) => {
+        const y = start - 16 * row;
+        if (!line.text || y < box.bottom + 16) return;
+        const width = font.widthOfTextAtSize(line.text, line.size);
+        const x = line.align === "center" ? (box.left + box.right - width) / 2 : box.left;
+        page.drawText(line.text, { x, y, font, size: line.size });
+      });
+    }
+    if (layout.sheets.length === 0) document.addPage([layout.pageWidth, layout.pageHeight]);
+    return document.save();
+  }
   const layout = pageLayout(options.page);
   const pages: string[][] = [[]];
   const pushLine = (line: string) => {
@@ -492,6 +539,29 @@ function pageLayout(page: ManuscriptOptions["page"]): {
 } {
   if (page === "trade") return { size: [432, 648], width: 44, lines: 32, x: 54, top: 576 };
   return { size: [612, 792], width: 64, lines: 40, x: 72, top: 720 };
+}
+
+function assertGlyphs(text: string, supported: Set<number>) {
+  const unsupported = Array.from(text.normalize("NFC")).find(
+    (char) => !supported.has(char.codePointAt(0)!),
+  );
+  if (unsupported) {
+    throw new Error(
+      `The PDF font cannot display “${unsupported}”. Export as DOCX, EPUB, or Markdown to keep that character.`,
+    );
+  }
+}
+
+function fit(
+  text: string,
+  size: number,
+  width: number,
+  measure: (text: string, size: number) => number,
+): string {
+  if (measure(text, size) <= width) return text;
+  let cut = text;
+  while (cut.length > 1 && measure(`${cut}…`, size) > width) cut = cut.slice(0, -1);
+  return `${cut}…`;
 }
 
 function wrap(line: string, width: number): string[] {

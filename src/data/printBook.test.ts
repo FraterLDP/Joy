@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import { bookToPdf } from "./exportBook";
+import { gutterInches, layoutPrint } from "./printBook";
+import type { BookExport } from "./types";
+
+const book: BookExport = {
+  title: "Lantern Glass",
+  chapters: [
+    {
+      title: "Chapter 1",
+      synopsis: "",
+      scenes: [
+        {
+          title: "Harbor",
+          body: Array.from({ length: 200 }, () => "The harbor was quiet.").join(" "),
+        },
+        { title: "Road", body: "Then the lamp went out." },
+      ],
+    },
+    {
+      title: "Chapter 2",
+      synopsis: "",
+      scenes: [{ title: "Night", body: "She kept the lamp." }],
+    },
+  ],
+};
+
+const measure = (text: string) => text.length * 6.6;
+
+describe("print pages", () => {
+  it("uses KDP's gutter table", () => {
+    expect(gutterInches(24)).toBe(0.375);
+    expect(gutterInches(150)).toBe(0.375);
+    expect(gutterInches(151)).toBe(0.5);
+    expect(gutterInches(301)).toBe(0.625);
+    expect(gutterInches(501)).toBe(0.75);
+    expect(gutterInches(701)).toBe(0.875);
+    expect(gutterInches(3)).toBe(0.375);
+  });
+
+  it("starts each chapter on a right-hand page and skips numbers there", () => {
+    const layout = layoutPrint(
+      book,
+      {
+        penName: "A. Writer",
+        sceneBreaks: true,
+        chapterHeadings: true,
+        frontMatter: true,
+        print: { trim: "6x9" },
+        matter: {
+          dedication: "For Ada.",
+          copyright: "Copyright 2026.",
+          acknowledgments: "",
+          about: "",
+        },
+      },
+      measure,
+    );
+    expect(layout.pageWidth).toBe(432);
+    expect(layout.pageHeight).toBe(648);
+    expect(layout.gutterIn).toBe(0.375);
+    expect(layout.outsideIn).toBe(0.25);
+    const openers = layout.sheets
+      .map((sheet, index) => ({ page: index + 1, sheet }))
+      .filter((item) => item.sheet.kind === "opener");
+    expect(openers.every((item) => item.page % 2 === 1)).toBe(true);
+    expect(openers.every((item) => item.sheet.number === null && item.sheet.header === "")).toBe(
+      true,
+    );
+    expect(
+      layout.sheets
+        .filter((sheet) => sheet.kind === "blank")
+        .every((sheet) => sheet.number === null),
+    ).toBe(true);
+    expect(layout.sheets.some((sheet) => sheet.header === "Lantern Glass")).toBe(true);
+    const titles = openers.map((item) => item.sheet.lines[0]?.text);
+    expect(titles).toContain("Chapter 1");
+    expect(titles).toContain("Chapter 2");
+  });
+
+  it("grows the page by the KDP bleed and keeps a 5 by 8 trim", async () => {
+    const bled = layoutPrint(
+      book,
+      {
+        penName: "",
+        sceneBreaks: true,
+        chapterHeadings: true,
+        frontMatter: false,
+        print: { trim: "5x8", bleed: true },
+      },
+      measure,
+    );
+    expect(bled.pageWidth).toBeCloseTo(5 * 72 + 9, 0);
+    expect(bled.pageHeight).toBeCloseTo(8 * 72 + 18, 0);
+    expect(bled.outsideIn).toBe(0.375);
+    const pdf = await bookToPdf(book, {
+      penName: "A. Writer",
+      sceneBreaks: true,
+      chapterHeadings: true,
+      frontMatter: true,
+      print: { trim: "5x8" },
+    });
+    expect(pdf[0]).toBe(0x25);
+    expect(pdf.byteLength).toBeGreaterThan(500);
+  });
+});
