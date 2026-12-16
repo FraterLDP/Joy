@@ -36,7 +36,8 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Print-ready PDF when a trim is chosen: 5×8, 5.25×8, 5.5×8.5, 6×9, or a custom size. Inside margin follows KDP's page-count table, with optional 0.125 in bleed. Chapters start on a right-hand page. Page numbers and running headers stay off chapter openings and blank pages. The chosen book font is embedded. Nothing is uploaded
 - [x] Check before export: straight quotes, double spaces, empty chapters and scenes, missing titles, a very long paragraph, images under 300 dpi or with an unknown size, and a missing copyright page. A plain checklist for KDP print, Kindle, and Apple, Kobo, and Google Play. Fix quotes and double spaces in one step, and undo it
 - [x] Three plain interiors for the EPUB and the print PDF: Plain, Novel (spaced scene break and a running header), and Compact (smaller type). They do not restyle the writing screen
-- [x] Body and heading fonts for the print PDF and the EPUB. The default body is Literata and the default headings are Source Sans 3. DejaVu Sans Mono stays available as a proof face. The manuscript page (no trim) stays monospace. The writing screen is unchanged. Faces are stored in the app
+- [x] Body and heading fonts for the print PDF and the EPUB. The default body is Literata and the default headings are Source Sans 3. DejaVu Sans Mono stays available as a proof face. The manuscript page (no trim) stays monospace. Faces are stored in the app
+- [x] The writing page can use one of those same faces, or stay on Newsreader. The choice and an optional size live on this computer, not in the book. Other screens stay as they are
 - [x] Export the project folder as a zip
 - [x] Automatic local zip backups when a project opens or closes, into a chosen folder or the folder beside the project, keeping the last few
 - [x] Classic and pioneer build targets, with the AI module and network permission only on pioneer

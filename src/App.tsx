@@ -20,12 +20,15 @@ import { useLibrary } from "@/state/library";
 import { usePlotFill } from "@/state/plotFill";
 import { useProject } from "@/state/project";
 import { useSlate } from "@/state/slate";
+import { applyWritingFont } from "@/data/writingFont";
 import { applyTheme, useUi } from "@/state/ui";
 import { useWorld } from "@/state/world";
 
 export function App() {
   const hydrate = useUi((state) => state.hydrate);
   const theme = useUi((state) => state.theme);
+  const writingFont = useUi((state) => state.writingFont);
+  const writingSize = useUi((state) => state.writingSize);
   const railHidden = useUi((state) => state.railHidden);
   const section = useUi((state) => state.section);
   const setSection = useUi((state) => state.setSection);
@@ -89,6 +92,10 @@ export function App() {
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
   }, [theme]);
+
+  useEffect(() => {
+    applyWritingFont(writingFont, writingSize);
+  }, [writingFont, writingSize]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

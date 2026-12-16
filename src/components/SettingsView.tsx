@@ -7,6 +7,7 @@ import { SuggestionReview } from "@/components/SuggestionReview";
 import type { Features } from "@/data/types";
 import { ImportReview } from "@/modules/canon/ImportReview";
 import { useProject } from "@/state/project";
+import { BOOK_TYPEFACES } from "@/data/bookFonts";
 import { useUi, type ThemeChoice } from "@/state/ui";
 
 const edition = import.meta.env.VITE_JOY_EDITION;
@@ -273,6 +274,10 @@ export function SettingsView() {
   const setTheme = useUi((state) => state.setTheme);
   const typewriter = useUi((state) => state.typewriter);
   const setTypewriter = useUi((state) => state.setTypewriter);
+  const writingFont = useUi((state) => state.writingFont);
+  const setWritingFont = useUi((state) => state.setWritingFont);
+  const writingSize = useUi((state) => state.writingSize);
+  const setWritingSize = useUi((state) => state.setWritingSize);
   const importRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // The first-run wizard's Import choice lands here, at the import panel.
@@ -315,6 +320,34 @@ export function SettingsView() {
           />{" "}
           Typewriter scrolling
         </label>
+        <label className="field">
+          <span>Writing font</span>
+          <select
+            aria-label="Writing font"
+            value={writingFont}
+            onChange={(event) => setWritingFont(event.target.value)}
+          >
+            <option value="">Newsreader</option>
+            {BOOK_TYPEFACES.map((face) => (
+              <option key={face.id} value={face.id}>
+                {face.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Writing size</span>
+          <select
+            aria-label="Writing size"
+            value={writingSize === 16 || writingSize === 22 ? String(writingSize) : "19"}
+            onChange={(event) => setWritingSize(Number(event.target.value))}
+          >
+            <option value="16">16</option>
+            <option value="19">19</option>
+            <option value="22">22</option>
+          </select>
+        </label>
+        <p className="quiet">The page you write on. Stored on this computer, not in the book.</p>
       </section>
       {groups.map((group) => (
         <section key={group.title}>

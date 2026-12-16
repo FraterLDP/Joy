@@ -76,7 +76,7 @@ Phase 2 canon, maps, timelines, and graphs should land as new folders under `src
     collections.json (named lists of scenes, by hand or from a saved search)
 ```
 
-`joy.project.json` holds the project id, name, format version, feature toggles, and the session word goal. Appearance (light, dark, or system) and whether the rail is hidden live on the device in `localStorage`, because they are properties of the screen, not of the book.
+`joy.project.json` holds the project id, name, format version, feature toggles, and the session word goal. Appearance (light, dark, or system), whether the rail is hidden, and the writing font live on the device in `localStorage`, because they are properties of the screen, not of the book.
 
 Every manuscript file is Markdown with YAML front matter:
 
