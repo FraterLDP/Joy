@@ -495,6 +495,7 @@ function BookCompileFields({
             ["copyright", "Copyright"],
             ["acknowledgments", "Acknowledgments"],
             ["about", "About the author"],
+            ["alsoBy", "Also by"],
           ] as const
         ).map(([key, label]) => (
           <label className="field" key={key}>

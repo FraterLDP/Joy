@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { epubPackageIssues } from "./epubPackage";
 import {
   applyPreset,
   bookToDocx,
@@ -78,7 +79,7 @@ describe("manuscript options", () => {
     expect(epubText).toContain("application/epub+zip");
     expect(epubText).toContain("The harbor was quiet.");
     expect(epubText).toContain('properties="nav"');
-    expect(epubText).toContain('href="story.xhtml#chapter-1"');
+    expect(epubText).toContain('href="chapter-1.xhtml"');
     expect(epubText).toContain('property="dcterms:modified"');
   });
 });
@@ -178,9 +179,17 @@ describe("compile presets", () => {
     } finally {
       await task.destroy();
     }
-    const epub = new TextDecoder().decode(bookToEpub(withTwo, options));
+    const epubBytes = bookToEpub(withTwo, {
+      ...options,
+      matter: { ...options.matter, alsoBy: "Other books." },
+    });
+    const epub = new TextDecoder().decode(epubBytes);
     expect(epub).toContain("Dedication");
     expect(epub).toContain("About the author");
+    expect(epub).toContain("Also by");
+    expect(epub).toContain("Other books.");
+    expect(epub).toContain('epub:type="bodymatter chapter"');
+    expect(epubPackageIssues(epubBytes)).toEqual([]);
   });
 });
 

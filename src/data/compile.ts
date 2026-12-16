@@ -8,6 +8,7 @@ export interface BookCompile {
   copyright: string;
   acknowledgments: string;
   about: string;
+  alsoBy: string;
   sceneBreaks: boolean;
   chapterHeadings: boolean;
   frontMatter: boolean;
@@ -34,6 +35,7 @@ export function emptyBookCompile(): BookCompile {
     copyright: "",
     acknowledgments: "",
     about: "",
+    alsoBy: "",
     sceneBreaks: true,
     chapterHeadings: true,
     frontMatter: true,
@@ -59,6 +61,7 @@ function oneBook(value: unknown): BookCompile | null {
     copyright: clip(raw.copyright),
     acknowledgments: clip(raw.acknowledgments),
     about: clip(raw.about),
+    alsoBy: clip(raw.alsoBy),
     sceneBreaks: raw.sceneBreaks !== false,
     chapterHeadings: raw.chapterHeadings !== false,
     frontMatter: raw.frontMatter !== false,
@@ -96,7 +99,8 @@ export function normalizeCompile(value: unknown): CompileFile {
       !next.dedication.trim() &&
       !next.copyright.trim() &&
       !next.acknowledgments.trim() &&
-      !next.about.trim();
+      !next.about.trim() &&
+      !next.alsoBy.trim();
     if (!blank) books[id] = next;
   }
   return { books };
@@ -108,5 +112,6 @@ export function matterFrom(book: BookCompile): MatterPages {
     copyright: book.copyright,
     acknowledgments: book.acknowledgments,
     about: book.about,
+    alsoBy: book.alsoBy,
   };
 }

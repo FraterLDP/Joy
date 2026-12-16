@@ -21,6 +21,7 @@ describe("compile file", () => {
           copyright: "",
           acknowledgments: "",
           about: "",
+          alsoBy: "",
         },
       },
     });
@@ -49,6 +50,7 @@ describe("compile file", () => {
           copyright: "",
           acknowledgments: "The readers.",
           about: "",
+          alsoBy: "",
           sceneBreaks: true,
           chapterHeadings: true,
           frontMatter: true,

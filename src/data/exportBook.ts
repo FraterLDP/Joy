@@ -9,6 +9,8 @@ export interface MatterPages {
   copyright: string;
   acknowledgments: string;
   about: string;
+  /** Optional. Omitted from the file when empty. */
+  alsoBy?: string;
 }
 
 export interface ManuscriptOptions {
@@ -242,62 +244,199 @@ export async function bookToDocx(
   return new Uint8Array(await (await Packer.toBlob(document)).arrayBuffer());
 }
 
+/** Book CSS lives inside the EPUB, not in the app. Kept plain on purpose. */
+const EPUB_CSS = [
+  "body { font-family: serif; line-height: 1.45; margin: 5%; }",
+  "h1 { font-weight: normal; text-align: center; }",
+  "p.by, p.break { text-align: center; }",
+  "p.break { margin: 1.4em 0; }",
+  "nav ol { list-style: none; padding: 0; }",
+].join("\n");
+
+interface EpubDoc {
+  id: string;
+  href: string;
+  title: string;
+  html: string;
+  properties?: string;
+  inToc: boolean;
+}
+
 export function bookToEpub(
   book: BookExport,
   options: ManuscriptOptions = defaultManuscript,
 ): Uint8Array {
-  const chapters: { id: string; title: string }[] = [];
-  const xhtml = blocks(book, options)
-    .map((block) => {
-      if (block.kind === "page") return "";
-      const text = escapeXml(block.text);
-      if (block.kind === "title") return `<h1 id="start">${text}</h1>`;
-      if (block.kind === "byline") return `<p class="by">by ${text}</p>`;
-      if (block.kind === "chapter" || block.kind === "matter") {
-        const id = `chapter-${chapters.length + 1}`;
-        chapters.push({ id, title: text });
-        return `<h2 id="${id}">${text}</h2>`;
-      }
-      if (block.kind === "scene") return `<h3>${text}</h3>`;
-      if (block.kind === "break") return `<p class="break">${text}</p>`;
-      return `<p>${text.replace(/\n/g, "<br/>")}</p>`;
-    })
-    .join("\n");
   const title = escapeXml(book.title);
+  const author = options.penName.trim();
+  const mark = escapeXml(options.sceneBreakMark?.trim() || "#");
+  const docs: EpubDoc[] = [];
+
+  const titleHtml = [`<h1>${title}</h1>`];
+  if (options.frontMatter && author) titleHtml.push(`<p class="by">by ${escapeXml(author)}</p>`);
+  docs.push({
+    id: "title",
+    href: "title.xhtml",
+    title: book.title,
+    html: xhtmlPage(book.title, "frontmatter titlepage", titleHtml.join("\n")),
+    inToc: false,
+  });
+
+  const matterPages: { id: string; href: string; title: string; type: string; text?: string }[] = [
+    {
+      id: "copyright",
+      href: "copyright.xhtml",
+      title: "Copyright",
+      type: "frontmatter copyright-page",
+      text: options.matter?.copyright,
+    },
+    {
+      id: "dedication",
+      href: "dedication.xhtml",
+      title: "Dedication",
+      type: "frontmatter dedication",
+      text: options.matter?.dedication,
+    },
+  ];
+  for (const page of matterPages) {
+    const text = page.text?.trim();
+    if (!text) continue;
+    docs.push({
+      id: page.id,
+      href: page.href,
+      title: page.title,
+      html: xhtmlPage(page.title, page.type, proseHtml(text, page.title)),
+      inToc: true,
+    });
+  }
+
+  const tocDocs: EpubDoc[] = [];
+  book.chapters.forEach((chapter, index) => {
+    const n = index + 1;
+    const heading = options.chapterHeadings ? `<h1>${escapeXml(chapter.title)}</h1>` : "";
+    const synopsis = chapter.synopsis.trim() ? `<p>${escapeXml(chapter.synopsis.trim())}</p>` : "";
+    const scenes = chapter.scenes
+      .map((scene, sceneIndex) => {
+        const bits: string[] = [];
+        if (options.sceneBreaks) {
+          if (sceneIndex > 0) bits.push(`<p class="break">${mark}</p>`);
+        } else if (scene.title.trim()) {
+          bits.push(`<h2>${escapeXml(scene.title)}</h2>`);
+        }
+        bits.push(proseHtml(scene.body));
+        return bits.join("\n");
+      })
+      .join("\n");
+    tocDocs.push({
+      id: `chapter-${n}`,
+      href: `chapter-${n}.xhtml`,
+      title: chapter.title || `Chapter ${n}`,
+      html: xhtmlPage(
+        chapter.title || `Chapter ${n}`,
+        "bodymatter chapter",
+        `${heading}\n${synopsis}\n${scenes}`,
+      ),
+      inToc: true,
+    });
+  });
+
+  const back: { id: string; href: string; title: string; type: string; text?: string }[] = [
+    {
+      id: "acknowledgments",
+      href: "acknowledgments.xhtml",
+      title: "Acknowledgments",
+      type: "backmatter acknowledgments",
+      text: options.matter?.acknowledgments,
+    },
+    {
+      id: "also-by",
+      href: "also-by.xhtml",
+      title: "Also by",
+      type: "backmatter",
+      text: options.matter?.alsoBy,
+    },
+    {
+      id: "about",
+      href: "about.xhtml",
+      title: "About the author",
+      type: "backmatter",
+      text: options.matter?.about,
+    },
+  ];
+  for (const page of back) {
+    const text = page.text?.trim();
+    if (!text) continue;
+    tocDocs.push({
+      id: page.id,
+      href: page.href,
+      title: page.title,
+      html: xhtmlPage(page.title, page.type, proseHtml(text, page.title)),
+      inToc: true,
+    });
+  }
+
+  const listed = [...docs.filter((doc) => doc.inToc), ...tocDocs];
+  const toc = listed
+    .map((doc) => `<li><a href="${doc.href}">${escapeXml(doc.title)}</a></li>`)
+    .join("");
+  const firstChapter = tocDocs.find((doc) => doc.id.startsWith("chapter-"));
+  const landmarks = [
+    `<li><a epub:type="titlepage" href="title.xhtml">${title}</a></li>`,
+    `<li><a epub:type="toc" href="nav.xhtml">Contents</a></li>`,
+    firstChapter
+      ? `<li><a epub:type="bodymatter" href="${firstChapter.href}">${escapeXml(firstChapter.title)}</a></li>`
+      : "",
+  ].join("");
+  const nav: EpubDoc = {
+    id: "nav",
+    href: "nav.xhtml",
+    title: "Contents",
+    properties: "nav",
+    inToc: true,
+    html: xhtmlPage(
+      "Contents",
+      "frontmatter toc",
+      `<nav epub:type="toc" id="toc"><h1>Contents</h1><ol>${toc}</ol></nav><nav epub:type="landmarks" hidden="hidden"><ol>${landmarks}</ol></nav>`,
+    ),
+  };
+  const spine = [...docs, nav, ...tocDocs];
   const editionId = `urn:uuid:${crypto.randomUUID()}`;
   const modified = new Date().toISOString().replace(/\.\d+Z$/, "Z");
-  const entries = chapters.length ? chapters : [{ id: "start", title }];
-  const toc = entries
-    .map(({ id, title }) => `<li><a href="story.xhtml#${id}">${title}</a></li>`)
-    .join("");
+  const manifest = [
+    `<item id="style" href="style.css" media-type="text/css"/>`,
+    ...spine.map(
+      (doc) =>
+        `<item id="${doc.id}" href="${doc.href}" media-type="application/xhtml+xml"${doc.properties ? ` properties="${doc.properties}"` : ""}/>`,
+    ),
+  ].join("");
+  const itemrefs = spine.map((doc) => `<itemref idref="${doc.id}"/>`).join("");
+  const creator = author ? `<dc:creator>${escapeXml(author)}</dc:creator>` : "";
+  const opf = `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" unique-identifier="uid" version="3.0" xml:lang="en"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="uid">${editionId}</dc:identifier><dc:title>${title}</dc:title><dc:language>en</dc:language><meta property="dcterms:modified">${modified}</meta>${creator}</metadata><manifest>${manifest}</manifest><spine>${itemrefs}</spine></package>`;
   const files = [
     { name: "mimetype", data: textBytes("application/epub+zip") },
     {
       name: "META-INF/container.xml",
       data: textBytes(
-        `<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`,
+        `<?xml version="1.0" encoding="utf-8"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`,
       ),
     },
-    {
-      name: "OEBPS/content.opf",
-      data: textBytes(
-        `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="uid">${editionId}</dc:identifier><dc:title>${title}</dc:title><dc:language>en</dc:language><meta property="dcterms:modified">${modified}</meta>${options.penName.trim() ? `<dc:creator>${escapeXml(options.penName.trim())}</dc:creator>` : ""}</metadata><manifest><item id="toc" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="story" href="story.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="story"/></spine></package>`,
-      ),
-    },
-    {
-      name: "OEBPS/nav.xhtml",
-      data: textBytes(
-        `<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en" xml:lang="en"><head><title>Contents</title></head><body><nav epub:type="toc" id="toc"><h1>Contents</h1><ol>${toc}</ol></nav></body></html>`,
-      ),
-    },
-    {
-      name: "OEBPS/story.xhtml",
-      data: textBytes(
-        `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head><title>${title}</title></head><body>${xhtml}</body></html>`,
-      ),
-    },
+    { name: "OEBPS/content.opf", data: textBytes(opf) },
+    { name: "OEBPS/style.css", data: textBytes(EPUB_CSS) },
+    ...spine.map((doc) => ({ name: `OEBPS/${doc.href}`, data: textBytes(doc.html) })),
   ];
   return zipStored(files);
+}
+
+function proseHtml(text: string, heading?: string): string {
+  const parts: string[] = [];
+  if (heading) parts.push(`<h1>${escapeXml(heading)}</h1>`);
+  for (const paragraph of text.replace(/\r\n?/g, "\n").split(/\n{2,}/u)) {
+    if (paragraph.trim()) parts.push(`<p>${escapeXml(paragraph).replace(/\n/g, "<br/>")}</p>`);
+  }
+  return parts.join("\n");
+}
+
+function xhtmlPage(title: string, epubType: string, body: string): string {
+  return `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en" xml:lang="en"><head><title>${escapeXml(title)}</title><link rel="stylesheet" type="text/css" href="style.css"/></head><body epub:type="${epubType}">${body}</body></html>`;
 }
 
 export async function bookToPdf(

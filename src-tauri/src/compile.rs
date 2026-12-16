@@ -36,6 +36,8 @@ pub struct BookCompile {
     pub acknowledgments: String,
     #[serde(default)]
     pub about: String,
+    #[serde(default)]
+    pub also_by: String,
     #[serde(default = "yes")]
     pub scene_breaks: bool,
     #[serde(default = "yes")]
@@ -117,6 +119,7 @@ fn normalize(file: CompileFile) -> CompileFile {
             copyright: clip(&book.copyright),
             acknowledgments: clip(&book.acknowledgments),
             about: clip(&book.about),
+            also_by: clip(&book.also_by),
             scene_breaks: book.scene_breaks,
             chapter_headings: book.chapter_headings,
             front_matter: book.front_matter,
@@ -129,6 +132,7 @@ fn normalize(file: CompileFile) -> CompileFile {
             && next.copyright.trim().is_empty()
             && next.acknowledgments.trim().is_empty()
             && next.about.trim().is_empty()
+            && next.also_by.trim().is_empty()
             && next.scene_breaks
             && next.chapter_headings
             && next.front_matter
@@ -161,6 +165,7 @@ mod tests {
             copyright: "Copyright 2026.".into(),
             acknowledgments: String::new(),
             about: "Lives by the harbor.".into(),
+            also_by: String::new(),
             scene_breaks: true,
             chapter_headings: true,
             front_matter: true,
