@@ -115,6 +115,39 @@ describe("planVersion", () => {
     expect(plans[1]!.scenes[0]!.after).toBe("New text here.");
   });
 
+  it("matches a numbered chapter whose name is on the next line of the file", () => {
+    const plans = planVersion(
+      [one("a", "Prologue", "Entirely older words."), one("b", "Chapter One", "Nothing shared.")],
+      splitManuscript(
+        "# Prologue\n\n# The Broken Lantern\n\nIt began small.\n\n# Chapter One\n\n# The Quiet Harbor\n\nA book stayed shut.",
+      ),
+    );
+    expect(plans.map((plan) => [plan.existingId, plan.status, plan.newTitle])).toEqual([
+      ["a", "changed", "Prologue: The Broken Lantern"],
+      ["b", "changed", "Chapter One: The Quiet Harbor"],
+    ]);
+  });
+
+  it("does not give a new chapter the place of an old one that uses the same words", () => {
+    const word = (n: number) => `word${n % 60}`;
+    // Three chapters built from one small vocabulary, each in its own order.
+    const prose = (step: number) =>
+      Array.from({ length: 400 }, (_, i) => word(i * step + ((i * i) % 7))).join(" ");
+    const plans = planVersion(
+      [one("a", "Chapter One", prose(7)), one("b", "Chapter Two", prose(11))],
+      [
+        { title: "Chapter 1A: Low Tide", body: prose(13) },
+        { title: "Chapter One: Dawn", body: `${prose(7)} And more.` },
+        { title: "Chapter Two: Dusk", body: `${prose(11)} And more.` },
+      ],
+    );
+    expect(plans.map((plan) => [plan.title, plan.status, plan.existingId])).toEqual([
+      ["Chapter 1A: Low Tide", "new", null],
+      ["Chapter One", "changed", "a"],
+      ["Chapter Two", "changed", "b"],
+    ]);
+  });
+
   it("notes a renamed chapter", () => {
     const plans = planVersion(
       [one("a", "Chapter 1: Dawn", "The sun rose over the long valley and the herd.")],

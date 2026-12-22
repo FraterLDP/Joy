@@ -177,7 +177,12 @@ export function VersionReview() {
                     restore it.
                   </p>
                 ) : null}
-                {plan.status === "changed" || plan.status === "new" ? (
+                {plan.status === "new" && !plan.body ? (
+                  <p className="quiet version-note">
+                    A heading with no text under it. Left out unless you tick it.
+                  </p>
+                ) : null}
+                {plan.status === "changed" || (plan.status === "new" && plan.body) ? (
                   <Expand label={plan.status === "new" ? "Show text" : "Show changes"}>
                     {() =>
                       plan.status === "new" ? (

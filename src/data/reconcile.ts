@@ -176,10 +176,17 @@ function titleKey(title: string): string {
 function titleTail(title: string): string {
   return titleKey(
     title.replace(
-      /^\s*(chapter|part|prologue|epilogue|interlude)\b\s*([0-9]+|[ivxlc]+|[a-z-]+)?\s*[:.\-–—]?\s*/i,
+      /^\s*(chapter|part|prologue|epilogue|interlude)\b\s*([0-9]+[a-z]?|[ivxlc]+|[a-z-]+)?\s*[:.\-–—]?\s*/i,
       "",
     ),
   );
+}
+
+/** "chapter one" from "Chapter One: The Quiet Harbor", or nothing for a title with no number. */
+function titleLabel(title: string): string {
+  const [label = "", ...name] = title.split(/\s*:\s*/);
+  const numbered = /^\s*(?:(?:chapter|part)\s+\S|prologue|epilogue|interlude)/i.test(label);
+  return numbered && (name.length || !titleTail(title)) ? titleKey(label) : "";
 }
 
 function words(text: string): Set<string> {
@@ -197,6 +204,45 @@ export function likeness(a: string, b: string): number {
 }
 
 const LIKE_ENOUGH = 0.3;
+/** Words in a row. Two chapters by one writer share most of their words, but few whole phrases. */
+const PHRASE = 4;
+const SAME_PHRASES = 0.08;
+/** Under this many words a text has too few phrases to tell by, so its words are compared. */
+const SHORT = 150;
+
+function phrases(text: string): { count: number; set: Set<string> } {
+  const list = looseKey(text).match(/[\p{L}\p{N}']+/gu) ?? [];
+  const set = new Set<string>();
+  for (let i = 0; i + PHRASE <= list.length; i += 1) set.add(list.slice(i, i + PHRASE).join(" "));
+  return { count: list.length, set };
+}
+
+/** Every pair of chapters that share enough of their text, the closest pair first. */
+function closest(
+  existing: { index: number; text: string }[],
+  imported: { index: number; text: string }[],
+): { from: number; to: number }[] {
+  const old = existing.map((item) => ({ ...item, ...phrases(item.text) }));
+  const where = new Map<string, number[]>();
+  old.forEach((item, j) => {
+    for (const phrase of item.set) where.set(phrase, [...(where.get(phrase) ?? []), j]);
+  });
+  const pairs: { from: number; to: number; score: number }[] = [];
+  for (const chapter of imported) {
+    const own = phrases(chapter.text);
+    const shared = old.map(() => 0);
+    for (const phrase of own.set) for (const j of where.get(phrase) ?? []) shared[j]! += 1;
+    old.forEach((item, j) => {
+      const short = own.count < SHORT || item.count < SHORT;
+      const score = short
+        ? likeness(chapter.text, item.text)
+        : shared[j]! / Math.min(own.set.size, item.set.size);
+      if (score >= (short ? LIKE_ENOUGH : SAME_PHRASES))
+        pairs.push({ from: chapter.index, to: item.index, score });
+    });
+  }
+  return pairs.sort((a, b) => b.score - a.score);
+}
 
 function chapterText(chapter: ExistingChapter): string {
   return chapter.scenes.map((scene) => scene.body).join("\n\n");
@@ -230,24 +276,35 @@ export function matchChapters(
   };
   pass(titleKey, true);
   pass(titleTail, true);
-  imported.forEach((chapter, i) => {
-    if (match[i] !== null) return;
-    let best = -1;
-    let score = LIKE_ENOUGH;
-    existing.forEach((item, j) => {
-      if (used.has(j)) return;
-      const like = likeness(chapter.body, chapterText(item));
-      if (like >= score) {
-        best = j;
-        score = like;
-      }
-    });
-    if (best >= 0) {
-      match[i] = best;
-      used.add(best);
-    }
-  });
+  // The closest pair goes first, so a new chapter cannot take the place of the real one.
+  const pairs = closest(
+    existing
+      .map((item, index) => ({ index, text: chapterText(item) }))
+      .filter((item) => !used.has(item.index)),
+    imported
+      .map((item, index) => ({ index, text: item.body }))
+      .filter((item) => match[item.index] === null && item.text),
+  );
+  for (const { from, to } of pairs) {
+    if (match[from] !== null || used.has(to)) continue;
+    match[from] = to;
+    used.add(to);
+  }
   pass(titleKey, false);
+  // The book says "Chapter 2" and the file "Chapter 2: The Ferry", or the other way round.
+  imported.forEach((chapter, i) => {
+    const label = titleLabel(chapter.title);
+    if (match[i] !== null || !label) return;
+    const found = existing.findIndex(
+      (item, j) =>
+        !used.has(j) &&
+        titleLabel(item.title) === label &&
+        (!titleTail(item.title) || !titleTail(chapter.title)),
+    );
+    if (found < 0) return;
+    match[i] = found;
+    used.add(found);
+  });
   return match;
 }
 
