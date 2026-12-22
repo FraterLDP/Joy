@@ -27,6 +27,7 @@ async function openDesk(page: Page) {
 
 async function openSettings(page: Page) {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "AI", exact: true }).click();
 }
 
 async function configureVault(page: Page) {
@@ -293,6 +294,7 @@ test("Pioneer imports into a new book and previews canon fill before saving a ca
   });
   await openDesk(page);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Import and backup", exact: true }).click();
   await page.getByLabel("Import a file").setInputFiles({
     name: "Courtyard.md",
     mimeType: "text/markdown",
@@ -301,6 +303,7 @@ test("Pioneer imports into a new book and previews canon fill before saving a ca
   await page.getByLabel("Add to book").selectOption({ label: "New book" });
   await page.getByRole("button", { name: "Add to this book" }).click();
   await expect(page.getByText("Added the chapters to this book.")).toBeVisible();
+  await page.getByRole("button", { name: "AI", exact: true }).click();
   await page.getByLabel("Where AI runs").selectOption("vault");
   await page.getByLabel("Model host").selectOption("ollama");
   await page.getByLabel("Model name").fill("story");

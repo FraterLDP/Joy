@@ -53,6 +53,36 @@ export function keepOwnParagraphs(before: string, after: string): string {
     .join("\n\n");
 }
 
+const isPicture = (paragraph: string) => readProse(paragraph).some((block) => block.image);
+
+/**
+ * Joy does not read pictures from a returned Word file, so one that is missing there was not
+ * deleted by the editor. Each goes back below the paragraph it followed in the book.
+ */
+export function keepOwnPictures(before: string, after: string): string {
+  const own = before.split(/\n\s*\n/).map((part) => part.trim());
+  const out = after.split(/\n\s*\n/).filter((part) => part.trim());
+  let words = 0;
+  let previous = "";
+  for (const paragraph of own) {
+    if (!paragraph) continue;
+    if (!paragraph.includes("](assets/") || !isPicture(paragraph)) {
+      words += 1;
+      previous = paragraph;
+      continue;
+    }
+    if (!out.includes(paragraph)) {
+      const beside = previous ? out.lastIndexOf(previous) : -1;
+      // A paragraph the editor rewrote is found by its place instead.
+      const pictures = out.slice(0, words).filter(isPicture).length;
+      const at = beside >= 0 ? beside + 1 : previous ? words + pictures : 0;
+      out.splice(Math.min(at, out.length), 0, paragraph);
+    }
+    previous = paragraph;
+  }
+  return out.join("\n\n");
+}
+
 const TOKEN =
   /<\/?(?:u|span)\b[^>]*>|\s*\n[^\S\n]*\n\s*(?:>[ \t]?)*|^(?:>[ \t]?)+|&(?:amp|lt|gt|quot|nbsp);|\\[^\w\s]|\s+|[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*|[^\s]/gu;
 const ENTITY: Record<string, string> = {

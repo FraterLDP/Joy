@@ -5,6 +5,7 @@ import { isSceneBreak } from "./sceneBreaks";
 import {
   joinPieces,
   keepOwnParagraphs,
+  keepOwnPictures,
   plainWords,
   versionPieces,
   type VersionPiece,
@@ -317,7 +318,7 @@ export function updatePlan(
   const bodies = alignScenes(chapter.scenes, text);
   const scenes = chapter.scenes.map((scene, i) => {
     const before = tidy(scene.body);
-    const wanted = keepOwnParagraphs(before, bodies[i] ?? "");
+    const wanted = keepOwnPictures(before, keepOwnParagraphs(before, bodies[i] ?? ""));
     const pieces = before === wanted ? [] : versionPieces(scene.id, before, wanted, changes);
     const changed = pieces.some((piece) => piece.kind === "edit");
     return {

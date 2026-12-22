@@ -3,12 +3,15 @@ import { useRef, useState } from "react";
 import { Backups } from "@/components/Backups";
 import { AiSettings, aiAvailable } from "@joy/ai";
 import { AppUpdates } from "@/components/AppUpdates";
+import { ReportProblem } from "@/components/ReportProblem";
 import { SuggestionReview } from "@/components/SuggestionReview";
 import type { Features, SpellingVariety } from "@/data/types";
 import { ImportReview } from "@/modules/canon/ImportReview";
 import { useProject } from "@/state/project";
 import { BOOK_TYPEFACES } from "@/data/bookFonts";
-import { useUi, type ThemeChoice } from "@/state/ui";
+import { useDrive } from "@/state/drive";
+import { useSuggestions } from "@/state/suggestions";
+import { useUi, type SettingsPage, type ThemeChoice } from "@/state/ui";
 
 function TrashList() {
   const trash = useProject((state) => state.trash);
@@ -122,58 +125,66 @@ function BookGoalFields() {
   );
 }
 
-const groups: { title: string; items: { key: keyof Features; label: string; detail: string }[] }[] =
-  [
-    {
-      title: "Writing",
-      items: [
-        {
-          key: "marginNotes",
-          label: "Margin notes",
-          detail: "Notes on a sentence, kept beside the page.",
-        },
-        {
-          key: "snapshots",
-          label: "Snapshots",
-          detail: "Save a copy of a scene and compare it later.",
-        },
-        {
-          key: "sessionGoals",
-          label: "Session goals",
-          detail: "A quiet word goal for this sitting.",
-        },
-        { key: "wordCount", label: "Word count", detail: "Show how long the scene is." },
-        {
-          key: "liveProofreading",
-          label: "Live proofreading",
-          detail: "Flag likely spelling, grammar, and punctuation slips as you type, offline.",
-        },
-      ],
-    },
-    {
-      title: "Desks",
-      items: [
-        { key: "plot", label: "Plot", detail: "The board of scenes and beats." },
-        { key: "world", label: "World", detail: "The desk for people, places, and maps." },
-        {
-          key: "brainstorm",
-          label: "Brainstorm",
-          detail: "Ask an AI model questions beside the manuscript.",
-        },
-      ],
-    },
-    {
-      title: "More tools",
-      items: [
-        { key: "maps", label: "Maps", detail: "Image maps, pins, and places." },
-        { key: "timelines", label: "Timelines", detail: "Events on a calendar you define." },
-        { key: "relationships", label: "Relationships", detail: "Family trees and faction webs." },
-        { key: "secrets", label: "Secrets", detail: "Hide spoilers in a reader preview." },
-        { key: "continuity", label: "Continuity", detail: "Flag contradictions in the story." },
-        { key: "focusMode", label: "Focus mode", detail: "One kind of work at a time." },
-      ],
-    },
-  ];
+interface ToggleGroup {
+  title: string;
+  page: SettingsPage;
+  items: { key: keyof Features; label: string; detail: string }[];
+}
+
+const groups: ToggleGroup[] = [
+  {
+    title: "While you write",
+    page: "writing",
+    items: [
+      {
+        key: "marginNotes",
+        label: "Margin notes",
+        detail: "Notes on a sentence, kept beside the page.",
+      },
+      {
+        key: "snapshots",
+        label: "Snapshots",
+        detail: "Save a copy of a scene and compare it later.",
+      },
+      {
+        key: "sessionGoals",
+        label: "Session goals",
+        detail: "A quiet word goal for this sitting.",
+      },
+      { key: "wordCount", label: "Word count", detail: "Show how long the scene is." },
+      {
+        key: "liveProofreading",
+        label: "Live proofreading",
+        detail: "Flag likely spelling, grammar, and punctuation slips as you type, offline.",
+      },
+    ],
+  },
+  {
+    title: "Desks",
+    page: "desks",
+    items: [
+      { key: "plot", label: "Plot", detail: "The board of scenes and beats." },
+      { key: "world", label: "World", detail: "The desk for people, places, and maps." },
+      {
+        key: "brainstorm",
+        label: "Brainstorm",
+        detail: "Ask an AI model questions beside the manuscript.",
+      },
+    ],
+  },
+  {
+    title: "Inside the desks",
+    page: "desks",
+    items: [
+      { key: "maps", label: "Maps", detail: "Image maps, pins, and places." },
+      { key: "timelines", label: "Timelines", detail: "Events on a calendar you define." },
+      { key: "relationships", label: "Relationships", detail: "Family trees and faction webs." },
+      { key: "secrets", label: "Secrets", detail: "Hide spoilers in a reader preview." },
+      { key: "continuity", label: "Continuity", detail: "Flag contradictions in the story." },
+      { key: "focusMode", label: "Focus mode", detail: "One kind of work at a time." },
+    ],
+  },
+];
 
 export function SettingsView({ phone = false }: { phone?: boolean }) {
   const opened = useProject((state) => state.opened);
@@ -196,6 +207,10 @@ export function SettingsView({ phone = false }: { phone?: boolean }) {
   const setWritingFont = useUi((state) => state.setWritingFont);
   const writingSize = useUi((state) => state.writingSize);
   const setWritingSize = useUi((state) => state.setWritingSize);
+  const page = useUi((state) => state.settingsPage);
+  const setPage = useUi((state) => state.setSettingsPage);
+  const suggested = useSuggestions((state) => state.file.items.length > 0);
+  const drive = useDrive((state) => state.status.available);
   if (!opened) return null;
   const features = opened.manifest.features;
 
@@ -205,213 +220,278 @@ export function SettingsView({ phone = false }: { phone?: boolean }) {
     void updateFeatures({ ...features, [key]: !current });
   }
 
+  // A group with nothing in it on this device is not offered.
+  const pages: { id: SettingsPage; label: string }[] = [
+    { id: "writing", label: "Writing" },
+    { id: "project", label: "This project" },
+    { id: "desks", label: "Desks" },
+    ...(phone && !drive
+      ? []
+      : [{ id: "files" as const, label: phone ? "Google Drive" : "Import and backup" }]),
+    ...(!phone && (aiAvailable() || suggested)
+      ? [{ id: "ai" as const, label: aiAvailable() ? "AI" : "Suggestions" }]
+      : []),
+    { id: "help", label: "Help" },
+  ];
+  const shown = pages.some((item) => item.id === page) ? page : "writing";
+  const toggles = groups
+    .filter((group) => group.page === shown)
+    .map((group) => (
+      <section key={group.title}>
+        <h2>{group.title}</h2>
+        {group.items.map((item) => {
+          // Nothing about AI shows in the edition without it.
+          if (item.key === "brainstorm" && !aiAvailable()) return null;
+          const enabled =
+            item.key === "liveProofreading"
+              ? (features.liveProofreading ?? true)
+              : Boolean(features[item.key]);
+          return (
+            <div className="toggle" key={item.key}>
+              <div>
+                <strong>{item.label}</strong>
+                <div className="quiet">{item.detail}</div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-label={item.label}
+                aria-checked={enabled}
+                onClick={() => toggle(item.key)}
+              >
+                {enabled ? "On" : "Off"}
+              </button>
+            </div>
+          );
+        })}
+      </section>
+    ));
+
   return (
     <div className="settings">
       <h1>Settings</h1>
-      <p className="lede">
-        Turn a desk off and its files stay where they are. Composition stays available.
-      </p>
-      <section>
-        <h2>Appearance</h2>
-        <label className="field">
-          <span>Theme</span>
-          <select value={theme} onChange={(event) => setTheme(event.target.value as ThemeChoice)}>
-            <option value="system">Match this {phone ? "phone" : "computer"}</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
-        </label>
-        <label className="quiet">
-          <input
-            type="checkbox"
-            checked={typewriter}
-            aria-label="Typewriter scrolling"
-            onChange={(event) => setTypewriter(event.target.checked)}
-          />{" "}
-          Typewriter scrolling
-        </label>
-        <label className="quiet">
-          <input
-            type="checkbox"
-            checked={smartQuotes}
-            onChange={(event) => useUi.getState().setSmartQuotes(event.target.checked)}
-          />{" "}
-          Curly quotes and long dashes as I type
-        </label>
-        <label className="field">
-          <span>Writing font</span>
-          <select
-            aria-label="Writing font"
-            value={writingFont}
-            onChange={(event) => setWritingFont(event.target.value)}
+      <div className="segmented settings-pages" role="group" aria-label="Settings groups">
+        {pages.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={shown === item.id}
+            onClick={() => setPage(item.id)}
           >
-            <option value="">Newsreader</option>
-            {BOOK_TYPEFACES.map((face) => (
-              <option key={face.id} value={face.id}>
-                {face.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>Writing size</span>
-          <select
-            aria-label="Writing size"
-            value={writingSize === 16 || writingSize === 22 ? String(writingSize) : "19"}
-            onChange={(event) => setWritingSize(Number(event.target.value))}
-          >
-            <option value="16">16</option>
-            <option value="19">19</option>
-            <option value="22">22</option>
-          </select>
-        </label>
-        <p className="quiet">
-          The page you write on. Stored on this {phone ? "phone" : "computer"}, not in the book.
-        </p>
-      </section>
-      {groups.map((group) => (
-        <section key={group.title}>
-          <h2>{group.title}</h2>
-          {group.items.map((item) => {
-            // Nothing about AI shows in the edition without it.
-            if (item.key === "brainstorm" && !aiAvailable()) return null;
-            const enabled =
-              item.key === "liveProofreading"
-                ? (features.liveProofreading ?? true)
-                : Boolean(features[item.key]);
-            return (
-              <div className="toggle" key={item.key}>
-                <div>
-                  <strong>{item.label}</strong>
-                  <div className="quiet">{item.detail}</div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-label={item.label}
-                  aria-checked={enabled}
-                  onClick={() => toggle(item.key)}
-                >
-                  {enabled ? "On" : "Off"}
-                </button>
-              </div>
-            );
-          })}
-        </section>
-      ))}
-      {phone ? null : (
+            {item.label}
+          </button>
+        ))}
+      </div>
+      {shown === "writing" ? (
         <>
-          <div id="import">
-            <ImportReview />
+          <section>
+            <h2>Appearance</h2>
+            <label className="field">
+              <span>Theme</span>
+              <select
+                value={theme}
+                onChange={(event) => setTheme(event.target.value as ThemeChoice)}
+              >
+                <option value="system">Match this {phone ? "phone" : "computer"}</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select>
+            </label>
+            <label className="quiet settings-check">
+              <input
+                type="checkbox"
+                checked={typewriter}
+                aria-label="Typewriter scrolling"
+                onChange={(event) => setTypewriter(event.target.checked)}
+              />{" "}
+              Typewriter scrolling
+            </label>
+            <label className="quiet settings-check">
+              <input
+                type="checkbox"
+                checked={smartQuotes}
+                onChange={(event) => useUi.getState().setSmartQuotes(event.target.checked)}
+              />{" "}
+              Curly quotes and long dashes as I type
+            </label>
+            <label className="field">
+              <span>Writing font</span>
+              <select
+                aria-label="Writing font"
+                value={writingFont}
+                onChange={(event) => setWritingFont(event.target.value)}
+              >
+                <option value="">Newsreader</option>
+                {BOOK_TYPEFACES.map((face) => (
+                  <option key={face.id} value={face.id}>
+                    {face.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Writing size</span>
+              <select
+                aria-label="Writing size"
+                value={writingSize === 16 || writingSize === 22 ? String(writingSize) : "19"}
+                onChange={(event) => setWritingSize(Number(event.target.value))}
+              >
+                <option value="16">16</option>
+                <option value="19">19</option>
+                <option value="22">22</option>
+              </select>
+            </label>
+            <p className="quiet">
+              The page you write on. Stored on this {phone ? "phone" : "computer"}, not in the book.
+            </p>
+          </section>
+
+          {toggles}
+          <section>
+            <h2>Spelling</h2>
+            <p className="quiet">These two belong to this project, and travel with it.</p>
+            <label className="field">
+              <span>English spelling</span>
+              <select
+                value={opened.manifest.spelling || "any"}
+                onChange={(event) => void updateSpelling(event.target.value as SpellingVariety)}
+              >
+                <option value="any">American or British</option>
+                <option value="american">American (color, gray)</option>
+                <option value="british">British (colour, grey)</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>Custom dictionary</span>
+              <input
+                ref={dictionaryInput}
+                aria-label="Add a dictionary word"
+                placeholder="Add a word"
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  const word = event.currentTarget.value;
+                  event.currentTarget.value = "";
+                  if (word.trim()) void ignoreWord(word);
+                }}
+              />
+            </label>
+            <button
+              className="ghost"
+              type="button"
+              onClick={() => {
+                const word = dictionaryInput.current?.value ?? "";
+                if (dictionaryInput.current) dictionaryInput.current.value = "";
+                if (word.trim()) void ignoreWord(word);
+              }}
+            >
+              Add word
+            </button>
+            {opened.manifest.dictionary?.length ? (
+              <div className="field">
+                <span>Ignored words in this project</span>
+                <div className="chips">
+                  {opened.manifest.dictionary.map((word) => (
+                    <span key={word} className="chip dictionary-chip">
+                      {word}
+                      <button
+                        type="button"
+                        aria-label={`Stop ignoring ${word}`}
+                        onClick={() => void unignoreWord(word)}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </section>
+        </>
+      ) : null}
+      {shown === "project" ? (
+        <section>
+          <h2>This project</h2>
+          <label className="field">
+            <span>Name</span>
+            <input
+              defaultValue={opened.manifest.name}
+              onBlur={(event) => {
+                if (event.target.value.trim() && event.target.value !== opened.manifest.name) {
+                  void renameProject(event.target.value);
+                }
+              }}
+            />
+          </label>
+          {phone ? null : <p className="quiet">{opened.path}</p>}
+          <label className="field">
+            <span>Session goal, in words</span>
+            <input
+              type="number"
+              min={1}
+              value={opened.manifest.sessionGoalWords}
+              onChange={(event) => void updateGoal(Number(event.target.value))}
+            />
+          </label>
+          <BookGoalFields />
+          <div className="actions">
+            <button
+              className="ghost"
+              type="button"
+              disabled={busy}
+              onClick={() => void rebuildIndex()}
+            >
+              Rebuild search index
+            </button>
+            <button
+              className="ghost"
+              type="button"
+              disabled={busy}
+              onClick={() => void closeProject()}
+            >
+              Close project
+            </button>
           </div>
+          <TrashList />
+        </section>
+      ) : null}
+      {shown === "desks" ? (
+        <>
+          <p className="lede">
+            Turn a desk off and its files stay where they are. Composition stays available.
+          </p>
+          {toggles}
+        </>
+      ) : null}
+      {shown === "files" ? (
+        <>
+          {phone ? null : (
+            <>
+              <div id="import">
+                <ImportReview />
+              </div>
+              <Backups />
+            </>
+          )}
+          <DriveSync />
+        </>
+      ) : null}
+      {shown === "ai" ? (
+        <>
           <AiSettings />
           <div id="suggestions">
             <SuggestionReview />
           </div>
-          <AppUpdates />
-          <Backups />
         </>
-      )}
-      <DriveSync />
-      <section>
-        <h2>This project</h2>
-        <label className="field">
-          <span>Name</span>
-          <input
-            defaultValue={opened.manifest.name}
-            onBlur={(event) => {
-              if (event.target.value.trim() && event.target.value !== opened.manifest.name) {
-                void renameProject(event.target.value);
-              }
-            }}
-          />
-        </label>
-        {phone ? null : <p className="quiet">{opened.path}</p>}
-        <label className="field">
-          <span>Session goal, in words</span>
-          <input
-            type="number"
-            min={1}
-            value={opened.manifest.sessionGoalWords}
-            onChange={(event) => void updateGoal(Number(event.target.value))}
-          />
-        </label>
-        <BookGoalFields />
-        <label className="field">
-          <span>English spelling</span>
-          <select
-            value={opened.manifest.spelling || "any"}
-            onChange={(event) => void updateSpelling(event.target.value as SpellingVariety)}
-          >
-            <option value="any">American or British</option>
-            <option value="american">American (color, gray)</option>
-            <option value="british">British (colour, grey)</option>
-          </select>
-        </label>
-        <label className="field">
-          <span>Custom dictionary</span>
-          <input
-            ref={dictionaryInput}
-            aria-label="Add a dictionary word"
-            placeholder="Add a word"
-            onKeyDown={(event) => {
-              if (event.key !== "Enter") return;
-              const word = event.currentTarget.value;
-              event.currentTarget.value = "";
-              if (word.trim()) void ignoreWord(word);
-            }}
-          />
-        </label>
-        <button
-          className="ghost"
-          type="button"
-          onClick={() => {
-            const word = dictionaryInput.current?.value ?? "";
-            if (dictionaryInput.current) dictionaryInput.current.value = "";
-            if (word.trim()) void ignoreWord(word);
-          }}
-        >
-          Add word
-        </button>
-        {opened.manifest.dictionary?.length ? (
-          <div className="field">
-            <span>Ignored words in this project</span>
-            <div className="chips">
-              {opened.manifest.dictionary.map((word) => (
-                <span key={word} className="chip dictionary-chip">
-                  {word}
-                  <button
-                    type="button"
-                    aria-label={`Stop ignoring ${word}`}
-                    onClick={() => void unignoreWord(word)}
-                  >
-                    ×
-                  </button>
-                </span>
-              ))}
-            </div>
-          </div>
-        ) : null}
-        <div className="actions">
-          <button
-            className="ghost"
-            type="button"
-            disabled={busy}
-            onClick={() => void rebuildIndex()}
-          >
-            Rebuild search index
-          </button>
-          <button
-            className="ghost"
-            type="button"
-            disabled={busy}
-            onClick={() => void closeProject()}
-          >
-            Close project
-          </button>
-        </div>
-        <TrashList />
-      </section>
+      ) : null}
+      {shown === "help" ? (
+        <>
+          <section>
+            <h2>Report a problem</h2>
+            <ReportProblem />
+          </section>
+          {phone ? null : <AppUpdates />}
+        </>
+      ) : null}
     </div>
   );
 }

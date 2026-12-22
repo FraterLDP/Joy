@@ -38,7 +38,10 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Margin notes on a text range
 - [x] Optional scene synopsis, status, and labels in front matter. Older files still open, and the format version stays 1. A chapter synopsis is a planning note: export leaves it out unless "Print chapter synopses" is ticked in Publish. Search includes these fields. The margin list is a plain placeholder.
 - [x] Manuscript outline: each chapter and scene with its synopsis, word count, status, and labels, plus totals. Click to open, write a synopsis in place, and drag or use the keyboard to reorder
-- [x] Settings with a toggle for every module
+- [x] Settings with a toggle for every module, in six groups: Writing, This project, Desks, Import and backup, AI or suggestions when there are any, and Help
+- [x] A sample book to try, from the welcome screen: scenes, margin notes, a plot board, people, a place and a Library page. The story was written for Joy
+- [x] Report a problem writes a short report to copy, with what the writer typed and facts about the app. Joy sends nothing, and nothing from a book is in it
+- [x] Pictures in a Word file come in with the manuscript and are kept with the project. One that cannot be read is left out, and Joy says how many. A picture missing from an editor's returned file stays in the book
 - [x] Export a book as Markdown, DOCX, EPUB, or PDF, with local compile presets (standard manuscript, ebook, print trim) and optional dedication, copyright, acknowledgments, and about-the-author pages. Choices live in `.joy/compile.json`. The binder has no part level, so a chapter titled Part stays a chapter
 - [x] EPUB 3 for Kindle and other ebook stores: a title page, copyright, dedication, a contents document, one file per chapter, then acknowledgments, also by, and about the author when those pages have text. Scene breaks stay inside the chapter. No MOBI and no upload
 - [x] Print-ready PDF when a trim is chosen: 5×8, 5.25×8, 5.5×8.5, 6×9, or a custom size. Inside margin follows KDP's page-count table, with optional 0.125 in bleed. Chapters start on a right-hand page. Page numbers and running headers stay off chapter openings and blank pages. The chosen book font is embedded. Nothing is uploaded

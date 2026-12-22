@@ -139,6 +139,10 @@ test("the edition without AI never mentions it", async ({ page }) => {
     await page.getByRole("button", { name: desk, exact: true }).click();
     await expect(page.locator("body"), desk).not.toContainText(/\bAI\b|Claude|Brainstorm/);
   }
+  for (const group of ["Writing", "This project", "Desks", "Import and backup", "Help"]) {
+    await page.getByRole("button", { name: group, exact: true }).click();
+    await expect(page.locator("body"), group).not.toContainText(/\bAI\b|Claude|Brainstorm/);
+  }
 });
 
 test("Publish draws the first pages, keeps its choices, and exports", async ({ page }) => {
@@ -183,6 +187,7 @@ test("closes the project and still has the sentence when it is opened again", as
   await page.keyboard.insertText("The lamp stayed lit.");
   await expect(page.getByText("Saved")).toBeVisible();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "This project", exact: true }).click();
   await page.getByRole("button", { name: "Close project" }).click();
   await expect(page.getByRole("heading", { name: "Joy" })).toBeVisible();
   await page.getByRole("button", { name: /Untitled novel/ }).click();
@@ -429,6 +434,7 @@ test("imports a markdown file and a docx file", async ({ page }) => {
   await openDesk(page);
   // Import now lives in Settings.
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Import and backup", exact: true }).click();
   const input = page.getByLabel("Import a file");
   await input.setInputFiles({
     name: "sample.md",
@@ -467,6 +473,7 @@ test("imports into a new book with front matter and a chosen entry type", async 
   // A new project names its first book on its own, not after the series.
   await expect(page.locator(".binder-tree").getByTitle("Book 1", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Import and backup", exact: true }).click();
   await page.getByLabel("Import a file").setInputFiles({
     name: "Nemeton.md",
     mimeType: "text/markdown",

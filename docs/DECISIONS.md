@@ -145,4 +145,4 @@ Choices the product brief left open. The shortest option that keeps data on the 
 - A single binary that downloads the AI module later. That would be a network feature in the default build.
 - Storing the SQLite index in the app config directory. It would not travel with the project and could not be rebuilt from a copied folder without extra path logic.
 - Putting front matter fields inside the Yjs document. Sync would then have to merge titles and order as prose.
-- Accounts, telemetry, or a sample project with invented copyrighted text. A new project is blank.
+- Accounts or telemetry. A new project is blank. The sample book opens only when someone asks for it, and its story was written for Joy.

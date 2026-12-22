@@ -303,6 +303,7 @@ export function Composition({ onBook }: { onBook?: () => void }) {
             type="button"
             className="ghost claude-waiting"
             onClick={() => {
+              useUi.getState().setSettingsPage("ai");
               useUi.getState().setSection("settings");
               requestAnimationFrame(() =>
                 document.getElementById("suggestions")?.scrollIntoView({ block: "start" }),

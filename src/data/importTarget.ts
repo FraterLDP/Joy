@@ -14,6 +14,8 @@ export interface ImportResult {
   nodes: NodeMeta[];
   /** Where to start reading: the first chapter that is not front matter. */
   firstSceneId: string | null;
+  /** Pictures in the file that Joy could not read. Their places in the text are gone. */
+  lostPictures: number;
 }
 
 /**
@@ -28,6 +30,8 @@ export async function addImportedChapters(
   target: ImportTarget,
   chapters: ImportedChapter[],
   existing: NodeMeta[] = [],
+  /** Keeps a picture with the project, and gives back its address there. */
+  savePicture?: (file: File) => Promise<string>,
 ): Promise<ImportResult> {
   const nodes: NodeMeta[] = [];
   let firstSceneId: string | null = null;
@@ -46,14 +50,21 @@ export async function addImportedChapters(
     bookId = book.id;
   }
   let starter = await emptyStarter(api, path, existing, bookId);
+  let lostPictures = 0;
   for (const chapter of chapters) {
+    const saved = new Map<string, string | null>();
+    for (const [src, file] of Object.entries(chapter.pictures ?? {})) {
+      saved.set(src, (await savePicture?.(file).catch(() => null)) ?? null);
+      if (!saved.get(src)) lostPictures += 1;
+    }
     const chapterNode = starter
       ? await api.renameNode(path, starter.chapter.id, chapter.title)
       : await api.createNode(path, bookId, "chapter", chapter.title);
     nodes.push(chapterNode);
     if (chapter.synopsis) await api.writeChapterBody?.(path, chapterNode.id, chapter.synopsis);
     const scenes = scenesIn(chapter);
-    for (const [index, body] of scenes.entries()) {
+    for (const [index, written] of scenes.entries()) {
+      const body = saved.size ? placePictures(written, saved) : written;
       const given = chapter.scenes?.[index];
       const title = given?.title || `Scene ${index + 1}`;
       let sceneNode: NodeMeta;
@@ -62,20 +73,40 @@ export async function addImportedChapters(
       else sceneNode = await api.renameNode(path, starter.scene.id, title);
       starter = null;
       const words = countWords(body);
-      const written = { ...sceneNode, wordCount: words };
-      await api.writeScene(path, sceneNode.id, body, words, null, notesOf(given), written);
+      const node = { ...sceneNode, wordCount: words };
+      await api.writeScene(path, sceneNode.id, body, words, null, notesOf(given), node);
       if (given?.synopsis || given?.status || given?.labels?.length) {
         const { synopsis = "", status = "", labels = [] } = given;
         await api.writeSceneMeta?.(path, sceneNode.id, synopsis, status, labels);
       }
-      nodes.push(written);
+      nodes.push(node);
       if (!chapter.frontMatter) firstSceneId ??= sceneNode.id;
     }
   }
   return {
     nodes,
+    lostPictures,
     firstSceneId: firstSceneId ?? nodes.find((node) => node.kind === "scene")?.id ?? null,
   };
+}
+
+/** Puts the saved address of each picture in the text, and takes out one that was not saved. */
+function placePictures(text: string, saved: Map<string, string | null>): string {
+  return text.replace(
+    /!\[([^\]\n]*)\]\((assets\/[\w.-]+)\)/g,
+    (whole, alt: string, src: string) => {
+      if (!saved.has(src)) return whole;
+      const stored = saved.get(src);
+      return stored ? `![${alt}](${stored})` : "";
+    },
+  );
+}
+
+export function lostPicturesNote(lost: number): string | null {
+  if (!lost) return null;
+  return lost === 1
+    ? "One picture in that file could not be read, so it was left out. Your file still has it."
+    : `${lost} pictures in that file could not be read, so they were left out. Your file still has them.`;
 }
 
 function notesOf(scene: ImportedScene | undefined): MarginNote[] {

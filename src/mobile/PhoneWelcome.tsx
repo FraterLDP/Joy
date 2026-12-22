@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { OpenFromDrive } from "@/components/DriveSync";
 import { JoyMark } from "@/components/JoyMark";
+import { ReportProblem } from "@/components/ReportProblem";
+import { SampleBook } from "@/components/SampleBook";
 import { errorMessage } from "@/lib/message";
 import { projectApi } from "@/persistence/api";
 import { useDrive } from "@/state/drive";
@@ -66,6 +68,11 @@ export function PhoneWelcome() {
           </p>
         </form>
         <OpenFromDrive folder={async () => (await projectApi()).phoneFolder()} />
+        <SampleBook folder={async () => (await projectApi()).phoneFolder()} />
+        <details className="welcome-report">
+          <summary>Report a problem</summary>
+          <ReportProblem />
+        </details>
       </div>
     </main>
   );
