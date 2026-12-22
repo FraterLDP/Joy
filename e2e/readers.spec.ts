@@ -58,3 +58,49 @@ test("a reader comments in the browser and it comes back to the margin", async (
   );
   await expect(page.locator(".note-anchor")).toContainText("The harbor was quiet.");
 });
+
+test("a visit that cannot see the kept comments does not write over them", async ({
+  page,
+  context,
+}, info) => {
+  await page.addInitScript(() => localStorage.setItem("joy-wizard", "done"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start a project" }).click();
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.insertText("The harbor was quiet.");
+  await expect(page.getByText(/· Saved$/)).toBeVisible();
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: /Give to beta readers/ }).click();
+  const [saved] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Save the reader copy" }).click(),
+  ]);
+  const file = info.outputPath("copy.html");
+  await saved.saveAs(file);
+
+  const visit = async (comment: string, blind: boolean) => {
+    const tab = await context.newPage();
+    // A browser that says, for this visit, that nothing is kept. Writing still works.
+    if (blind) {
+      await tab.addInitScript(() => {
+        const real = Object.keys;
+        Object.keys = (value: object) => (value === localStorage ? [] : real(value));
+      });
+    }
+    await tab.goto(`file://${file}`);
+    await tab.getByText("The harbor was quiet").click();
+    await tab.getByLabel("Your comment").fill(comment);
+    await tab.getByRole("button", { name: "Keep comment" }).click();
+    await tab.waitForTimeout(300);
+    await tab.close();
+  };
+  await visit("The first thought.", false);
+  await visit("The second thought.", true);
+  const last = await context.newPage();
+  await last.goto(`file://${file}`);
+  await expect(async () => {
+    await last.reload();
+    await expect(last.getByText("The first thought.")).toBeVisible({ timeout: 500 });
+    await expect(last.getByText("The second thought.")).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 15_000 });
+});
