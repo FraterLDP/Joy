@@ -815,14 +815,19 @@ test("a model is picked and tested, and its reply is shown as it is written", as
     ollama.release();
     await expect(thread).toContainText("Ada would keep the lamp, because");
     await expect(thread).toContainText("This reply was cut short. The model ran out of room.");
-    const chat = ollama.requests.at(-1)?.body as { options: { num_ctx: number } };
+    // The port is fixed, so a test running beside this one can reach the same stand-in.
+    const latest = () =>
+      ollama.requests
+        .filter(({ body }) => JSON.stringify(body).includes("What would Ada keep?"))
+        .at(-1)?.body;
+    const chat = latest() as { options: { num_ctx: number } };
     expect(chat.options.num_ctx).toBe(8192);
 
     await page.getByRole("button", { name: "Continue the reply" }).click();
     await expect(thread.getByText("Ada would", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Stop", exact: true }).click();
     await expect(thread).toContainText("You stopped this reply.");
-    const sent = ollama.requests.at(-1)?.body as { messages: { role: string }[] };
+    const sent = latest() as { messages: { role: string }[] };
     expect(sent.messages.map(({ role }) => role)).toEqual(["system", "user", "assistant", "user"]);
 
     await openSettings(page);
