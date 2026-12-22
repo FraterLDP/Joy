@@ -74,6 +74,10 @@ fn collect(
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
         let path = entry.path();
+        // Which computers have the project open is no part of the book.
+        if path == crate::presence::folder(root_canon) {
+            continue;
+        }
         let meta = fs::symlink_metadata(&path)?;
         if meta.file_type().is_symlink() {
             let Ok(target) = fs::canonicalize(&path) else {

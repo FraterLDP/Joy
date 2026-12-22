@@ -110,3 +110,25 @@ test("the chapter page settles on Saved", async ({ page }) => {
   await expect.poll(() => body(page, id)).toBe("Written in Joy. More.");
   await expect(page.getByText("Unsaved")).toHaveCount(0);
 });
+
+test("coming back to the window shows what another computer wrote", async ({ page }) => {
+  const id = await openDraft(page);
+  await editOutside(page, id, "Written on the laptop.");
+  await page.evaluate(() =>
+    (
+      window as unknown as { __joyTest: { openElsewhere: (name: string) => void } }
+    ).__joyTest.openElsewhere("LAPTOP"),
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByLabel("Manuscript")).toHaveText("Written on the laptop.");
+  await expect(page.getByText(/This project is open on LAPTOP too/)).toBeVisible();
+  // Words that are not saved yet are never replaced. Both texts are kept.
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" And here.");
+  await editOutside(page, id, "The laptop again.");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect.poll(() => body(page, id)).toBe("Written on the laptop. And here.");
+  await page.getByRole("button", { name: "Versions", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Changed outside Joy/ })).toBeVisible();
+});

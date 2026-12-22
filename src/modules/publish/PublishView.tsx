@@ -21,6 +21,7 @@ import { useProject } from "@/state/project";
 import { usePublish } from "@/state/publish";
 import { CoverSize } from "./CoverSize";
 import { PagePreview } from "./PagePreview";
+import { ReadersPanel } from "./ReadersPanel";
 import "./publish.css";
 
 type Format = "pdf" | "epub" | "docx" | "md";
@@ -50,7 +51,7 @@ export function PublishView() {
   const picked = usePublish((state) => state.bookId);
   const [compile, setCompile] = useState<CompileFile | null>(null);
   const [format, setFormat] = useState<Format | null>(null);
-  const [panel, setPanel] = useState<"check" | "style" | null>(null);
+  const [panel, setPanel] = useState<"check" | "style" | "readers" | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const writes = useRef<Promise<unknown>>(Promise.resolve());
@@ -151,6 +152,14 @@ export function PublishView() {
           <div className="publish-panel">
             {panel === "check" ? (
               <PreflightPanel bookId={bookId} onClose={() => setPanel(null)} />
+            ) : panel === "readers" ? (
+              <ReadersPanel
+                key={bookId}
+                bookId={bookId}
+                bookTitle={bookTitle}
+                author={book.penName}
+                onClose={() => setPanel(null)}
+              />
             ) : (
               <StyleReportPanel bookId={bookId} onClose={() => setPanel(null)} />
             )}
@@ -174,6 +183,10 @@ export function PublishView() {
                     <span>{item.detail}</span>
                   </button>
                 ))}
+                <button type="button" onClick={() => setPanel("readers")}>
+                  <strong>Give to beta readers</strong>
+                  <span>They comment in a browser, and it comes back to your margins</span>
+                </button>
               </div>
             </section>
             <section aria-labelledby="publish-file">

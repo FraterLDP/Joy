@@ -29,6 +29,8 @@ const plotTemplates = new Map<string, BeatTemplate[]>();
 const continuityMemory = new Map<string, ContinuityState>();
 const historyMemory = new Map<string, WritingHistory>();
 const compileMemory = new Map<string, CompileFile>();
+/** Filled by end-to-end tests. */
+const elsewhere: string[] = [];
 const revisionMemory = new Map<string, RevisionFile>();
 const collectionMemory = new Map<string, CollectionFile>();
 const reviewMemory = new Map<string, Partial<Record<ReviewKind, ReviewFile>>>();
@@ -816,6 +818,10 @@ export const memoryApi: ProjectApi = {
   async startDictation() {
     throw new Error("Dictation works in the desktop app.");
   },
+  async markProjectOpen() {
+    return [...elsewhere];
+  },
+  async markProjectClosed() {},
   async loadRevision(path) {
     requireProject(path);
     return structuredClone(revisionMemory.get(path) ?? emptyRevision());
@@ -1021,6 +1027,9 @@ if (import.meta.env.DEV && typeof window !== "undefined") {
       const current = path ? requireProject(path).bodies.get(sceneId) : undefined;
       if (!path || !current) throw new Error("Write in the scene first.");
       requireProject(path).bodies.set(sceneId, { ...current, body });
+    },
+    openElsewhere(computer: string) {
+      elsewhere.push(computer);
     },
     body(sceneId: string) {
       const path = [...projects.keys()].at(-1);

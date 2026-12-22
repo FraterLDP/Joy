@@ -19,6 +19,7 @@ mod library;
 mod model;
 mod paths;
 mod plot;
+mod presence;
 mod project;
 mod review;
 mod revision;
@@ -133,6 +134,8 @@ pub fn run() {
             commands::load_compile,
             commands::write_compile,
             dictation::start_dictation,
+            presence::mark_project_open,
+            presence::mark_project_closed,
             commands::load_revision,
             commands::write_revision,
             commands::load_collections,

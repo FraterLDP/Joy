@@ -19,6 +19,7 @@ import { useCanonFill } from "@/state/canonFill";
 import { prepareToClose } from "@/state/closeWindow";
 import { useLibrary } from "@/state/library";
 import { usePlotFill } from "@/state/plotFill";
+import { watchOtherComputers } from "@/state/otherComputers";
 import { useProject } from "@/state/project";
 import { useSlate } from "@/state/slate";
 import { applyWritingFont } from "@/data/writingFont";
@@ -51,6 +52,8 @@ export function App() {
       void usePlotFill.getState().load(projectPath);
     }
   }, [projectPath]);
+
+  useEffect(() => (projectPath ? watchOtherComputers(projectPath) : undefined), [projectPath]);
 
   useEffect(() => {
     if (!projectPath) return;

@@ -154,6 +154,9 @@ export interface ProjectApi {
   /** Named lists of scenes. Missing file means none. */
   /** Opens the computer's own dictation over the page. */
   startDictation(): Promise<void>;
+  /** Marks this window as open, and names the other computers that have the project open. */
+  markProjectOpen(path: string, session: string): Promise<string[]>;
+  markProjectClosed(path: string, session: string): Promise<void>;
   loadRevision(path: string): Promise<RevisionFile>;
   writeRevision(path: string, file: RevisionFile): Promise<RevisionFile>;
   loadCollections(path: string): Promise<CollectionFile>;

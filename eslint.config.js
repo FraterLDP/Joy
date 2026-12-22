@@ -47,6 +47,12 @@ export default tseslint.config(
   },
   prettier,
   {
+    // Runs in the reader's browser, inside the reader copy.
+    files: ["src/data/readerCopy/page.js"],
+    languageOptions: { globals: globals.browser },
+    rules: { "@typescript-eslint/no-unused-expressions": "off" },
+  },
+  {
     files: ["scripts/**/*.mjs", "pioneer/**/*.mjs"],
     languageOptions: { globals: globals.node },
   },
