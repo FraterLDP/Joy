@@ -1,3 +1,4 @@
+import { useForm } from "@/state/form";
 import { choosePictures } from "@/state/pictures";
 import { useMemo, useState, type ReactNode } from "react";
 import { AskSelection, WritingChat, WritingChatButton } from "@joy/ai";
@@ -43,6 +44,7 @@ export function Composition({ onBook }: { onBook?: () => void }) {
   const phone = onBook !== undefined;
   const [notesOpen, setNotesOpen] = useState(false);
   const opened = useProject((state) => state.opened);
+  const form = useForm();
   const scene = useProject((state) => state.scene);
   const saveState = useProject((state) => state.saveState);
   const compare = useProject((state) => state.compare);
@@ -449,7 +451,7 @@ export function Composition({ onBook }: { onBook?: () => void }) {
           <div className="gutter">
             {sceneNode && siblings.length > 0 ? (
               <p>
-                Scene {position} of {siblings.length}
+                {form.scene} {position} of {siblings.length}
               </p>
             ) : null}
             {scene && features.wordCount && features.sessionGoals ? (
@@ -558,7 +560,7 @@ export function Composition({ onBook }: { onBook?: () => void }) {
             )
           ) : (
             <div className="page-column">
-              <h1>Choose a scene</h1>
+              <h1>Choose a {form.scene.toLowerCase()}</h1>
               <p className="lede">
                 Or add one from {phone ? "Book" : "the binder"}. The page will be empty until you
                 do.

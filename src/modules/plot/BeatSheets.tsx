@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { PopoverPanel } from "@/components/Popover";
 import { usePopover } from "@/components/usePopover";
+import { useForm } from "@/state/form";
 import { BEAT_TEMPLATES, type BeatTemplate, type Plotline } from "@/data/plot";
 
 /** Ready-made story shapes. Choosing one lays its beats out as cards. */
@@ -17,6 +18,7 @@ export function BeatSheets({
 }) {
   const { open, setOpen, anchor, trigger } = usePopover();
   const [chosenLine, setChosenLine] = useState("");
+  const form = useForm();
   const [name, setName] = useState("");
   const [beats, setBeats] = useState("");
   const lineId = plotlines.some((line) => line.id === chosenLine)
@@ -56,7 +58,7 @@ export function BeatSheets({
             </label>
           ) : null}
           <div className="beat-list">
-            {[...custom, ...BEAT_TEMPLATES].map((template) => (
+            {[...custom, ...form.beats, ...BEAT_TEMPLATES].map((template) => (
               <button
                 key={template.id}
                 className="menu-item"

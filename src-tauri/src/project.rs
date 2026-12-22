@@ -57,6 +57,7 @@ pub fn create_project(parent: &Path, name: &str) -> AppResult<OpenedProject> {
         ai: ProjectAi::default(),
         dictionary: Vec::new(),
         spelling: String::new(),
+        form: String::new(),
     };
     write_manifest(&root, &manifest)?;
 
@@ -138,6 +139,12 @@ pub fn update_project(root: &Path, update: ProjectUpdate) -> AppResult<Manifest>
     if let Some(spelling) = update.spelling {
         manifest.spelling = match spelling.as_str() {
             "american" | "british" => spelling,
+            _ => String::new(),
+        };
+    }
+    if let Some(form) = update.form {
+        manifest.form = match form.as_str() {
+            "memoir" | "nonfiction" | "stories" | "script" => form,
             _ => String::new(),
         };
     }
@@ -1549,6 +1556,25 @@ mod tests {
         assert_eq!(scene.snapshots[0].label, "Before Claude's revision");
         let (_, before) = read_snapshot(&root, &scene.snapshots[0].id).unwrap();
         assert_eq!(before, "Maeve came down the hill.");
+    }
+
+    #[test]
+    fn a_project_keeps_its_kind_and_an_older_one_has_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = create_project(dir.path(), "Kinds").unwrap();
+        let root = Path::new(&project.path);
+        let file = root.join("joy.project.json");
+        assert!(!fs::read_to_string(&file).unwrap().contains("\"form\""));
+        let update = |form: &str| ProjectUpdate {
+            form: Some(form.into()),
+            ..ProjectUpdate::default()
+        };
+        assert_eq!(
+            update_project(root, update("script")).unwrap().form,
+            "script"
+        );
+        assert_eq!(open_project(root).unwrap().manifest.form, "script");
+        assert_eq!(update_project(root, update("opera")).unwrap().form, "");
     }
 
     #[test]

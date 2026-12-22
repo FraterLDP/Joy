@@ -1,3 +1,4 @@
+import { NOTE_NUMBER } from "./sourceNotes";
 import { Lexer, type Token, type Tokens } from "marked";
 
 /** A stretch of prose in one style. A line break inside a paragraph is a "\n" in the text. */
@@ -7,6 +8,8 @@ export interface ProseRun {
   italic: boolean;
   underline?: boolean;
   strike?: boolean;
+  /** The number of a source note, set small and raised. */
+  note?: number;
 }
 
 export interface ProseBlock {
@@ -100,6 +103,14 @@ function inline(tokens: Token[], outer: Style): ProseRun[] {
   let style = outer;
   const push = (run: ProseRun) => {
     if (!run.text) return;
+    const parts = run.note === undefined ? run.text.split(NOTE_NUMBER) : [];
+    if (parts.length > 1) {
+      // Every second part is a number that stood between the marks.
+      parts.forEach((text, at) =>
+        push(at % 2 ? { ...run, text, note: Number(text) } : { ...run, text }),
+      );
+      return;
+    }
     const last = out[out.length - 1];
     if (last && sameStyle(last, run)) last.text += run.text;
     else out.push({ ...run });
@@ -128,7 +139,8 @@ function sameStyle(a: Style, b: Style): boolean {
     a.bold === b.bold &&
     a.italic === b.italic &&
     Boolean(a.underline) === Boolean(b.underline) &&
-    Boolean(a.strike) === Boolean(b.strike)
+    Boolean(a.strike) === Boolean(b.strike) &&
+    a.note === b.note
   );
 }
 

@@ -154,6 +154,14 @@ Choices the product brief left open. The shortest option that keeps data on the 
 - World decides which side is wrong. Without an entry there, the first description in reading order does.
 - Hair may turn grey, and near colors such as hazel and brown agree. A change recorded on the character's page is accepted from its scene on.
 
+## Kinds of project
+
+- A kind is one word in `joy.project.json`. A project without it is a novel, and changing it never touches a page, so nobody can lose work by choosing wrong.
+- A script is plain paragraphs in Fountain's conventions, so its files still open in any text editor. What a line is comes from its words, and a mark in front (`.`, `@`, `>`, `!`) settles the cases the words don't.
+- Script pages hold 54 lines of 12-point Courier. Scene numbers, two people speaking side by side, and locked or colored pages are production work and are left to Final Draft.
+- A numbered note stays inside its sentence, so moving the sentence moves the note and the numbers are never wrong.
+- A template file is read as something a stranger made: only known parts, with lengths capped and new ids. It never holds the writer's text. There is no Joy gallery, because that would need a server.
+
 ## Not chosen
 
 - A single binary that downloads the AI module later. That would be a network feature in the default build.

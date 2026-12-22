@@ -1679,6 +1679,171 @@ textarea {
   font-style: italic;
 }
 
+@font-face {
+  font-family: "Courier Prime";
+  font-style: normal;
+  font-weight: 400;
+  src: url("../assets/book-fonts/courier-prime/400.woff") format("woff");
+}
+
+@font-face {
+  font-family: "Courier Prime";
+  font-style: italic;
+  font-weight: 400;
+  src: url("../assets/book-fonts/courier-prime/400i.woff") format("woff");
+}
+
+@font-face {
+  font-family: "Courier Prime";
+  font-style: normal;
+  font-weight: 700;
+  src: url("../assets/book-fonts/courier-prime/700.woff") format("woff");
+}
+
+@font-face {
+  font-family: "Courier Prime";
+  font-style: italic;
+  font-weight: 700;
+  src: url("../assets/book-fonts/courier-prime/700i.woff") format("woff");
+}
+
+/* A script stands on its page as it will print: Courier, with speech in its own columns. */
+.manuscript.script {
+  max-width: 60ch;
+  font-family: "Courier Prime", "Courier New", monospace;
+  font-size: 16px;
+  line-height: 1.25;
+}
+
+.manuscript.script p {
+  margin: 0 0 1.25em;
+}
+
+.manuscript.script .script-heading,
+.manuscript.script .script-character,
+.manuscript.script .script-transition {
+  text-transform: uppercase;
+}
+
+.manuscript.script .script-heading {
+  margin-top: 2.5em;
+}
+
+.manuscript.script .script-heading:first-child {
+  margin-top: 0;
+}
+
+.manuscript.script .script-character {
+  margin-bottom: 0;
+  padding-left: 36.6%;
+}
+
+.manuscript.script .script-parenthetical {
+  margin-bottom: 0;
+  padding-right: 30%;
+  padding-left: 26.6%;
+}
+
+.manuscript.script .script-dialogue {
+  padding-right: 25%;
+  padding-left: 16.6%;
+}
+
+.manuscript.script .script-transition {
+  text-align: right;
+}
+
+.manuscript.script .script-centered {
+  text-align: center;
+}
+
+.manuscript .script-mark {
+  color: var(--muted);
+}
+
+/* A numbered note leaves the page when the book is printed. */
+.manuscript .source-note {
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 0.72em;
+}
+
+.script-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 14px;
+  font-size: 13px;
+}
+
+.script-bar .segmented {
+  flex: 0 1 auto;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.script-bar .segmented button {
+  flex: none;
+}
+
+.phone-shell .script-hint {
+  display: none;
+}
+
+.form-picker {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.form-picker legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.form-picker > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.form-picker label {
+  position: relative;
+}
+
+.form-picker input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+}
+
+.form-picker label span {
+  display: block;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+
+.form-picker input:checked + span {
+  border-color: var(--ember);
+  background: var(--pill);
+  font-weight: 500;
+}
+
+.form-picker input:focus-visible + span {
+  outline: 2px solid var(--ember);
+  outline-offset: 2px;
+}
+
+.form-picker p {
+  margin: 8px 0 0;
+}
+
 .manuscript p.is-editor-empty:first-child::before {
   float: left;
   height: 0;

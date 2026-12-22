@@ -2,7 +2,7 @@ import { countWords } from "./words";
 
 export type PitchPage = "blurb" | "synopsis" | "query";
 
-interface PitchGuide {
+export interface PitchGuide {
   id: PitchPage;
   name: string;
   from: number;
@@ -72,6 +72,18 @@ export function synopsisDraft(chapters: { synopsis: string }[]): string {
     .map((chapter) => chapter.synopsis.trim())
     .filter(Boolean)
     .join("\n\n");
+}
+
+/** The few lines a magazine editor expects with a story. */
+export function coverLetterDraft(title: string, words: number, penName: string): string {
+  const near = Math.max(100, Math.round(words / 100) * 100).toLocaleString("en-US");
+  return [
+    "Dear [editor’s name],",
+    `Please consider my story “${title}” (${near} words) for [magazine]. It is [not] out with other magazines.`,
+    "[Where you have been published, or leave this out.]",
+    "Thank you for reading.",
+    penName.trim() || "[Your name]",
+  ].join("\n\n");
 }
 
 /** A letter with the parts Joy knows filled in, and square brackets where only the writer knows. */

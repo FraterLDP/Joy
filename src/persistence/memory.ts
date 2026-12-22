@@ -343,6 +343,7 @@ export const memoryApi: ProjectApi = {
     }
     if (update.ai) project.manifest.ai = update.ai;
     if (update.spelling) project.manifest.spelling = update.spelling;
+    if (update.form !== undefined) project.manifest.form = update.form;
     if (update.dictionary) project.manifest.dictionary = normalizeDictionary(update.dictionary);
     if (update.lastSceneId !== undefined) {
       project.lastSceneId = update.lastSceneId || null;

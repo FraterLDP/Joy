@@ -57,6 +57,7 @@ export interface ProjectUpdate {
   ai?: Manifest["ai"];
   dictionary?: string[];
   spelling?: Manifest["spelling"];
+  form?: string;
 }
 
 export interface ProjectApi extends DriveApi {

@@ -3,9 +3,16 @@ import { OpenFromDrive } from "@/components/DriveSync";
 import { AppUpdates } from "@/components/AppUpdates";
 import { ReportProblem } from "@/components/ReportProblem";
 import { SampleBook } from "@/components/SampleBook";
+import { FormPicker } from "@/components/FormPicker";
 import { ChapterList } from "@/components/ChapterList";
+import { FORMS, formOf, type FormId } from "@/data/forms";
 import { bookTitleFromFile } from "@/data/importTarget";
-import { MANUSCRIPT_FILES, readManuscriptFile, type ImportedChapter } from "@/data/importText";
+import {
+  isScriptFile,
+  MANUSCRIPT_FILES,
+  readManuscriptFile,
+  type ImportedChapter,
+} from "@/data/importText";
 import {
   filesFromZip,
   readScrivener,
@@ -35,7 +42,7 @@ export function Welcome() {
       <div className="welcome-card">
         <h1 className="wordmark">Joy</h1>
         <p className="lede">
-          A private desk for long stories. Your words stay in a folder on this computer.
+          A private desk for writers. Your words stay in a folder on this computer.
         </p>
         {error ? (
           <p className="banner" role="alert">
@@ -110,7 +117,9 @@ function StartBlank({ onImport, onBack }: { onImport: () => void; onBack: () => 
   const createProject = useProject((state) => state.createProject);
   const openProject = useProject((state) => state.openProject);
   const busy = useProject((state) => state.busy);
-  const [name, setName] = useState("Untitled novel");
+  const [form, setForm] = useState<FormId>("novel");
+  const [typed, setTyped] = useState<string | null>(null);
+  const name = typed ?? formOf(form).untitled;
   const [returning] = useState(() => Boolean(localStorage.getItem("joy-wizard")));
   return (
     <form
@@ -118,12 +127,13 @@ function StartBlank({ onImport, onBack }: { onImport: () => void; onBack: () => 
       onSubmit={(event) => {
         event.preventDefault();
         localStorage.setItem("joy-wizard", "done");
-        void createProject(name);
+        void createProject(name, undefined, undefined, form);
       }}
     >
+      <FormPicker form={form} onPick={setForm} />
       <label className="field">
         <span>Project name</span>
-        <input value={name} onChange={(event) => setName(event.target.value)} />
+        <input value={name} onChange={(event) => setTyped(event.target.value)} />
       </label>
       <p className="quiet">Next, choose where to keep the project folder.</p>
       <div className="actions">
@@ -164,6 +174,7 @@ function ImportManuscript({ onBack }: { onBack: () => void }) {
   const [folder, setFolder] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [note, setNote] = useState("");
+  const [form, setForm] = useState<FormId>("novel");
   /** What a Scrivener project brings besides its chapters. */
   const [extra, setExtra] = useState<ScrivenerProject | null>(null);
   const kept = chapters.filter((chapter) => !chapter.frontMatter || keepFront);
@@ -194,12 +205,15 @@ function ImportManuscript({ onBack }: { onBack: () => void }) {
     return project;
   }
 
-  const read = (file: File) =>
-    show(async () =>
+  const read = (file: File) => {
+    if (isScriptFile(file.name)) setForm("script");
+    else setForm((current) => (current === "script" ? "novel" : current));
+    return show(async () =>
       /\.zip$/i.test(file.name)
         ? scrivener(await filesFromZip(await file.arrayBuffer()))
         : { title: bookTitleFromFile(file.name), chapters: await readManuscriptFile(file) },
     );
+  };
   const pick = () =>
     show(async () => {
       const files = await (await projectApi()).pickScrivener();
@@ -214,12 +228,17 @@ function ImportManuscript({ onBack }: { onBack: () => void }) {
         if (!kept.length) return;
         localStorage.setItem("joy-wizard", "done");
         const bookTitle = title.trim() || "Imported book";
-        void createProject(folder ?? bookTitle, {
-          title: bookTitle,
-          chapters: kept,
-          library: extra?.library,
-          entries: extra?.entries,
-        });
+        void createProject(
+          folder ?? bookTitle,
+          {
+            title: bookTitle,
+            chapters: kept,
+            library: extra?.library,
+            entries: extra?.entries,
+          },
+          undefined,
+          form,
+        );
       }}
     >
       <label className="field">
@@ -236,8 +255,8 @@ function ImportManuscript({ onBack }: { onBack: () => void }) {
         />
       </label>
       <p className="quiet">
-        Word, PDF, Markdown, plain text, or a zipped Scrivener project. Joy copies the words. Your
-        file stays as it is, and nothing leaves this computer.
+        Word, PDF, Markdown, plain text, a zipped Scrivener project, or a Final Draft or Fountain
+        script. Joy copies the words. Your file stays as it is, and nothing leaves this computer.
       </p>
       <button
         className="ghost"
@@ -253,6 +272,16 @@ function ImportManuscript({ onBack }: { onBack: () => void }) {
         <>
           <ChapterList chapters={chapters} keepFront={keepFront} onKeepFront={setKeepFront} />
           {extra ? <ScrivenerExtras project={extra} /> : null}
+          <label className="field">
+            <span>Kind of project</span>
+            <select value={form} onChange={(event) => setForm(event.target.value as FormId)}>
+              {FORMS.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="field">
             <span>Book title</span>
             <input value={title} onChange={(event) => setTitle(event.target.value)} />

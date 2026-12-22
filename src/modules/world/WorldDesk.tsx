@@ -14,6 +14,7 @@ import { usePhone } from "@/mobile/platform";
 import { TopBar } from "@/components/TopBar";
 import { ContinuityDesk } from "@/modules/canon/ContinuityDesk";
 import { useContinuity } from "@/modules/canon/useContinuity";
+import { useForm } from "@/state/form";
 import { useProject } from "@/state/project";
 import { useWorld, type WorldTab } from "@/state/world";
 import { FillPane } from "./FillPane";
@@ -93,6 +94,8 @@ const TYPE_COLORS: Record<string, string> = {
   magic: "#9333ea",
   event: "#64748b",
   lore: "#0891b2",
+  source: "#475569",
+  idea: "#ca8a04",
 };
 
 function typeColor(entryType: string) {
@@ -132,7 +135,31 @@ function NewEntryMenu() {
   const saveTemplates = useWorld((state) => state.saveTemplates);
   const [templateName, setTemplateName] = useState("");
   const { open, setOpen, anchor, trigger } = usePopover();
-  const allTemplates = templatesFor(templates);
+  const form = useForm();
+  const allTemplates = templatesFor(templates, form.types);
+  const builtIn = new Set(templatesFor([]).map((template) => template.slug));
+  const first = allTemplates.filter(
+    (template) => form.types.includes(template.slug) || !builtIn.has(template.slug),
+  );
+  const rest = allTemplates.filter((template) => !first.includes(template));
+  const choice = (template: (typeof allTemplates)[number]) => (
+    <button
+      key={template.slug}
+      className="menu-item"
+      type="button"
+      onClick={() => {
+        setOpen(false);
+        void createEntry(template.slug);
+      }}
+    >
+      <span
+        className="type-dot"
+        style={{ background: typeColor(template.slug) }}
+        aria-hidden="true"
+      />
+      {template.name}
+    </button>
+  );
   return (
     <div className="pop-anchor" ref={anchor}>
       <button
@@ -148,24 +175,13 @@ function NewEntryMenu() {
       </button>
       {open ? (
         <PopoverPanel id="new-entry-menu" label="Entry types">
-          {allTemplates.map((template) => (
-            <button
-              key={template.slug}
-              className="menu-item"
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                void createEntry(template.slug);
-              }}
-            >
-              <span
-                className="type-dot"
-                style={{ background: typeColor(template.slug) }}
-                aria-hidden="true"
-              />
-              {template.name}
-            </button>
-          ))}
+          {first.map(choice)}
+          {rest.length ? (
+            <details>
+              <summary className="menu-item">More types</summary>
+              {rest.map(choice)}
+            </details>
+          ) : null}
           <div className="menu-sep" />
           <form
             className="field"
@@ -236,7 +252,7 @@ function Wiki() {
     }
   }
   const [filter, setFilter] = useState("all");
-  const allTemplates = templatesFor(templates);
+  const allTemplates = templatesFor(templates, [...useForm().types, "source", "idea"]);
   const typeName = (slug: string) =>
     allTemplates.find((template) => template.slug === slug)?.name ?? slug;
   const entry = entries.find((item) => item.id === entryId) ?? null;

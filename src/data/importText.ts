@@ -124,7 +124,9 @@ function capitalize(word: string): string {
 }
 
 /** Files a manuscript can come from. */
-export const MANUSCRIPT_FILES = ".docx,.pdf,.txt,.md,.markdown";
+export const MANUSCRIPT_FILES = ".docx,.pdf,.txt,.md,.markdown,.fountain,.fdx";
+
+export const isScriptFile = (name: string) => /\.(?:fountain|fdx)$/i.test(name);
 
 /** Reads a manuscript file on this computer and splits it into chapters. */
 export async function readManuscriptFile(file: File): Promise<ImportedChapter[]> {
@@ -140,6 +142,11 @@ export async function readManuscriptFile(file: File): Promise<ImportedChapter[]>
         pictures: Object.fromEntries(own.map((src) => [src, pictures.get(src)!])),
       };
     });
+  }
+  if (isScriptFile(name)) {
+    const { readFinalDraft, readFountain } = await import("./screenplay");
+    const text = await file.text();
+    return (name.endsWith(".fdx") ? readFinalDraft(text) : readFountain(text)).chapters;
   }
   if (name.endsWith(".pdf")) return splitManuscript(await pdfToText(await file.arrayBuffer()));
   return splitManuscript(await file.text());

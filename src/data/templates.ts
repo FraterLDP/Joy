@@ -104,16 +104,46 @@ export const BUILTIN_TEMPLATES: EntryTemplate[] = [
   },
 ];
 
-export function templatesFor(custom: EntryTemplate[]): EntryTemplate[] {
-  const slugs = new Set(BUILTIN_TEMPLATES.map((template) => template.slug));
+/** Entry types that only some kinds of project need. They are offered where the project asks. */
+export const FORM_TEMPLATES: EntryTemplate[] = [
+  {
+    id: "source",
+    name: "Source",
+    slug: "source",
+    fields: [
+      field("author", "Author"),
+      field("published", "Published"),
+      field("where", "Link or page"),
+      field("supports", "What it supports"),
+      field("checked", "Checked on"),
+    ],
+  },
+  {
+    id: "idea",
+    name: "Idea or term",
+    slug: "idea",
+    fields: [
+      field("meaning", "In one sentence"),
+      field("first", "Where the reader meets it"),
+      field("example", "Example"),
+    ],
+  },
+];
+
+/** `types` puts a project's own types first and adds the ones it needs. */
+export function templatesFor(custom: EntryTemplate[], types: string[] = []): EntryTemplate[] {
+  const known = [...BUILTIN_TEMPLATES, ...FORM_TEMPLATES];
+  const slugs = new Set(known.map((template) => template.slug));
+  const first = types.flatMap((slug) => known.find((template) => template.slug === slug) ?? []);
   return [
-    ...BUILTIN_TEMPLATES,
+    ...first,
+    ...BUILTIN_TEMPLATES.filter((template) => !first.includes(template)),
     ...custom.filter((template) => template.slug && !slugs.has(template.slug)),
   ];
 }
 
 export function fieldsFor(entryType: string, custom: EntryTemplate[]): CanonField[] {
-  const template = templatesFor(custom).find(
+  const template = [...templatesFor(custom), ...FORM_TEMPLATES].find(
     (item) => item.slug === entryType || item.id === entryType,
   );
   return (template?.fields ?? [field("note", "Note")]).map((item) => ({

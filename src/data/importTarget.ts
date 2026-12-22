@@ -1,3 +1,4 @@
+import { isStarterTitle } from "./forms";
 import type { ProjectApi } from "@/persistence/api";
 import type { ImportedChapter, ImportedScene } from "./importText";
 import { splitScenes } from "./sceneBreaks";
@@ -133,10 +134,10 @@ async function emptyStarter(
 ): Promise<{ chapter: NodeMeta; scene: NodeMeta } | null> {
   const chapters = nodes.filter((node) => node.kind === "chapter" && node.parentId === bookId);
   const chapter = chapters[0];
-  if (chapters.length !== 1 || !chapter || chapter.title !== "Chapter 1") return null;
+  if (chapters.length !== 1 || !chapter || !isStarterTitle(chapter.title, "chapter")) return null;
   const scenes = nodes.filter((node) => node.kind === "scene" && node.parentId === chapter.id);
   const scene = scenes[0];
-  if (scenes.length !== 1 || !scene || scene.title !== "Scene 1") return null;
+  if (scenes.length !== 1 || !scene || !isStarterTitle(scene.title, "scene")) return null;
   const { body, notes, snapshots } = await api.readScene(path, scene.id);
   return body.trim() || notes.length || snapshots.length ? null : { chapter, scene };
 }

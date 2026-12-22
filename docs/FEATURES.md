@@ -158,6 +158,14 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Send to a book in one click: as a draft scene (in a chosen chapter, or a new chapter called From Blank Slate), a plot card, or a canon card. The idea is copied; the session is never changed
 - [x] Pull it apart (Pioneer): the model splits a session into ideas, which land in the idea bank. Same send preview, Stop, and gates as the other AI desks: Never use AI and AI off block it, and the model never edits the session or a book. Classic has no button and no AI
 
+## Kinds of project
+
+- [x] Novel or series, memoir, nonfiction, short stories, or script, chosen when a project starts and changed in Settings. Each has its own names for the parts of a book, beat sheets, World entry types, and pages to sell it with
+- [x] Scripts: the page is laid out as you type, with Tab or a bar to say what a line is. Out as PDF script pages, Final Draft and Fountain, and in from Final Draft and Fountain
+- [x] Numbered notes for sources, written in the sentence as `^[Smith, p. 4.]`: footnotes in Word, a linked Notes page in the ebook, a Notes section in print
+- [x] One story of a collection sent out alone, with its own title page
+- [x] Templates in one file: beat sheets, World entry types and a page design, saved from one project and opened in another
+
 ## Page design
 
 - [x] Page Design, a step before Publish: six looks to start from, then the page size, margins, fonts, sizes, line spacing, chapter openings, drop caps, chapter numbers, scene breaks, headers, page numbers, a contents page, and front and back pages

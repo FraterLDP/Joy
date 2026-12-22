@@ -5,8 +5,15 @@ import { TopBar } from "@/components/TopBar";
 import { matchingLook } from "@/data/bookDesign";
 import { DEFAULT_BODY_FONT, DEFAULT_HEADING_FONT, resolveBookFont } from "@/data/bookFonts";
 import { matterFrom, type BookCompile } from "@/data/compile";
-import { applyPreset, optionsFor, presetById, type CompilePresetId } from "@/data/exportBook";
+import {
+  applyPreset,
+  optionsFor,
+  presetById,
+  type CompilePresetId,
+  type ExportFormat,
+} from "@/data/exportBook";
 import { PRINT_TRIMS } from "@/data/printBook";
+import { useForm } from "@/state/form";
 import { useProject } from "@/state/project";
 import { useUi } from "@/state/ui";
 import { BookSelect } from "./BookSelect";
@@ -18,13 +25,19 @@ import { ReadersPanel } from "./ReadersPanel";
 import { useBookCompile } from "./useBookCompile";
 import "./publish.css";
 
-type Format = "pdf" | "epub" | "docx" | "md";
+type Format = ExportFormat;
 
 const FORMATS: { id: Format; name: string; detail: string }[] = [
   { id: "pdf", name: "PDF", detail: "Fixed pages, for printing or proofreading." },
   { id: "epub", name: "EPUB", detail: "For ebook stores and e-readers." },
   { id: "docx", name: "Word", detail: "For agents, editors and beta readers." },
   { id: "md", name: "Markdown", detail: "Plain text that any app can open." },
+];
+
+const SCRIPT_FORMATS: typeof FORMATS = [
+  { id: "pdf", name: "PDF", detail: "Script pages, for readers, managers and contests." },
+  { id: "fdx", name: "Final Draft", detail: "For production, and for anyone who works in it." },
+  { id: "fountain", name: "Fountain", detail: "Plain text that most script programs can open." },
 ];
 
 const GOALS: { id: CompilePresetId; name: string; detail: string; format: Format }[] = [
@@ -44,9 +57,24 @@ export function PublishView() {
   const [format, setFormat] = useState<Format | null>(null);
   const [panel, setPanel] = useState<"check" | "style" | "readers" | "pitch" | null>(null);
   const [busy, setBusy] = useState(false);
+  const form = useForm();
+  const [story, setStory] = useState("");
+  const stories = useProject((state) => state.opened?.nodes)?.filter(
+    (node) => node.kind === "chapter" && node.parentId === bookId,
+  );
   if (!ready) return null;
+  const script = form.id === "script";
+  const formats = script ? SCRIPT_FORMATS : FORMATS;
+  const picked =
+    form.id === "stories"
+      ? [...(stories ?? [])]
+          .sort((a, b) => a.order - b.order)
+          .findIndex((node) => node.id === story)
+      : -1;
+  const only = picked < 0 ? undefined : picked;
   const goal = GOALS.find((item) => item.id === book.preset);
-  const chosen = format ?? goal?.format ?? "pdf";
+  const wanted = format ?? goal?.format ?? "pdf";
+  const chosen = formats.some((item) => item.id === wanted) ? wanted : "pdf";
 
   function choose(id: CompilePresetId, nextFormat: Format) {
     const preset = presetById(id);
@@ -70,9 +98,9 @@ export function PublishView() {
     if (!bookId) return;
     setBusy(true);
     setNote("");
-    const done = await exportBook(bookId, chosen, optionsFor(book));
+    const done = await exportBook(bookId, chosen, optionsFor(book), only);
     setBusy(false);
-    const name = FORMATS.find((item) => item.id === chosen)?.name ?? "file";
+    const name = formats.find((item) => item.id === chosen)?.name ?? "file";
     if (done) setNote(`Saved the ${name} file.`);
   }
 
@@ -130,21 +158,42 @@ export function PublishView() {
             <h1>{title}</h1>
             <section aria-labelledby="publish-goal">
               <h2 id="publish-goal">What is it for?</h2>
+              {form.id === "stories" ? (
+                <label className="field">
+                  <span>What to send</span>
+                  <select value={story} onChange={(event) => setStory(event.target.value)}>
+                    <option value="">The whole collection</option>
+                    {[...(stories ?? [])]
+                      .sort((a, b) => a.order - b.order)
+                      .map((node) => (
+                        <option key={node.id} value={node.id}>
+                          {node.title}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              ) : null}
               <div className="publish-goals">
-                {GOALS.map((item) => (
+                {(script ? [] : GOALS).map((item) => (
                   <button
                     key={item.id}
                     type="button"
                     aria-pressed={book.preset === item.id}
                     onClick={() => choose(item.id, item.format)}
                   >
-                    <strong>{item.name}</strong>
+                    <strong>
+                      {item.id === "submission" && form.id === "stories"
+                        ? "Send to a magazine"
+                        : item.name}
+                    </strong>
                     <span>{item.detail}</span>
                   </button>
                 ))}
                 <button type="button" onClick={() => setPanel("pitch")}>
-                  <strong>Sell the book</strong>
-                  <span>Write the blurb, the synopsis, and the query letter</span>
+                  <strong>
+                    Sell the {form.id === "stories" ? "story" : form.book.toLowerCase()}
+                  </strong>
+                  <span>Write the {inWords(form.pitch.map((item) => item.name))}</span>
                 </button>
                 <button type="button" onClick={() => setPanel("readers")}>
                   <strong>Give to beta readers</strong>
@@ -155,7 +204,7 @@ export function PublishView() {
             <section aria-labelledby="publish-file">
               <h2 id="publish-file">File</h2>
               <div className="segmented" role="group" aria-label="File format">
-                {FORMATS.map((item) => (
+                {formats.map((item) => (
                   <button
                     key={item.id}
                     type="button"
@@ -169,8 +218,8 @@ export function PublishView() {
                   </button>
                 ))}
               </div>
-              <p className="quiet">{FORMATS.find((item) => item.id === chosen)?.detail}</p>
-              {chosen === "pdf" ? <PageSize book={book} onChange={change} /> : null}
+              <p className="quiet">{formats.find((item) => item.id === chosen)?.detail}</p>
+              {chosen === "pdf" && !script ? <PageSize book={book} onChange={change} /> : null}
               <label className="field">
                 <span>Author name</span>
                 <input
@@ -179,52 +228,68 @@ export function PublishView() {
                 />
               </label>
             </section>
-            <section aria-labelledby="publish-look">
-              <h2 id="publish-look">Look</h2>
-              {shaped && (chosen === "epub" || book.trim) ? <DesignLine book={book} /> : null}
-              {(
-                [
-                  ["chapterHeadings", "Chapter headings"],
-                  ["sceneBreaks", "Mark between scenes"],
-                  ["frontMatter", "Title page"],
-                  ["synopses", "Print chapter synopses"],
-                  ...(chosen === "docx"
-                    ? ([["noteComments", "Margin notes as Word comments"]] as const)
-                    : []),
-                ] as const
-              ).map(([key, label]) => (
-                <label className="publish-check" key={key}>
-                  <input
-                    type="checkbox"
-                    checked={book[key] === true}
-                    onChange={(event) =>
-                      change({ ...book, preset: "", [key]: event.target.checked })
-                    }
-                  />
-                  {label}
-                </label>
-              ))}
-            </section>
-            <details className="publish-more">
-              <summary>Front and back pages</summary>
-              <FrontAndBack book={book} onChange={change} />
-            </details>
-            {chosen === "pdf" && book.trim ? <CoverSize bookId={bookId} book={book} /> : null}
+            {script ? <ScriptFields book={book} onChange={change} /> : null}
+            {script ? null : (
+              <>
+                <section aria-labelledby="publish-look">
+                  <h2 id="publish-look">Look</h2>
+                  {shaped && (chosen === "epub" || book.trim) ? <DesignLine book={book} /> : null}
+                  {(
+                    [
+                      ["chapterHeadings", "Chapter headings"],
+                      ["sceneBreaks", "Mark between scenes"],
+                      ["frontMatter", "Title page"],
+                      ["synopses", "Print chapter synopses"],
+                      ...(chosen === "docx"
+                        ? ([["noteComments", "Margin notes as Word comments"]] as const)
+                        : []),
+                    ] as const
+                  ).map(([key, label]) => (
+                    <label className="publish-check" key={key}>
+                      <input
+                        type="checkbox"
+                        checked={book[key] === true}
+                        onChange={(event) =>
+                          change({ ...book, preset: "", [key]: event.target.checked })
+                        }
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </section>
+                <details className="publish-more">
+                  <summary>Front and back pages</summary>
+                  <FrontAndBack book={book} onChange={change} />
+                </details>
+              </>
+            )}
+            {chosen === "pdf" && !script && book.trim ? (
+              <CoverSize bookId={bookId} book={book} />
+            ) : null}
           </div>
           <div className="publish-result">
-            <PagePreview path={path} bookId={bookId} book={book} format={chosen} />
+            <PagePreview
+              path={path}
+              bookId={bookId}
+              book={book}
+              format={chosen}
+              script={script}
+              only={only}
+            />
           </div>
           <footer className="publish-foot">
-            <button className="ghost" type="button" onClick={() => setPanel("check")}>
-              Check before export
-            </button>
+            {script ? null : (
+              <button className="ghost" type="button" onClick={() => setPanel("check")}>
+                Check before export
+              </button>
+            )}
             <button className="ghost" type="button" onClick={() => setPanel("style")}>
               Style report
             </button>
             <span className="spacer" />
             <span role="status">{note}</span>
             <button className="primary" type="button" disabled={busy} onClick={() => void save()}>
-              {busy ? "Exporting…" : `Export ${FORMATS.find((item) => item.id === chosen)?.name}`}
+              {busy ? "Exporting…" : `Export ${formats.find((item) => item.id === chosen)?.name}`}
             </button>
           </footer>
         </div>
@@ -236,6 +301,37 @@ export function PublishView() {
 interface FieldsProps {
   book: BookCompile;
   onChange: (book: BookCompile) => void;
+}
+
+/** "Logline, Treatment, Query letter" as "logline, the treatment, and the query letter". */
+function inWords(names: string[]): string {
+  const small = names.map((name) => name.toLowerCase());
+  return small.length < 3
+    ? small.join(" and the ")
+    : `${small.slice(0, -1).join(", the ")}, and the ${small.at(-1)}`;
+}
+
+function ScriptFields({ book, onChange }: FieldsProps) {
+  return (
+    <section>
+      <label className="field">
+        <span>Contact, for the title page</span>
+        <textarea
+          rows={3}
+          value={book.contact ?? ""}
+          onChange={(event) => onChange({ ...book, contact: event.target.value })}
+        />
+      </label>
+      <label className="publish-check">
+        <input
+          type="checkbox"
+          checked={book.acts === true}
+          onChange={(event) => onChange({ ...book, acts: event.target.checked })}
+        />
+        Print the names of the acts, as television scripts do
+      </label>
+    </section>
+  );
 }
 
 function PageSize({ book, onChange }: FieldsProps) {

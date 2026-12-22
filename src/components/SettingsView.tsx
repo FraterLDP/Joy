@@ -3,9 +3,11 @@ import { useRef, useState } from "react";
 import { Backups } from "@/components/Backups";
 import { AiSettings, aiAvailable } from "@joy/ai";
 import { AppUpdates } from "@/components/AppUpdates";
+import { SharedTemplates } from "@/components/SharedTemplates";
 import { ProjectRecord } from "@/components/ProjectRecord";
 import { ReportProblem } from "@/components/ReportProblem";
 import { SuggestionReview } from "@/components/SuggestionReview";
+import { FORMS, formOf, type FormId } from "@/data/forms";
 import type { Features, SpellingVariety } from "@/data/types";
 import { ImportReview } from "@/modules/canon/ImportReview";
 import { useProject } from "@/state/project";
@@ -192,6 +194,7 @@ export function SettingsView({ phone = false }: { phone?: boolean }) {
   const updateFeatures = useProject((state) => state.updateFeatures);
   const unignoreWord = useProject((state) => state.unignoreWord);
   const ignoreWord = useProject((state) => state.ignoreWord);
+  const updateForm = useProject((state) => state.updateForm);
   const updateSpelling = useProject((state) => state.updateSpelling);
   const dictionaryInput = useRef<HTMLInputElement>(null);
   const updateGoal = useProject((state) => state.updateGoal);
@@ -426,6 +429,22 @@ export function SettingsView({ phone = false }: { phone?: boolean }) {
             </label>
             {phone ? null : <p className="quiet">{opened.path}</p>}
             <label className="field">
+              <span>Kind of project</span>
+              <select
+                value={formOf(opened.manifest.form).id}
+                onChange={(event) => void updateForm(event.target.value as FormId)}
+              >
+                {FORMS.map((form) => (
+                  <option key={form.id} value={form.id}>
+                    {form.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="quiet">
+              Sets the names Joy uses and what it offers first. Your pages stay as they are.
+            </p>
+            <label className="field">
               <span>Session goal, in words</span>
               <input
                 type="number"
@@ -455,6 +474,7 @@ export function SettingsView({ phone = false }: { phone?: boolean }) {
             </div>
             <TrashList />
           </section>
+          <SharedTemplates />
           <ProjectRecord />
         </>
       ) : null}
