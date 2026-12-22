@@ -1,3 +1,5 @@
+import { formOf, type FormId, type WritingForm } from "@/data/forms";
+import type { ExportFormat } from "@/data/exportBook";
 import { create } from "zustand";
 import { normalizeDictionary } from "@/data/proofread";
 import { normalizeName, proposalsFromReading } from "@/data/canonFill";
@@ -64,7 +66,13 @@ interface ProjectState {
   setNodes: (nodes: NodeMeta[]) => void;
   loadRecent: () => Promise<void>;
   /** With a manuscript, the book is filled before it opens, and opens at its first page. */
-  createProject: (name: string, manuscript?: NewManuscript, folder?: string) => Promise<void>;
+  createProject: (
+    name: string,
+    manuscript?: NewManuscript,
+    folder?: string,
+    form?: FormId,
+  ) => Promise<void>;
+  updateForm: (form: FormId) => Promise<void>;
   /** Adds chapters to a book and makes their first scene the open one. */
   importChapters: (target: ImportTarget, chapters: ImportedChapter[]) => Promise<boolean>;
   openProject: (path?: string) => Promise<void>;
@@ -122,8 +130,10 @@ interface ProjectState {
   closeProject: () => Promise<void>;
   exportBook: (
     bookId: string,
-    format: "md" | "docx" | "epub" | "pdf",
+    format: ExportFormat,
     options?: import("@/data/exportBook").ManuscriptOptions,
+    /** Only this chapter, counted from 0: one story of a collection. */
+    only?: number,
   ) => Promise<boolean>;
 }
 
@@ -194,7 +204,7 @@ export const useProject = create<ProjectState>((set, get) => ({
       set({ error: errorMessage(error) });
     }
   },
-  async createProject(name, manuscript, folder) {
+  async createProject(name, manuscript, folder, form = "novel") {
     set({ busy: true, error: null });
     try {
       const client = await api();
@@ -204,6 +214,7 @@ export const useProject = create<ProjectState>((set, get) => ({
         return;
       }
       let created = await client.createProject(parent, name);
+      if (form !== "novel") created = await shapeProject(client, created, formOf(form));
       let failure: string | null = null;
       if (manuscript) {
         try {
@@ -255,6 +266,7 @@ export const useProject = create<ProjectState>((set, get) => ({
         (file) => storePicture(client, opened.path, file),
       );
       const nodes = mergeNodes(opened.nodes, added.nodes);
+      await recordImport(opened.path, added.nodes);
       const scene = added.firstSceneId
         ? await client.readScene(opened.path, added.firstSceneId)
         : get().scene;
@@ -646,6 +658,9 @@ export const useProject = create<ProjectState>((set, get) => ({
     if (next.length === current.length) return;
     await patchManifest(set, get, { dictionary: next });
   },
+  async updateForm(form) {
+    await patchManifest(set, get, { form });
+  },
   async updateSpelling(spelling) {
     await patchManifest(set, get, { spelling });
   },
@@ -864,13 +879,15 @@ export const useProject = create<ProjectState>((set, get) => ({
       set({ busy: false, error: errorMessage(error) });
     }
   },
-  async exportBook(bookId, format, options) {
+  async exportBook(bookId, format, options, only) {
     const opened = get().opened;
     if (!opened) return false;
     try {
       const client = await api();
       const { readWholeBook } = await import("@/state/pictures");
-      const book = await readWholeBook(opened.path, bookId);
+      const whole = await readWholeBook(opened.path, bookId);
+      const { onlyChapter } = await import("@/data/exportBook");
+      const book = only === undefined ? whole : onlyChapter(whole, only);
       const {
         bookToDocx,
         bookToEpub,
@@ -880,8 +897,11 @@ export const useProject = create<ProjectState>((set, get) => ({
         exportFileName,
       } = await import("@/data/exportBook");
       const chosen = options ?? defaultManuscript;
-      const bytes =
-        format === "md"
+      const script = formOf(opened.manifest.form).id === "script";
+      const { scriptFile } = await import("@/data/scriptPdf");
+      const bytes = script
+        ? await scriptFile(book, format, chosen)
+        : format === "md"
           ? new TextEncoder().encode(bookToMarkdown(book, chosen))
           : format === "docx"
             ? await bookToDocx(book, chosen)
@@ -908,7 +928,36 @@ export interface NewManuscript extends Partial<Pick<ScrivenerProject, "library" 
   board?: (nodes: NodeMeta[]) => PlotBoard;
 }
 
+/** Words from another file were not written here, and the project's record says so. */
+async function recordImport(path: string, nodes: NodeMeta[]) {
+  const words = nodes.reduce((sum, node) => sum + (node.kind === "scene" ? node.wordCount : 0), 0);
+  const { record } = await import("@/state/aiRecord");
+  if (words) await record(path, { kind: "imported", words });
+}
+
 /** Puts a manuscript into a new project, and leaves the names it found for World to review. */
+/** Gives a new project its kind: the names of its first parts, and the desks it starts with. */
+async function shapeProject(
+  client: ProjectApi,
+  created: OpenedProject,
+  form: WritingForm,
+): Promise<OpenedProject> {
+  const features = { ...created.manifest.features };
+  for (const key of form.off) Object.assign(features, { [key]: false });
+  await client.updateProject(created.path, { form: form.id, features });
+  for (const node of created.nodes) {
+    // A script goes out under its own name, so it takes the project's.
+    const title =
+      node.kind === "book" && form.id === "script"
+        ? created.manifest.name
+        : node.kind === "book" || node.kind === "chapter" || node.kind === "scene"
+          ? `${form[node.kind]} 1`
+          : node.title;
+    if (title !== node.title) await client.renameNode(created.path, node.id, title);
+  }
+  return client.openProject(created.path);
+}
+
 async function fillNewProject(
   client: ProjectApi,
   created: OpenedProject,
@@ -929,6 +978,7 @@ async function fillNewProject(
   if (added.firstSceneId) {
     await client.updateProject(created.path, { lastSceneId: added.firstSceneId });
   }
+  await recordImport(created.path, added.nodes);
   const reading = readManuscript(manuscript.chapters.filter((chapter) => !chapter.frontMatter));
   for (const doc of manuscript.library ?? []) await client.createLibraryDoc(created.path, doc);
   if (manuscript.board) await client.writeBoard(created.path, manuscript.board(added.nodes));
@@ -1049,6 +1099,7 @@ async function patchManifest(
     ai?: ProjectAi;
     dictionary?: string[];
     spelling?: SpellingVariety;
+    form?: string;
   },
 ) {
   const opened = get().opened;

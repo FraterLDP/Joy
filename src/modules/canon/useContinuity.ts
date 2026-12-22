@@ -30,11 +30,21 @@ export function useContinuity() {
   const issues = useMemo(() => {
     if (!opened || !enabled) return [];
     const order = readingOrder(opened.nodes);
+    const byId = new Map(opened.nodes.map((node) => [node.id, node]));
+    const many = opened.nodes.filter((node) => node.kind === "book").length > 1;
+    const label = (id: string) => {
+      const scene = byId.get(id);
+      const chapter = byId.get(scene?.parentId ?? "");
+      const book = many ? byId.get(chapter?.parentId ?? "") : undefined;
+      const named = scene && !/^scene \d+$/i.test(scene.title) ? scene : undefined;
+      return [book, chapter, named].flatMap((node) => node?.title ?? []).join(", ");
+    };
     const scenes = prose
       .filter((doc) => doc.kind === "scene")
       .map((doc) => ({
         id: doc.id,
         title: doc.title,
+        label: label(doc.id) || doc.title,
         body: doc.body,
         order: order.get(doc.id) ?? 0,
       }));
@@ -53,6 +63,7 @@ export function useContinuity() {
           title: entry.title,
           aliases: entry.aliases,
           entryType: entry.entryType,
+          body: entry.body,
           fields: entry.fields.map((field) => ({ key: field.key, value: field.value })),
           progressions: entry.progressions.map((item) => ({
             fieldKey: item.fieldKey,
@@ -81,10 +92,15 @@ export function useContinuity() {
     await (await projectApi()).writeContinuity(opened.path, next);
   }
 
-  async function mark(issue: ContinuityIssue, status: "resolved" | "ignored") {
-    const kept = state.issues.filter((item) => item.key !== issue.key);
-    await save({ ...state, issues: [...kept, { key: issue.key, status }] });
+  async function mark(
+    which: ContinuityIssue | ContinuityIssue[],
+    status: ContinuityIssue["status"],
+  ) {
+    const keys = [which].flat().map((issue) => issue.key);
+    const kept = state.issues.filter((item) => !keys.includes(item.key));
+    const marked = status === "open" ? [] : keys.map((key) => ({ key, status }));
+    await save({ ...state, issues: [...kept, ...marked] });
   }
 
-  return { enabled: Boolean(opened && enabled), state, open, save, mark };
+  return { enabled: Boolean(opened && enabled), state, issues, open, save, mark };
 }

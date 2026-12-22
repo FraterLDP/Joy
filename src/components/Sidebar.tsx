@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { aiAvailable } from "@joy/ai";
 import type { Features } from "@/data/types";
+import { useForm } from "@/state/form";
 import { useLibrary } from "@/state/library";
 import { useProject } from "@/state/project";
 import type { Section } from "@/state/ui";
@@ -49,13 +50,20 @@ export function Sidebar({
   const libraryCount = useLibrary((state) => state.docs.length);
   const selectLibraryDoc = useLibrary((state) => state.select);
   const [query, setQuery] = useState("");
+  const script = useForm().id === "script";
   const items: { id: Section; label: string; text: string; icon: ReactNode; show: boolean }[] = [
     { id: "composition", label: "Composition", text: "Write", icon: <IconCompose />, show: true },
     { id: "slate", label: "Blank Slate", text: "Blank Slate", icon: <IconSlate />, show: true },
     { id: "plot", label: "Plot", text: "Plot", icon: <IconPlot />, show: features.plot },
     { id: "world", label: "World", text: "World", icon: <IconWorld />, show: features.world },
     { id: "library", label: "Library", text: "Library", icon: <IconLibrary />, show: true },
-    { id: "design", label: "Page Design", text: "Page Design", icon: <IconDesign />, show: true },
+    {
+      id: "design",
+      label: "Page Design",
+      text: "Page Design",
+      icon: <IconDesign />,
+      show: !script,
+    },
     { id: "publish", label: "Publish", text: "Publish", icon: <IconPublish />, show: true },
     {
       id: "brainstorm",

@@ -23,6 +23,7 @@ describe("a paragraph stays a paragraph", () => {
     "# not a heading",
     "> not a quote",
     "---",
+    "See https://example.org/a_b_c[1] and www.a_b.org/x*y~z.",
     "Plain words - with a dash, and 3. inside.",
   ])("%s", (text) => {
     const saved = manager.serialize(paragraph(text));

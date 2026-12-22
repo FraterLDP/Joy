@@ -140,6 +140,39 @@ Choices the product brief left open. The shortest option that keeps data on the 
 - Open Yjs state, the index, window state and backup settings stay on each device.
 - The sign-in is kept in the password store on Windows and Mac. On Linux and phones it is a file only this user or app can read.
 
+## Encrypted sync
+
+- Encryption is a choice for each project and is off at first. A lost passphrase loses the copy in Drive, and a writer has to accept that knowingly. The files on the device are never encrypted, so a lost passphrase never costs the book itself.
+- Each book has one random key. `joy.lock.json` in its Drive folder holds that key twice: sealed by the passphrase and sealed by a recovery code of 160 random bits. Argon2id (64 MiB, 3 rounds) turns either into a key. Joy refuses a lock that asks for far more memory than that.
+- Files and their names are sealed with XChaCha20-Poly1305 under a fresh random nonce. A name holds the path and the SHA-256 of the contents, so the sync compares files without fetching them. Each file is bound to its path, so two files cannot be swapped.
+- Google still sees how many files there are, their sizes, and when they change. It could also put back an older copy of a file, and Joy would take it as a change from another device.
+- A file Joy cannot open stops the sync. Leaving it out would look like the writer had deleted it.
+- Turning encryption on or off moves the book to a new folder. The old one goes to Drive's trash only after the new one is whole, and anything another device wrote there meanwhile is kept first. Encrypting files in place would leave the readable versions in Drive's file history.
+- A new passphrase seals the same key again, so it does not shut out someone who has the old passphrase and an old copy of the lock. Turning encryption off and on makes a new key.
+- The book's key is kept where the sign-in is kept. The passphrase and the recovery code are not kept anywhere.
+
+## The record of how a book was written
+
+- `.joy/record.jsonl` has one JSON object on each line and is only ever added to, so two devices join by keeping every line.
+- It never holds a question, a reply, or words from the book. Kinds, counts, scene titles, models and dates are enough to answer a publisher.
+- The statement speaks only for the time the record covers, and only for AI used through Joy. It says so, and that it supports the writer's word without proving it.
+- A sentence counts as written by AI when at least half its words are new. Sentences under four words are not counted. This is Joy's own measure, not a publisher's.
+- The edition without AI keeps the record too. Its screens do not mention AI, but the saved statement does, because that is the question people are asked.
+
+## Contradictions between books
+
+- Descriptions are read by rules that would rather miss one than report a wrong one. A sentence with two characters, an unknown name, or both "his" and "her" is skipped.
+- World decides which side is wrong. Without an entry there, the first description in reading order does.
+- Hair may turn grey, and near colors such as hazel and brown agree. A change recorded on the character's page is accepted from its scene on.
+
+## Kinds of project
+
+- A kind is one word in `joy.project.json`. A project without it is a novel, and changing it never touches a page, so nobody can lose work by choosing wrong.
+- A script is plain paragraphs in Fountain's conventions, so its files still open in any text editor. What a line is comes from its words, and a mark in front (`.`, `@`, `>`, `!`) settles the cases the words don't.
+- Script pages hold 54 lines of 12-point Courier. Scene numbers, two people speaking side by side, and locked or colored pages are production work and are left to Final Draft.
+- A numbered note stays inside its sentence, so moving the sentence moves the note and the numbers are never wrong.
+- A template file is read as something a stranger made: only known parts, with lengths capped and new ids. It never holds the writer's text. There is no Joy gallery, because that would need a server.
+
 ## Not chosen
 
 - A single binary that downloads the AI module later. That would be a network feature in the default build.

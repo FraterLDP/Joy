@@ -2,6 +2,9 @@ import { Placeholder } from "@tiptap/extension-placeholder";
 import { Markdown } from "@tiptap/markdown";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { ScriptLayout } from "@/data/scriptLayout";
+import { SourceNotes } from "@/data/sourceNotes";
+import { useForm } from "@/state/form";
 import { SmartQuotes } from "@/data/smartQuotes";
 import { SafeParagraph } from "@/data/safeParagraph";
 import { useEffect, useRef, useState } from "react";
@@ -68,6 +71,7 @@ export function ChapterEditor({
     return joinChapter(pieces);
   };
 
+  const script = useForm().id === "script";
   const columnRef = useRef<HTMLDivElement>(null);
   const proofreading = useProofreading(proofreadingOptions);
   const editor = useEditor({
@@ -77,6 +81,7 @@ export function ChapterEditor({
       StarterKit.configure({ link: false, paragraph: false }),
       SafeParagraph,
       SmartQuotes,
+      ...(script ? [ScriptLayout] : [SourceNotes]),
       Pictured,
       Markdown,
       Placeholder.configure({ placeholder: "This chapter has no scenes yet." }),
@@ -90,7 +95,11 @@ export function ChapterEditor({
           event.dataTransfer,
           view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos,
         ),
-      attributes: { class: "manuscript", "aria-label": "Chapter", spellcheck: "false" },
+      attributes: {
+        class: script ? "manuscript script" : "manuscript",
+        "aria-label": "Chapter",
+        spellcheck: "false",
+      },
     },
     onUpdate: () => {
       markDirty();

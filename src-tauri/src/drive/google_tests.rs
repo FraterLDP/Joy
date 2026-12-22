@@ -5,7 +5,9 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 use super::*;
+use crate::drive::lock::Locked;
 use crate::drive::sync::{SyncState, sha, sync_fully};
+use crate::drive::{book_name, moved, sync_and_move};
 
 #[derive(Default)]
 struct Shelf {
@@ -206,8 +208,8 @@ fn a_real_project_goes_up_and_comes_down_the_same() {
         std::fs::write(root.join("assets/map é.png"), &picture).unwrap();
 
         let id = &made.manifest.id;
-        let folder = new("").project_folder(id, "Mara's Lantern").await.unwrap();
-        assert_eq!(new("").project_folder(id, "Again").await.unwrap(), folder);
+        let folder = new("").make_project(id, "Mara's Lantern").await.unwrap();
+        assert_eq!(new("").folders_of(id).await.unwrap()[0].folder, folder);
         let mut state = SyncState::default();
         let mut drive = new(&folder);
         let sent = sync_fully(&root, &mut state, &mut drive).await.unwrap();
@@ -246,6 +248,116 @@ fn a_real_project_goes_up_and_comes_down_the_same() {
                 .iter()
                 .all(|line| !line.starts_with("DELETE"))
         );
+    });
+}
+
+#[test]
+fn a_book_moves_to_an_encrypted_folder_and_back() {
+    run(async {
+        let shelf = Arc::new(Mutex::new(Shelf::default()));
+        let api = serve(shelf.clone()).await;
+        let drive = Drive::new(client().unwrap(), &api, "secret".into(), String::new());
+        let dir = tempfile::tempdir().unwrap();
+        let made = crate::project::create_project(dir.path(), "Lantern").unwrap();
+        let root = std::path::PathBuf::from(&made.path);
+        let scene = made.nodes.iter().find(|node| node.kind == "scene").unwrap();
+        let write = |root: &std::path::Path, text: &str| {
+            crate::project::write_scene(root, &scene.id, text, 3, None, &[]).unwrap();
+        };
+        write(&root, "Mara crossed the square.");
+        let id = &made.manifest.id;
+
+        let plain = drive.make_project(id, "Lantern").await.unwrap();
+        let mut state = moved(SyncState::default(), plain.clone(), String::new());
+        sync_and_move(&drive, None, None, &root, &mut state)
+            .await
+            .unwrap();
+        // A second device has the book from the readable folder.
+        let phone = dir.path().join("phone");
+        std::fs::create_dir_all(&phone).unwrap();
+        let mut theirs = moved(SyncState::default(), plain.clone(), String::new());
+        sync_and_move(&drive, None, None, &phone, &mut theirs)
+            .await
+            .unwrap();
+
+        let (lock, key, _) = LockFile::new("copper lantern quiet river").unwrap();
+        let folder = drive.make_locked(id, &lock).await.unwrap();
+        let mut state = moved(state, folder.clone(), lock.id.clone());
+        // While it moves, the second device still writes in the old folder.
+        write(&phone, "Written on the phone.");
+        sync_and_move(&drive, None, None, &phone, &mut theirs)
+            .await
+            .unwrap();
+        sync_and_move(&drive, Some(&key), None, &root, &mut state)
+            .await
+            .unwrap();
+        assert!(state.leaving.is_none());
+        let page = crate::project::read_scene(&root, &scene.id).unwrap();
+        assert_eq!(page.body, "Mara crossed the square.");
+        assert_eq!(page.snapshots.len(), 1);
+
+        {
+            let shelf = shelf.lock().unwrap();
+            assert_eq!(shelf.items[&plain].0["trashed"], json!(true));
+            for (about, bytes) in shelf.items.values() {
+                if about["parents"][0] == json!(folder) {
+                    let seen = format!("{about} {}", String::from_utf8_lossy(bytes));
+                    assert!(!seen.contains("Mara crossed") && !seen.contains("Lantern"));
+                }
+            }
+        }
+        // The second device finds only the encrypted one, and opens it with the passphrase.
+        let found = drive.projects().await.unwrap();
+        assert_eq!((found.len(), found[0].locked), (1, true));
+        assert!(!found[0].name.contains("Lantern"));
+        let (file, lock) = drive.read_lock(&folder).await.unwrap();
+        assert!(lock.open("a wrong passphrase").is_err());
+        let their_key = lock.open("copper lantern quiet river").unwrap();
+        let name = book_name(Locked::new(
+            drive.at(&folder),
+            their_key.clone(),
+            lock.id.clone(),
+        ));
+        assert_eq!(name.await.unwrap(), "Lantern");
+        let mut theirs = moved(SyncState::default(), folder.clone(), lock.id.clone());
+        sync_and_move(&drive, Some(&their_key), None, &phone, &mut theirs)
+            .await
+            .unwrap();
+        // A second try to encrypt it is refused, and leaves one folder.
+        let (other, ..) = LockFile::new("another set of words").unwrap();
+        assert!(drive.make_locked(id, &other).await.is_err());
+        assert_eq!(drive.folders_of(id).await.unwrap().len(), 1);
+        // A new passphrase takes the place of the old one in Drive.
+        let (next, _) = LockFile::around(&key, lock.id, "another set of words").unwrap();
+        assert!(
+            drive
+                .replace(&file, LOCK, next.bytes().unwrap())
+                .await
+                .unwrap()
+        );
+        let (_, lock) = drive.read_lock(&folder).await.unwrap();
+        assert!(lock.open("copper lantern quiet river").is_err());
+        assert!(lock.open("another set of words").is_ok());
+
+        // As the command does before it moves anything.
+        sync_and_move(&drive, Some(&key), None, &root, &mut state)
+            .await
+            .unwrap();
+        let readable = drive.make_project(id, "Lantern").await.unwrap();
+        let mut state = moved(state, readable.clone(), String::new());
+        sync_and_move(&drive, None, Some(&key), &root, &mut state)
+            .await
+            .unwrap();
+        let found = drive.projects().await.unwrap();
+        assert_eq!((found.len(), found[0].locked), (1, false));
+        assert_eq!(found[0].folder, readable);
+        let copies = std::fs::read_dir(root.join(".joy/copies"));
+        let copies: Vec<_> = copies
+            .into_iter()
+            .flatten()
+            .map(|file| std::fs::read_to_string(file.unwrap().path()).unwrap())
+            .collect();
+        assert!(copies.is_empty(), "{copies:?}");
     });
 }
 

@@ -130,6 +130,9 @@ pub struct Manifest {
     /// Which English spelling counts as right: "american" or "british". Empty means either.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub spelling: String,
+    /// The kind of project, such as "memoir". Empty means a novel.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub form: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -304,7 +307,7 @@ pub struct BookExport {
     pub chapters: Vec<ChapterExport>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectUpdate {
     pub name: Option<String>,
@@ -317,6 +320,8 @@ pub struct ProjectUpdate {
     pub dictionary: Option<Vec<String>>,
     #[serde(default)]
     pub spelling: Option<String>,
+    #[serde(default)]
+    pub form: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

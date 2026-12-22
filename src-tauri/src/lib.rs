@@ -22,6 +22,7 @@ mod paths;
 mod plot;
 mod presence;
 mod project;
+mod record;
 mod review;
 mod revision;
 mod scrivener;
@@ -78,6 +79,10 @@ pub fn run() {
             drive::drive_connect,
             drive::drive_disconnect,
             drive::drive_turn_on,
+            drive::drive_unlock,
+            drive::drive_encrypt,
+            drive::drive_decrypt,
+            drive::drive_passphrase,
             drive::drive_turn_off,
             drive::drive_sync,
             drive::drive_projects,
@@ -161,6 +166,8 @@ pub fn run() {
             commands::claude_desktop_status,
             commands::claude_desktop_install,
             commands::claude_desktop_uninstall,
+            commands::read_record,
+            commands::add_to_record,
             commands::load_suggestions,
             commands::write_suggestions,
             commands::list_library,

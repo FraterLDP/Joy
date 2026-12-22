@@ -4,6 +4,8 @@ import { create } from "zustand";
 import { packetTouchesSeal, type AiPacket } from "@/data/aiPolicy";
 import { errorMessage } from "@/lib/message";
 import { isTauri } from "@/persistence/api";
+import { countWords } from "@/data/words";
+import { recordHere } from "@/state/aiRecord";
 import { useProject } from "@/state/project";
 import { DEFAULT_SYSTEM } from "./providers";
 
@@ -117,6 +119,12 @@ export async function completeWithChatGpt(
   if (useChatGpt.getState().active?.clientId !== target.account) {
     throw new Error("The active ChatGPT account changed. Review your message again.");
   }
+  recordHere({
+    kind: "asked",
+    task: packet.purpose,
+    model: `ChatGPT · ${target.model}`,
+    words: countWords(packet.sentText) + countWords(packet.prompt),
+  });
   const requestId = crypto.randomUUID();
   const stop = () => void invoke("chatgpt_stop", { requestId }).catch(() => {});
   const result = invoke<string>("chatgpt_complete", {

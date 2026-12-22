@@ -2,6 +2,7 @@
 
 mod account;
 mod google;
+mod lock;
 mod sync;
 
 use std::fs;
@@ -13,9 +14,12 @@ use tokio::sync::Mutex;
 
 use account::Access;
 use google::{Drive, Project};
-use sync::{Report, SyncState};
+use lock::{Key, LOCK, LockFile, Locked};
+use sync::{Leaving, Remote, Report, SyncState};
+use zeroize::Zeroizing;
 
 use crate::error::{AppError, AppResult};
+use crate::model::Manifest;
 use crate::project::read_manifest;
 use crate::store::{read_json_or_default, write_json};
 
@@ -31,6 +35,12 @@ pub struct Status {
     /// This project is kept in Drive.
     on: bool,
     synced: String,
+    /// Google keeps this project as files it cannot read.
+    encrypted: bool,
+    /// This device needs the passphrase before it can sync.
+    locked: bool,
+    /// The folder it moves out of is still in Drive.
+    moving: bool,
 }
 
 /// Kept with the app and not in the project, because a copy of the project must not carry it.
@@ -64,6 +74,9 @@ pub fn drive_status(app: AppHandle, path: Option<String>) -> Result<Status, Stri
         available,
         connected: available && account::connected(&app),
         on: !state.folder.is_empty(),
+        encrypted: !state.lock.is_empty(),
+        locked: !state.lock.is_empty() && key_for(&app, &state.lock).is_err(),
+        moving: state.leaving.is_some(),
         synced: state.synced,
     })
 }
@@ -99,9 +112,121 @@ pub async fn drive_disconnect(
         .map_err(text)
 }
 
-/// Starts keeping this project in Drive. The first `drive_sync` sends it.
+/// Where the key to an encrypted book is kept on this device.
+fn key_name(lock: &str) -> String {
+    format!("book-key-{lock}")
+}
+
+fn key_for(app: &AppHandle, lock: &str) -> AppResult<Key> {
+    match account::kept(app, &key_name(lock))? {
+        Some(text) => Key::from_text(&text),
+        None => Err(AppError::new(
+            "Type the passphrase for this book in Settings, so Joy can sync it here.",
+        )),
+    }
+}
+
+/// Starts keeping this project in Drive. The first `drive_sync` sends it. True means the copy in
+/// Drive is encrypted and `drive_unlock` must open it first.
 #[tauri::command]
 pub async fn drive_turn_on(
+    app: AppHandle,
+    access: State<'_, DriveAccess>,
+    path: String,
+) -> Result<bool, String> {
+    let mut access = access.0.lock().await;
+    let run = async {
+        let manifest = read_manifest(Path::new(&path))?;
+        let drive = drive(&app, &mut access, String::new()).await?;
+        let folder = match drive.folders_of(&manifest.id).await?.into_iter().next() {
+            Some(found) if found.locked => return Ok(true),
+            Some(found) => found.folder,
+            None => drive.make_project(&manifest.id, &manifest.name).await?,
+        };
+        let mut state = SyncState::default();
+        state.folder = folder;
+        write_json(&state_path(&app, &path)?, &state)?;
+        Ok(false)
+    };
+    run.await.map_err(text)
+}
+
+/// Opens an encrypted book on this device with its passphrase or recovery code, and keeps its
+/// key in the device's password store.
+#[tauri::command]
+pub async fn drive_unlock(
+    app: AppHandle,
+    access: State<'_, DriveAccess>,
+    path: String,
+    secret: String,
+) -> Result<(), String> {
+    let secret = Zeroizing::new(secret);
+    let mut access = access.0.lock().await;
+    let run = async {
+        let file = state_path(&app, &path)?;
+        let mut state: SyncState = read_json_or_default(&file)?;
+        let drive = drive(&app, &mut access, String::new()).await?;
+        if state.folder.is_empty() {
+            let id = read_manifest(Path::new(&path))?.id;
+            let mut found = drive.folders_of(&id).await?.into_iter();
+            let locked = found.next().filter(|found| found.locked);
+            state.folder = locked
+                .ok_or_else(|| AppError::new("This book is not encrypted in Google Drive."))?
+                .folder;
+            // Left by a move that another device, or this one, did not finish.
+            state.leaving = found.find(|other| !other.locked).map(|other| Leaving {
+                folder: other.folder,
+                ..Leaving::default()
+            });
+        }
+        state.lock = unlock(&app, &drive, &state.folder, &secret).await?;
+        write_json(&file, &state)
+    };
+    run.await.map_err(text)
+}
+
+/// Gives back which lock it was.
+async fn unlock(app: &AppHandle, drive: &Drive, folder: &str, secret: &str) -> AppResult<String> {
+    let (_, lock) = drive.read_lock(folder).await?;
+    let key = lock.open(secret)?;
+    account::keep(app, &key_name(&lock.id), &key.to_text())?;
+    Ok(lock.id)
+}
+
+/// Moves the book to a new folder that only the passphrase opens. The first `drive_sync` sends
+/// it there, and then the readable copy goes to Drive's trash. Gives back the recovery code.
+#[tauri::command]
+pub async fn drive_encrypt(
+    app: AppHandle,
+    access: State<'_, DriveAccess>,
+    path: String,
+    passphrase: String,
+) -> Result<String, String> {
+    let passphrase = Zeroizing::new(passphrase);
+    let mut access = access.0.lock().await;
+    let run = async {
+        let (lock, key, code) = LockFile::new(&passphrase)?;
+        let id = read_manifest(Path::new(&path))?.id;
+        let mut state = ready_to_move(&app, &mut access, &path).await?;
+        let drive = drive(&app, &mut access, String::new()).await?;
+        let found = drive.folders_of(&id).await?.into_iter().next();
+        if found.as_ref().is_some_and(|found| found.locked) {
+            return Err(AppError::new(google::ALREADY));
+        }
+        if state.folder.is_empty() {
+            state.folder = found.map(|found| found.folder).unwrap_or_default();
+        }
+        account::keep(&app, &key_name(&lock.id), &key.to_text())?;
+        let folder = drive.make_locked(&id, &lock).await?;
+        write_json(&state_path(&app, &path)?, &moved(state, folder, lock.id))?;
+        Ok(code)
+    };
+    run.await.map_err(text)
+}
+
+/// Moves the book back to a folder with readable files.
+#[tauri::command]
+pub async fn drive_decrypt(
     app: AppHandle,
     access: State<'_, DriveAccess>,
     path: String,
@@ -109,11 +234,69 @@ pub async fn drive_turn_on(
     let mut access = access.0.lock().await;
     let run = async {
         let manifest = read_manifest(Path::new(&path))?;
+        let state = ready_to_move(&app, &mut access, &path).await?;
+        if state.lock.is_empty() {
+            return Ok(());
+        }
         let drive = drive(&app, &mut access, String::new()).await?;
-        let folder = drive.project_folder(&manifest.id, &manifest.name).await?;
-        let mut state = SyncState::default();
-        state.folder = folder;
-        write_json(&state_path(&app, &path)?, &state)
+        let folder = drive.make_project(&manifest.id, &manifest.name).await?;
+        let next = moved(state, folder, String::new());
+        write_json(&state_path(&app, &path)?, &next)
+    };
+    run.await.map_err(text)
+}
+
+/// Brings in what other devices sent, and finishes a move that was cut off.
+async fn ready_to_move(app: &AppHandle, access: &mut Access, path: &str) -> AppResult<SyncState> {
+    let file = state_path(app, path)?;
+    let state: SyncState = read_json_or_default(&file)?;
+    if state.folder.is_empty() {
+        return Ok(state);
+    }
+    run_sync(app, access, path).await?;
+    let state: SyncState = read_json_or_default(&file)?;
+    if state.leaving.is_some() {
+        return Err(AppError::new(
+            "Joy is still moving this book in Google Drive. Press Sync now, then try again.",
+        ));
+    }
+    Ok(state)
+}
+
+fn moved(old: SyncState, folder: String, lock: String) -> SyncState {
+    let mut state = SyncState::default();
+    state.folder = folder;
+    state.lock = lock;
+    state.leaving = (!old.folder.is_empty()).then_some(Leaving {
+        folder: old.folder,
+        lock: old.lock,
+        files: old.files,
+    });
+    state
+}
+
+/// Puts the same key behind a new passphrase, and gives back the new recovery code.
+#[tauri::command]
+pub async fn drive_passphrase(
+    app: AppHandle,
+    access: State<'_, DriveAccess>,
+    path: String,
+    passphrase: String,
+) -> Result<String, String> {
+    let passphrase = Zeroizing::new(passphrase);
+    let mut access = access.0.lock().await;
+    let run = async {
+        let state: SyncState = read_json_or_default(&state_path(&app, &path)?)?;
+        let key = key_for(&app, &state.lock)?;
+        let (next, code) = LockFile::around(&key, state.lock, &passphrase)?;
+        let drive = drive(&app, &mut access, state.folder.clone()).await?;
+        let (old, _) = drive.read_lock(&state.folder).await?;
+        if !drive.replace(&old, LOCK, next.bytes()?).await? {
+            return Err(AppError::new(
+                "Another device changed the passphrase just now. Try again.",
+            ));
+        }
+        Ok(code)
     };
     run.await.map_err(text)
 }
@@ -149,10 +332,95 @@ async fn run_sync(app: &AppHandle, access: &mut Access, path: &str) -> AppResult
     if state.folder.is_empty() {
         return Err(AppError::new("This project is not kept in Google Drive."));
     }
-    let mut drive = drive(app, access, state.folder.clone()).await?;
-    let report = sync::sync_fully(Path::new(path), &mut state, &mut drive).await;
-    write_json(&file, &state)?;
+    let drive = drive(app, access, state.folder.clone()).await?;
+    sync_here(app, &drive, Path::new(path), &mut state, &file).await
+}
+
+/// Syncs with the keys this device has, and saves how far it came even when it stops early.
+async fn sync_here(
+    app: &AppHandle,
+    drive: &Drive,
+    root: &Path,
+    state: &mut SyncState,
+    file: &Path,
+) -> AppResult<Report> {
+    let key = |lock: &str| match lock {
+        "" => Ok(None),
+        lock => key_for(app, lock).map(Some),
+    };
+    let new = key(&state.lock)?;
+    let old_lock = state.leaving.as_ref().map(|old| old.lock.clone());
+    let old_lock = old_lock.unwrap_or_default();
+    let old = key(&old_lock)?;
+    let report = sync_and_move(drive, new.as_ref(), old.as_ref(), root, state).await;
+    write_json(file, state)?;
+    if !old_lock.is_empty() && state.leaving.is_none() {
+        // Of no more use, so it is no trouble if the password store refuses.
+        let _ = account::forget(app, &key_name(&old_lock));
+    }
     report
+}
+
+/// Syncs, and when the book is whole in a new folder, finishes the move to it.
+async fn sync_and_move(
+    drive: &Drive,
+    key: Option<&Key>,
+    old_key: Option<&Key>,
+    root: &Path,
+    state: &mut SyncState,
+) -> AppResult<Report> {
+    let mut report = sync_with(drive, key, root, state).await?;
+    if report.again {
+        return Ok(report);
+    }
+    if let Some(old) = state.leaving.clone() {
+        leave(drive, &old, old_key, root, state, &mut report).await?;
+        state.leaving = None;
+        // What came out of the old folder belongs in the new one.
+        let more = sync_with(drive, key, root, state).await?;
+        report.sent += more.sent;
+        report.received += more.received;
+        report.changed |= more.changed;
+        report.again = more.again;
+        report.notices.extend(more.notices);
+    }
+    Ok(report)
+}
+
+async fn sync_with(
+    drive: &Drive,
+    key: Option<&Key>,
+    root: &Path,
+    state: &mut SyncState,
+) -> AppResult<Report> {
+    let mut drive = drive.at(&state.folder);
+    match key {
+        None => sync::sync_fully(root, state, &mut drive).await,
+        Some(key) => {
+            let mut locked = Locked::new(drive, key.clone(), state.lock.clone());
+            sync::sync_fully(root, state, &mut locked).await
+        }
+    }
+}
+
+/// The book is whole in its new folder, so the old one goes to Drive's trash.
+async fn leave(
+    drive: &Drive,
+    old: &Leaving,
+    key: Option<&Key>,
+    root: &Path,
+    state: &SyncState,
+    report: &mut Report,
+) -> AppResult<()> {
+    let mut there = drive.at(&old.folder);
+    match key {
+        None => sync::take_the_rest(root, state, &old.files, &mut there, report).await?,
+        Some(key) => {
+            let mut there = Locked::new(there, key.clone(), old.lock.clone());
+            sync::take_the_rest(root, state, &old.files, &mut there, report).await?;
+        }
+    }
+    drive.trash_folder(&old.folder).await
 }
 
 #[tauri::command]
@@ -175,17 +443,54 @@ pub async fn drive_open(
     folder: String,
     name: String,
     parent_dir: String,
+    secret: Option<String>,
 ) -> Result<String, String> {
+    let secret = secret.map(Zeroizing::new);
     let mut access = access.0.lock().await;
-    open(&app, &mut access, folder, &name, Path::new(&parent_dir))
+    let run = async {
+        let (lock, name) = match &secret {
+            None => (String::new(), name),
+            Some(secret) => {
+                let drive = drive(&app, &mut access, folder.clone()).await?;
+                let lock = unlock(&app, &drive, &folder, secret).await?;
+                let key = key_for(&app, &lock)?;
+                (
+                    lock.clone(),
+                    book_name(Locked::new(drive, key, lock)).await?,
+                )
+            }
+        };
+        open(
+            &app,
+            &mut access,
+            folder,
+            lock,
+            &name,
+            Path::new(&parent_dir),
+        )
         .await
-        .map_err(text)
+    };
+    run.await.map_err(text)
 }
+
+/// The title of an encrypted book is inside it.
+async fn book_name(mut book: Locked<Drive>) -> AppResult<String> {
+    let listing = book.list().await?;
+    let Some(manifest) = listing.files.get("joy.project.json") else {
+        return Err(AppError::new(UNFINISHED));
+    };
+    let manifest: Manifest = serde_json::from_slice(&book.download(manifest).await?)?;
+    Ok(manifest.name)
+}
+
+const UNFINISHED: &str =
+    "That book has not finished uploading from the other device. Sync it there, then try again.";
 
 async fn open(
     app: &AppHandle,
     access: &mut Access,
     folder: String,
+    lock: String,
     name: &str,
     parent: &Path,
 ) -> AppResult<String> {
@@ -210,16 +515,13 @@ async fn open(
         SyncState::default()
     };
     state.folder = folder;
+    state.lock = lock;
     fs::create_dir_all(&root)?;
     write_json(&file, &state)?;
-    let mut drive = drive(app, access, state.folder.clone()).await?;
-    let report = sync::sync_fully(&root, &mut state, &mut drive).await;
-    write_json(&file, &state)?;
-    report?;
+    let drive = drive(app, access, state.folder.clone()).await?;
+    sync_here(app, &drive, &root, &mut state, &file).await?;
     if !root.join("joy.project.json").is_file() {
-        return Err(AppError::new(
-            "That book has not finished uploading from the other device. Sync it there, then try again.",
-        ));
+        return Err(AppError::new(UNFINISHED));
     }
     Ok(path)
 }

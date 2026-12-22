@@ -61,6 +61,8 @@ export interface Manifest {
   dictionary?: string[];
   /** Which English spelling counts as right. Missing means either. */
   spelling?: SpellingVariety;
+  /** The kind of project: see forms.ts. Missing means a novel. */
+  form?: string;
 }
 
 export type SpellingVariety = "any" | "american" | "british";

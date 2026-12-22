@@ -398,6 +398,7 @@ function sectionsFor(book: BookExport, options: ManuscriptOptions, page: Page): 
       lines,
     });
   });
+  plain("Notes", options.notes, "back", { small: true });
   plain("Acknowledgments", options.matter?.acknowledgments, "back");
   plain("Also by", options.matter?.alsoBy, "back");
   plain("About the author", options.matter?.about, "back");

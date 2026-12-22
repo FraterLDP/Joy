@@ -17,22 +17,12 @@ import { CSS } from "@dnd-kit/utilities";
 import { useMemo, useRef, useState } from "react";
 import { childrenOf, planMove } from "@/data/tree";
 import type { NodeMeta } from "@/data/types";
+import { childOf } from "@/data/forms";
+import { useForm } from "@/state/form";
 import { useProject } from "@/state/project";
 import { usePublish } from "@/state/publish";
 import { useUi } from "@/state/ui";
 import { useVersionImport, VERSION_FILES } from "@/state/versionImport";
-
-const childKind: Record<string, string | undefined> = {
-  series: "book",
-  book: "chapter",
-  chapter: "scene",
-};
-
-const childLabel: Record<string, string> = {
-  series: "book",
-  book: "chapter",
-  chapter: "scene",
-};
 
 /** The book tree in the sidebar on the writing screen. */
 export function BinderTree() {
@@ -57,6 +47,7 @@ export function BinderTree() {
     return ids;
   }, [nodes, closed]);
 
+  const form = useForm();
   const rows = useMemo(() => flatten(nodes, open), [nodes, open]);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -114,18 +105,9 @@ export function BinderTree() {
               }}
               onRename={(title) => void renameNode(node.id, title)}
               onAdd={() => {
-                const kind = childKind[node.kind];
-                if (!kind) return;
-                const count =
-                  nodes.filter((item) => item.kind === kind && item.parentId === node.id).length +
-                  1;
-                const title =
-                  kind === "chapter"
-                    ? `Chapter ${count}`
-                    : kind === "scene"
-                      ? `Scene ${count}`
-                      : `Book ${count}`;
-                void createNode(node.id, kind, title);
+                const inside = nodes.filter((item) => item.parentId === node.id).length;
+                const child = childOf(form, node.kind, inside + 1);
+                if (child) void createNode(node.id, child.kind, child.title);
               }}
               onPublish={() => {
                 usePublish.setState({ bookId: node.id });
@@ -201,7 +183,8 @@ function TreeRow({
     });
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(node.title);
-  const canAdd = childKind[node.kind] !== undefined;
+  const form = useForm();
+  const child = childOf(form, node.kind, 1);
   const canImportVersion = node.kind === "book" || node.kind === "chapter";
   const menuRef = useRef<HTMLDetailsElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -273,9 +256,9 @@ function TreeRow({
         <details className="export" ref={menuRef}>
           <summary aria-label={`Actions for ${node.title}`}>···</summary>
           <div>
-            {canAdd ? (
+            {child ? (
               <button type="button" onClick={(event) => closeMenu(event, onAdd)}>
-                Add {childLabel[node.kind]}
+                Add {child.noun.toLowerCase()}
               </button>
             ) : null}
             {canImportVersion ? (
@@ -307,7 +290,7 @@ function TreeRow({
             {node.kind === "chapter" ? (
               <>
                 <button type="button" onClick={(event) => closeMenu(event, onEditChapter)}>
-                  Edit as one chapter
+                  Edit as one {form.chapter.toLowerCase()}
                 </button>
                 <button type="button" onClick={(event) => closeMenu(event, onDuplicate)}>
                   Duplicate

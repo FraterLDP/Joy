@@ -965,4 +965,16 @@ test("chat suggests edits that change the scene only when each one is accepted",
   await expect(page.getByRole("article", { name: /^Revision/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Versions", exact: true }).click();
   await expect(page.getByRole("button", { name: /Before a suggested revision/ })).toHaveCount(2);
+
+  // The record says what was asked and accepted, and none of the words.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "This project", exact: true }).click();
+  const record = page.locator("#record");
+  await expect(record).toContainText("AI was asked 2 times, using Ollama · story.");
+  await expect(record).toContainText("2 suggestions went into the manuscript");
+  await expect(record).toContainText("None of them wrote a whole sentence.");
+  await record.getByRole("button", { name: "Read it first" }).click();
+  await expect(record).toContainText("Suggest edits, Ollama · story: 2 times");
+  await expect(record).not.toContainText(/Maeve|Tighten/);
+  await screenshot(page, "record");
 });

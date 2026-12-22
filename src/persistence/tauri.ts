@@ -104,11 +104,16 @@ export const tauriApi: ProjectApi = {
   driveStatus: (path) => invoke<DriveStatus>("drive_status", { path }),
   driveConnect: () => invoke<string>("drive_connect"),
   driveDisconnect: () => invoke<void>("drive_disconnect"),
-  driveTurnOn: (path) => invoke<void>("drive_turn_on", { path }),
+  driveTurnOn: (path) => invoke<boolean>("drive_turn_on", { path }),
+  driveUnlock: (path, secret) => invoke<void>("drive_unlock", { path, secret }),
+  driveEncrypt: (path, passphrase) => invoke<string>("drive_encrypt", { path, passphrase }),
+  driveDecrypt: (path) => invoke<void>("drive_decrypt", { path }),
+  drivePassphrase: (path, passphrase) => invoke<string>("drive_passphrase", { path, passphrase }),
   driveTurnOff: (path) => invoke<void>("drive_turn_off", { path }),
   driveSync: (path) => invoke<DriveReport>("drive_sync", { path }),
   driveProjects: () => invoke<DriveProject[]>("drive_projects"),
-  driveOpen: (folder, name, parentDir) => invoke<string>("drive_open", { folder, name, parentDir }),
+  driveOpen: (folder, name, parentDir, secret) =>
+    invoke<string>("drive_open", { folder, name, parentDir, secret }),
   phoneFolder: () => invoke<string>("phone_folder"),
   async pickDirectory() {
     const result = await open({ directory: true, multiple: false, title: "Choose a folder" });
@@ -303,6 +308,8 @@ export const tauriApi: ProjectApi = {
   loadReview: (path, kind: ReviewKind) => invoke<ReviewFile>("load_review", { path, kind }),
   writeReview: (path, kind: ReviewKind, file: ReviewFile) =>
     invoke("write_review", { path, kind, file }),
+  readRecord: (path) => invoke<string>("read_record", { path }),
+  addToRecord: (path, line) => invoke<void>("add_to_record", { path, line }),
   loadSuggestions: (path) => invoke<SuggestionFile>("load_suggestions", { path }),
   writeSuggestions: (path, file: SuggestionFile) => invoke("write_suggestions", { path, file }),
   readAsset: (path, name) => invoke<string | null>("read_asset", { path, name }),

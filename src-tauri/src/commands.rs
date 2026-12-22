@@ -513,6 +513,16 @@ pub struct SnapshotFile {
 }
 
 #[tauri::command]
+pub fn read_record(path: String) -> Result<String, String> {
+    crate::record::read_record(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn add_to_record(path: String, line: String) -> Result<(), String> {
+    crate::record::add_to_record(Path::new(&path), &line).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn load_suggestions(path: String) -> Result<suggestions::SuggestionFile, String> {
     suggestions::load_suggestions(Path::new(&path)).map_err(|error| error.to_string())
 }

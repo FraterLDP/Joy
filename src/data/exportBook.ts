@@ -18,6 +18,7 @@ import {
   CommentRangeStart,
   CommentReference,
   Document,
+  FootnoteReferenceRun,
   Header,
   HeadingLevel,
   ImageRun,
@@ -49,6 +50,7 @@ import {
 } from "./printBook";
 import { pictureMime, printedSize, type Picture, type Pictures } from "./pictures";
 import { plainProse, readProse, runsText, sliceRuns, type ProseRun } from "./manuscriptText";
+import { notesPage, numberNotes } from "./sourceNotes";
 import type { BookExport, MarginNote } from "./types";
 
 export interface MatterPages {
@@ -62,6 +64,9 @@ export interface MatterPages {
 
 export interface ManuscriptOptions {
   penName: string;
+  /** Script only: lines on the title page, and whether the names of the acts are printed. */
+  contact?: string;
+  acts?: boolean;
   sceneBreaks: boolean;
   chapterHeadings: boolean;
   frontMatter: boolean;
@@ -74,6 +79,8 @@ export interface ManuscriptOptions {
   /** Mark between scenes when scene breaks are on. Omitted means "#". */
   sceneBreakMark?: string;
   matter?: Partial<MatterPages>;
+  /** The numbered notes, set by the export itself. */
+  notes?: string;
   /**
    * When set, PDF uses a print-ready page instead of the plain manuscript page.
    * Other formats ignore it.
@@ -179,6 +186,8 @@ export function optionsFor(book: BookCompile): ManuscriptOptions {
     page: book.page,
     sceneBreakMark: book.sceneBreakMark,
     matter: matterFrom(book),
+    contact: book.contact,
+    acts: book.acts,
     interior: book.interior || "plain",
     design: book.design,
     bodyFont: book.bodyFont,
@@ -212,7 +221,16 @@ export function openingOf(book: BookExport, limit = 3000): BookExport {
   return { ...book, chapters };
 }
 
-export function exportFileName(title: string, format: "md" | "docx" | "epub" | "pdf"): string {
+export type ExportFormat = "md" | "docx" | "epub" | "pdf" | "fdx" | "fountain";
+
+/** One story of a collection, as a thing of its own with its own title page. */
+export function onlyChapter(book: BookExport, index: number): BookExport {
+  const chapter = book.chapters[index];
+  if (!chapter) return book;
+  return { ...book, title: chapter.title, chapters: [{ ...chapter, title: "" }] };
+}
+
+export function exportFileName(title: string, format: ExportFormat): string {
   const clean = Array.from(title, (char) =>
     char.charCodeAt(0) < 32 || '<>:"/\\|?*'.includes(char) ? " " : char,
   )
@@ -287,6 +305,7 @@ function blocks(book: BookExport, options: ManuscriptOptions): Block[] {
     });
   }
   out.push(
+    ...matterSection("Notes", options.notes),
     ...matterSection("Acknowledgments", options.matter?.acknowledgments),
     ...matterSection("About the author", options.matter?.about),
   );
@@ -315,9 +334,10 @@ export function bookToMarkdown(
 }
 
 export async function bookToDocx(
-  book: BookExport,
+  source: BookExport,
   options: ManuscriptOptions = defaultManuscript,
 ): Promise<Uint8Array> {
+  const { book, notes: sources } = numberNotes(source);
   const children: Paragraph[] = [];
   const mark = options.sceneBreakMark?.trim() || "#";
   const notes: MarginNote[] = [];
@@ -400,6 +420,17 @@ export async function bookToDocx(
   const surname = options.penName.trim().split(/\s+/).at(-1) ?? "";
   const running = [surname, book.title.toUpperCase()].filter(Boolean).join(" / ");
   const document = new Document({
+    // Word sets its own notes at the foot of the page, where an editor can work on them.
+    ...(sources.length
+      ? {
+          footnotes: Object.fromEntries(
+            sources.map((note) => [
+              note.number,
+              { children: [new Paragraph({ children: wordRuns(noteRuns(note.text)) })] },
+            ]),
+          ),
+        }
+      : {}),
     ...(notes.length
       ? {
           comments: {
@@ -484,20 +515,30 @@ function centered(children: WordPart[]): Paragraph {
   return new Paragraph({ alignment: "center", spacing: { before: 240, after: 240 }, children });
 }
 
+/** A note's words as one paragraph. */
+function noteRuns(text: string): ProseRun[] {
+  return readProse(text).flatMap((block, index) => [
+    ...(index ? [{ text: " ", bold: false, italic: false }] : []),
+    ...block.runs,
+  ]);
+}
+
 function wordRuns(runs: ProseRun[]): TextRun[] {
   return runs.flatMap((run) =>
-    run.text.split("\n").map(
-      (text, index) =>
-        new TextRun({
-          text,
-          break: index === 0 ? 0 : 1,
-          bold: run.bold,
-          italics: run.italic,
-          strike: run.strike,
-          underline: run.underline ? {} : undefined,
-          ...TYPE,
-        }),
-    ),
+    run.note !== undefined
+      ? [new FootnoteReferenceRun(run.note) as unknown as TextRun]
+      : run.text.split("\n").map(
+          (text, index) =>
+            new TextRun({
+              text,
+              break: index === 0 ? 0 : 1,
+              bold: run.bold,
+              italics: run.italic,
+              strike: run.strike,
+              underline: run.underline ? {} : undefined,
+              ...TYPE,
+            }),
+        ),
   );
 }
 
@@ -543,6 +584,8 @@ function epubCss(options: ManuscriptOptions, fonts: ReturnType<typeof bookFontPa
     "div.picture + p { text-indent: 0; }",
     "h3 { font-size: 1em; text-align: center; margin: 1.4em 0; }",
     "blockquote { margin: 1em 1.4em; }",
+    "sup { font-size: 0.7em; line-height: 0; }",
+    "sup a { text-decoration: none; }",
     "nav ol { list-style: none; padding: 0; }",
   ].join("\n");
 }
@@ -633,7 +676,8 @@ export function epubChapter(book: BookExport, options: ManuscriptOptions, chapte
     .replace(/(<img src=")([^"]+)/gu, (_, start: string, href: string) => start + inline(href));
 }
 
-function epubFiles(book: BookExport, options: ManuscriptOptions): BookFile[] {
+function epubFiles(source: BookExport, options: ManuscriptOptions): BookFile[] {
+  const { book, notes } = numberNotes(source);
   const title = escapeXml(book.title);
   const author = options.penName.trim();
   const design = designFor(options);
@@ -726,6 +770,23 @@ function epubFiles(book: BookExport, options: ManuscriptOptions): BookFile[] {
       inToc: true,
     });
   });
+
+  if (notes.length) {
+    const rows = notes.map((note, index) => {
+      const heading = note.chapter.trim() && note.chapter !== notes[index - 1]?.chapter;
+      const place = book.chapters.findIndex((chapter) =>
+        chapter.scenes.some((scene) => scene.body.includes(`\uE000${note.number}\uE001`)),
+      );
+      return `${heading ? `<h3>${escapeXml(note.chapter)}</h3>` : ""}<p class="item" id="note-${note.number}"><a href="chapter-${place + 1}.xhtml#from-${note.number}">${note.number}.</a> ${inlineHtml(noteRuns(note.text))}</p>`;
+    });
+    tocDocs.push({
+      id: "notes",
+      href: "notes.xhtml",
+      title: "Notes",
+      html: xhtmlPage("Notes", "backmatter endnotes", `<h1>Notes</h1>${rows.join("")}`),
+      inToc: true,
+    });
+  }
 
   const back: { id: string; href: string; title: string; type: string; text?: string }[] = [
     {
@@ -876,6 +937,9 @@ function proseHtml(
 function inlineHtml(runs: ProseRun[]): string {
   return runs
     .map((run) => {
+      if (run.note !== undefined) {
+        return `<sup><a epub:type="noteref" href="notes.xhtml#note-${run.note}" id="from-${run.note}">${run.note}</a></sup>`;
+      }
       let piece = escapeXml(run.text).replace(/\n/g, "<br/>");
       if (run.strike) piece = `<del>${piece}</del>`;
       if (run.underline) piece = `<u>${piece}</u>`;
@@ -891,11 +955,12 @@ function xhtmlPage(title: string, epubType: string, body: string): string {
 }
 
 export async function bookToPdf(
-  book: BookExport,
+  source: BookExport,
   options: ManuscriptOptions = defaultManuscript,
   /** Hears where every page went, for a preview. Only a print page has a layout. */
   onLayout?: (layout: PrintLayout) => void,
 ): Promise<Uint8Array> {
+  const { book, notes } = numberNotes(source);
   const document = await PDFDocument.create();
   document.setTitle(book.title);
   if (options.penName.trim()) document.setAuthor(options.penName.trim());
@@ -907,9 +972,9 @@ export async function bookToPdf(
       faceFor(
         title ? heading : body,
         run ?? { text, bold: false, italic: false },
-      ).widthOfTextAtSize(text, size);
+      ).widthOfTextAtSize(text, run?.note === undefined ? size : size * NOTE_SIZE);
     const design = designFor(options);
-    const layout = layoutPrint(book, options, measure);
+    const layout = layoutPrint(book, { ...options, notes: notesPage(notes) }, measure);
     onLayout?.(layout);
     const drawn = new Map<string, PDFImage>();
     for (const [src, picture] of Object.entries(book.pictures ?? {})) {
@@ -991,7 +1056,9 @@ export async function bookToPdf(
   const pushText = (runs: ProseRun[], indent = "") => {
     const clean = runs.map((run) => ({
       ...run,
-      text: run.text.normalize("NFC").replaceAll("\t", "    "),
+      text: (run.note === undefined ? run.text : `[${run.text}]`)
+        .normalize("NFC")
+        .replaceAll("\t", "    "),
     }));
     const text = runsText(clean);
     const unsupported = Array.from(text).find(
@@ -1015,7 +1082,7 @@ export async function bookToPdf(
     }
   };
   const plain = (text: string): ProseRun[] => [{ text, bold: false, italic: false }];
-  for (const block of blocks(book, options)) {
+  for (const block of blocks(book, { ...options, notes: notesPage(notes) })) {
     if (block.kind === "page") {
       if ((pages[pages.length - 1]?.length ?? 0) > 0) pages.push([]);
       continue;
@@ -1124,6 +1191,9 @@ function faceFor(family: EmbeddedFamily, run: ProseRun): PDFFont {
   return family.regular;
 }
 
+/** A note's number, against the words it follows. */
+const NOTE_SIZE = 0.65;
+
 function drawBookLine(
   page: PDFPage,
   line: PrintLine,
@@ -1138,7 +1208,8 @@ function drawBookLine(
   if (pieces.length === 0) return;
   for (const { run, font } of pieces) assertGlyphs(run.text, family.chars.get(font)!);
   const width = pieces.reduce(
-    (sum, { run, font }) => sum + font.widthOfTextAtSize(run.text, line.size),
+    (sum, { run, font }) =>
+      sum + font.widthOfTextAtSize(run.text, line.size * (run.note === undefined ? 1 : NOTE_SIZE)),
     0,
   );
   const inset = line.inset ?? 0;
@@ -1157,8 +1228,10 @@ function drawBookLine(
     const from = x;
     const words = gap ? run.text.split(/(?<= )/u) : [run.text];
     for (const word of words) {
-      page.drawText(word, { x, y, font, size: line.size });
-      x += font.widthOfTextAtSize(word, line.size) + (word.endsWith(" ") ? gap : 0);
+      const raised = run.note !== undefined;
+      const size = raised ? line.size * NOTE_SIZE : line.size;
+      page.drawText(word, { x, y: raised ? y + line.size * 0.33 : y, font, size });
+      x += font.widthOfTextAtSize(word, size) + (word.endsWith(" ") ? gap : 0);
     }
     drawRules(page, run, from, y, x - from, line.size);
   }

@@ -3,6 +3,7 @@ import { chunkLabel, estimateTokens } from "@/data/canonFill";
 import type { PlotBoard, Plotline } from "@/data/plot";
 import { acceptPlotProposal, lineNamed, withoutExisting, type PlotProposal } from "@/data/plotFill";
 import { usePlotFill } from "@/state/plotFill";
+import { recordHere } from "@/state/aiRecord";
 import { useProject } from "@/state/project";
 
 /** Plot desk, Pioneer only: read a book's chapters and draft cards for the writer to accept. */
@@ -61,6 +62,14 @@ export function PlotFillPanel({
     let next = board;
     for (const proposal of proposals) next = acceptPlotProposal(next, proposal, null, ids());
     await onSave(next);
+    recordHere({
+      kind: "accepted",
+      what: "plot-card",
+      changes: proposals.length,
+      added: 0,
+      removed: 0,
+      sentences: 0,
+    });
     fill.remove(proposals.map((proposal) => proposal.key));
   }
 

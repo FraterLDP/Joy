@@ -1,6 +1,13 @@
 import { useState } from "react";
-import type { BookCompile } from "@/data/compile";
-import { PITCH_PAGES, pitchLength, queryDraft, synopsisDraft, type PitchPage } from "@/data/pitch";
+import { LONG_LIMIT, type BookCompile } from "@/data/compile";
+import {
+  coverLetterDraft,
+  pitchLength,
+  queryDraft,
+  synopsisDraft,
+  type PitchPage,
+} from "@/data/pitch";
+import { useForm } from "@/state/form";
 import { countWords } from "@/data/words";
 import { errorMessage } from "@/lib/message";
 import { projectApi } from "@/persistence/api";
@@ -21,9 +28,10 @@ export function PitchPanel({
   onClose: () => void;
   problem: string;
 }) {
-  const [page, setPage] = useState<PitchPage>("blurb");
+  const form = useForm();
+  const [page, setPage] = useState<PitchPage>(form.pitch[0]!.id);
   const [note, setNote] = useState("");
-  const guide = PITCH_PAGES.find((item) => item.id === page)!;
+  const guide = form.pitch.find((item) => item.id === page) ?? form.pitch[0]!;
   const text = book[page] ?? "";
 
   async function start() {
@@ -35,12 +43,14 @@ export function PitchPanel({
       const draft =
         page === "synopsis"
           ? synopsisDraft(whole.chapters)
-          : queryDraft({
-              title: whole.title,
-              words,
-              blurb: book.blurb ?? "",
-              penName: book.penName,
-            });
+          : form.id === "stories"
+            ? coverLetterDraft(whole.title, words, book.penName)
+            : queryDraft({
+                title: whole.title,
+                words,
+                blurb: book.blurb ?? "",
+                penName: book.penName,
+              });
       if (draft) onChange({ ...book, [page]: draft });
       else setNote("Your chapters have no synopses yet. Add them in the outline or on the board.");
     } catch (error) {
@@ -64,9 +74,9 @@ export function PitchPanel({
           Back to Publish
         </button>
       </header>
-      <h1>Sell the book</h1>
+      <h1>Sell the {form.id === "stories" ? "story" : form.book.toLowerCase()}</h1>
       <div className="segmented" role="group" aria-label="Page">
-        {PITCH_PAGES.map((item) => (
+        {form.pitch.map((item) => (
           <button
             key={item.id}
             type="button"
@@ -90,7 +100,7 @@ export function PitchPanel({
         <span>{guide.name}</span>
         <textarea
           rows={14}
-          maxLength={8000}
+          maxLength={guide.id === "synopsis" ? LONG_LIMIT : 8000}
           value={text}
           onChange={(event) => onChange({ ...book, [page]: event.target.value })}
         />
@@ -99,7 +109,9 @@ export function PitchPanel({
       <div className="actions">
         {page !== "blurb" && !text.trim() ? (
           <button className="ghost" type="button" onClick={() => void start()}>
-            {page === "synopsis" ? "Start from my chapter synopses" : "Start the letter"}
+            {page === "synopsis"
+              ? `Start from my ${form.chapter.toLowerCase()} synopses`
+              : "Start the letter"}
           </button>
         ) : null}
         <button

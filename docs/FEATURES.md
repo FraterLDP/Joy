@@ -40,6 +40,8 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Manuscript outline: each chapter and scene with its synopsis, word count, status, and labels, plus totals. Click to open, write a synopsis in place, and drag or use the keyboard to reorder
 - [x] Settings with a toggle for every module, in six groups: Writing, This project, Desks, Import and backup, AI or suggestions when there are any, and Help
 - [x] A sample book to try, from the welcome screen: scenes, margin notes, a plot board, people, a place and a Library page. The story was written for Joy
+- [x] A dated record of how a project was written, in both editions: what AI was asked for and with which model, what was accepted, replies copied, and words imported. It holds no text from the book. Settings, under This project, shows it and saves it as a statement to sign, with what the record cannot show
+- [x] A suggestion that writes a whole sentence, or a whole scene, says so before it is accepted
 - [x] Report a problem writes a short report to copy, with what the writer typed and facts about the app. Joy sends nothing, and nothing from a book is in it
 - [x] Pictures in a Word file come in with the manuscript and are kept with the project. One that cannot be read is left out, and Joy says how many. A picture missing from an editor's returned file stays in the book
 - [x] Export a book as Markdown, DOCX, EPUB, or PDF, with local compile presets (standard manuscript, ebook, print trim) and optional dedication, copyright, acknowledgments, and about-the-author pages. Choices live in `.joy/compile.json`. The binder has no part level, so a chapter titled Part stays a chapter
@@ -109,6 +111,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Import's Accept lets the writer pick the entry type instead of always making a character
 - [x] Living series bible shared across the books in a series
 - [x] Continuity checker, Warning mode: flag contradictions inline and in a panel
+- [x] Continuity desk under World: contradictions across every book in the project, each with the two passages next to each other and a button that goes to the words. It reads eye color, hair color and handedness from the prose and from World, with plain rules and no AI. It can show only contradictions between books, and what was set aside can be brought back
 - [x] Continuity checker, Proactive mode: suggest fixes and keep open decisions
 - [x] Starter rules: conflicting attributes, a character appearing after their death, events out of order, a place spelled two ways, a progression contradicted by a later scene. "Later" follows the book: series, then book, then chapter, then the scene inside that chapter
 - [x] Rewrite compare: canon changes between two versions of a book or chapter
@@ -155,6 +158,14 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Send to a book in one click: as a draft scene (in a chosen chapter, or a new chapter called From Blank Slate), a plot card, or a canon card. The idea is copied; the session is never changed
 - [x] Pull it apart (Pioneer): the model splits a session into ideas, which land in the idea bank. Same send preview, Stop, and gates as the other AI desks: Never use AI and AI off block it, and the model never edits the session or a book. Classic has no button and no AI
 
+## Kinds of project
+
+- [x] Novel or series, memoir, nonfiction, short stories, or script, chosen when a project starts and changed in Settings. Each has its own names for the parts of a book, beat sheets, World entry types, and pages to sell it with
+- [x] Scripts: the page is laid out as you type, with Tab or a bar to say what a line is. Out as PDF script pages, Final Draft and Fountain, and in from Final Draft and Fountain
+- [x] Numbered notes for sources, written in the sentence as `^[Smith, p. 4.]`: footnotes in Word, a linked Notes page in the ebook, a Notes section in print
+- [x] One story of a collection sent out alone, with its own title page
+- [x] Templates in one file: beat sheets, World entry types and a page design, saved from one project and opened in another
+
 ## Page design
 
 - [x] Page Design, a step before Publish: six looks to start from, then the page size, margins, fonts, sizes, line spacing, chapter openings, drop caps, chapter numbers, scene breaks, headers, page numbers, a contents page, and front and back pages
@@ -166,6 +177,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Google Drive sync, off until the writer connects an account and turns it on for a project. It runs when a project opens, after a pause in writing, on return to the app, every five minutes, and at close
 - [x] A scene written on two devices before they sync keeps both texts: one on the page and one in Versions
 - [x] Open from Google Drive on the welcome screen, to carry on with a book on another device
+- [x] Encrypted sync, a choice for each project: Google keeps files and file names it cannot read. The book opens with a passphrase typed once on each device, or with a recovery code. The passphrase can be changed, and encryption can be turned off again
 
 ## Explicitly out of scope
 

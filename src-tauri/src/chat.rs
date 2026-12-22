@@ -127,12 +127,7 @@ mod tests {
                 root,
                 ProjectUpdate {
                     ai: Some(ai),
-                    name: None,
-                    features: None,
-                    session_goal_words: None,
-                    last_scene_id: None,
-                    dictionary: None,
-                    spelling: None,
+                    ..Default::default()
                 },
             )
             .unwrap()

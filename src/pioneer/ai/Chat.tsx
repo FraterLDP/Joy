@@ -13,6 +13,8 @@ import { SuggestionCard } from "@/components/SuggestionCards";
 import { projectApi } from "@/persistence/api";
 import { flushEditor } from "@/state/editorBridge";
 import { useLibrary } from "@/state/library";
+import { countWords } from "@/data/words";
+import { recordHere } from "@/state/aiRecord";
 import { useProject } from "@/state/project";
 import { useSuggestions } from "@/state/suggestions";
 import { useUi } from "@/state/ui";
@@ -801,7 +803,11 @@ function ConversationPanel({
                     if (turn.answer)
                       void navigator.clipboard
                         .writeText(turn.answer)
-                        .then(() => setCopied(index))
+                        .then(() => {
+                          setCopied(index);
+                          const words = countWords(turn.answer ?? "");
+                          recordHere({ kind: "copied", task: "Writing chat", words });
+                        })
                         .catch(() =>
                           setNote("Could not copy the reply. Select the text to copy it."),
                         );

@@ -17,7 +17,18 @@ This needs a Google account that will own the app's sign-in screen. It is free.
 
 The next build has Google Drive in it. For a build on your own computer, set the two as environment variables first.
 
+## Encryption
+
+A writer can encrypt a project in Settings, before its first sync or later. Drive then holds a folder named like "Encrypted project 4F2A" with `joy.lock.json` and files whose names and contents cannot be read. The code is in `src-tauri/src/drive/lock.rs`.
+
+- Every other device asks for the passphrase or the recovery code once.
+- A device that already opens the book can set a new passphrase, even when the old one is forgotten.
+- Without a passphrase, a recovery code, or such a device, nobody can open the copy in Drive. The project folder on the writer's own computer is not affected.
+- After a project is encrypted, its readable copy stays in Drive's trash for up to 30 days unless the writer empties it.
+
 ## Not proven yet
+
+- The encryption uses well-known ciphers from the RustCrypto project, but nobody outside Joy has reviewed how Joy uses them. Have that done before encrypted sync is sold.
 
 - The tests run the whole sync against a stand-in for Drive. It has not run against Google's own service.
 - On a phone, the sign-in opens the browser and comes back to an address on the phone itself. An iPhone may pause Joy while the browser is open, and then the sign-in does not finish. A store release should use Google's own sign-in for Android and iPhone.

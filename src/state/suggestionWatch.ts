@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { openRecord } from "@/state/aiRecord";
 import { useProject } from "@/state/project";
 import { useSuggestions } from "@/state/suggestions";
 
@@ -13,6 +14,7 @@ export function useSuggestionWatch() {
   useEffect(() => {
     if (!path) return;
     const store = useSuggestions.getState();
+    void openRecord(path);
     void store.load(path);
     const refresh = () => {
       if (document.visibilityState === "visible") void useSuggestions.getState().refresh();

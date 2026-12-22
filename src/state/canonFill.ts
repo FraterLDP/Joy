@@ -32,6 +32,7 @@ import { defaultProjectAi, type ProjectAi } from "@/data/types";
 import type { CanonEntry } from "@/data/worldTypes";
 import { errorMessage } from "@/lib/message";
 import { projectApi } from "@/persistence/api";
+import { recordHere } from "@/state/aiRecord";
 import { useProject } from "./project";
 import { useWorld } from "./world";
 
@@ -447,6 +448,16 @@ export const useCanonFill = create<FillState>((set, get) => {
         ? applyToEntry(existing, proposal, now)
         : entryFromProposal(proposal, world.bundle.templates, crypto.randomUUID(), now);
       await world.saveEntry(entry);
+      // A card with a line from the book came from Joy's own rules, not from a model.
+      if (!proposal.sample)
+        recordHere({
+          kind: "accepted",
+          what: "canon",
+          changes: 1,
+          added: 0,
+          removed: 0,
+          sentences: 0,
+        });
       await commit(
         tidy(
           get().proposals.filter((item) => item.key !== proposal.key),
@@ -480,6 +491,16 @@ export const useCanonFill = create<FillState>((set, get) => {
         set({ message: errorMessage(error) });
       }
       await useWorld.getState().load(path);
+      const changes = batch.filter((item) => accepted.has(item.key) && !item.sample).length;
+      if (changes)
+        recordHere({
+          kind: "accepted",
+          what: "canon",
+          changes,
+          added: 0,
+          removed: 0,
+          sentences: 0,
+        });
       await commit(
         tidy(
           get().proposals.filter((item) => !accepted.has(item.key)),

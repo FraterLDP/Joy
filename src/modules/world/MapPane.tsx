@@ -4,6 +4,7 @@ import { draftMapSvg, draftPins } from "@/data/mapDraft";
 import type { StoryMap } from "@/data/worldTypes";
 import { encodeBase64 } from "@/lib/base64";
 import { projectApi } from "@/persistence/api";
+import { EmptyPane, Name } from "./EmptyPane";
 import { useWorld } from "@/state/world";
 
 const WIDTH = 1000;
@@ -217,7 +218,17 @@ export function MapPane() {
           <PinEditor map={map} />
         </div>
       ) : (
-        <p className="lede">Choose a map, or draft one from the places in the wiki.</p>
+        <EmptyPane
+          title="Put your places on a map"
+          text="Use a picture you have, or start with an empty map and drop pins on it. Joy can also draft one from the places in World."
+          action="Start a map"
+          onAction={() => void createMap(null)}
+        >
+          <path d="M20 110 Q70 20 160 40 T300 30 Q390 50 370 115 Q250 145 150 125 T20 110Z" />
+          <Name x={105} y={70} text="Harbor" />
+          <Name x={215} y={100} text="Old mill" />
+          <Name x={310} y={65} text="Lighthouse" />
+        </EmptyPane>
       )}
     </div>
   );

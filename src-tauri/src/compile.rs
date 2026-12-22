@@ -8,6 +8,8 @@ use crate::error::{AppError, AppResult};
 use crate::project::ensure_project;
 
 const FIELD_LIMIT: usize = 8_000;
+/// A book proposal or a film treatment runs to thousands of words.
+const LONG_LIMIT: usize = 60_000;
 
 fn yes() -> bool {
     true
@@ -74,6 +76,11 @@ pub struct BookCompile {
     /// Put margin notes in a Word file as comments.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub note_comments: bool,
+    /// Scripts only: how to reach the writer, and whether acts are named on the page.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub contact: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub acts: bool,
     #[serde(default = "letter")]
     pub page: String,
     #[serde(default = "hash_mark")]
@@ -111,8 +118,8 @@ pub fn write_compile(root: &Path, file: &CompileFile) -> AppResult<CompileFile> 
 /// Keep in step with BOOK_TYPEFACES in src/data/bookFonts.ts.
 fn book_font(value: &str) -> String {
     match value {
-        "literata" | "eb-garamond" | "libre-baskerville" | "crimson-pro" | "source-serif-4"
-        | "alegreya" | "source-sans-3" | "dejavu" => value.to_string(),
+        "literata" | "courier-prime" | "eb-garamond" | "libre-baskerville" | "crimson-pro"
+        | "source-serif-4" | "alegreya" | "source-sans-3" | "dejavu" => value.to_string(),
         _ => String::new(),
     }
 }
@@ -154,7 +161,7 @@ fn normalize(file: CompileFile) -> CompileFile {
             about: clip(&book.about),
             also_by: clip(&book.also_by),
             blurb: clip(&book.blurb),
-            synopsis: clip(&book.synopsis),
+            synopsis: book.synopsis.chars().take(LONG_LIMIT).collect(),
             query: clip(&book.query),
             trim: match book.trim.as_str() {
                 "5x8" | "5.25x8" | "5.5x8.5" | "6x9" | "custom" => book.trim,
@@ -183,6 +190,8 @@ fn normalize(file: CompileFile) -> CompileFile {
             front_matter: book.front_matter,
             synopses: book.synopses,
             note_comments: book.note_comments,
+            contact: clip(&book.contact),
+            acts: book.acts,
             page,
             scene_break_mark: mark,
         };
@@ -190,6 +199,8 @@ fn normalize(file: CompileFile) -> CompileFile {
             && next.design.is_none()
             && !next.synopses
             && !next.note_comments
+            && next.contact.trim().is_empty()
+            && !next.acts
             && next.pen_name.is_empty()
             && next.dedication.trim().is_empty()
             && next.copyright.trim().is_empty()
@@ -235,6 +246,8 @@ mod tests {
                 preset: "not-a-preset".into(),
                 synopses: false,
                 note_comments: true,
+                contact: "ada@example.com".into(),
+                acts: true,
                 pen_name: " A. Writer ".into(),
                 dedication: "For Ada.".into(),
                 copyright: "Copyright 2026.".into(),

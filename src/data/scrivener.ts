@@ -29,10 +29,10 @@ export interface ScrivenerProject {
   left: string[];
 }
 
-interface Node {
+export interface XmlNode {
   tag: string;
   attributes: Record<string, string>;
-  children: Node[];
+  children: XmlNode[];
   text: string;
 }
 
@@ -48,8 +48,8 @@ function unescape(text: string): string {
 }
 
 /** Reads the plain XML Scrivener writes. */
-export function readXml(xml: string): Node {
-  const root: Node = { tag: "", attributes: {}, children: [], text: "" };
+export function readXml(xml: string): XmlNode {
+  const root: XmlNode = { tag: "", attributes: {}, children: [], text: "" };
   const stack = [root];
   const pattern =
     /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[([\s\S]*?)\]\]>|<!DOCTYPE[^>]*>|<\/([\w:.-]+)\s*>|<([\w:.-]+)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|([^<]+)/g;
@@ -63,7 +63,7 @@ export function readXml(xml: string): Node {
       for (const pair of (match[4] ?? "").matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
         attributes[pair[1]!] = unescape(pair[2] ?? pair[3] ?? "");
       }
-      const node: Node = { tag: match[3], attributes, children: [], text: "" };
+      const node: XmlNode = { tag: match[3], attributes, children: [], text: "" };
       top.children.push(node);
       if (!match[5]) stack.push(node);
     } else if (match[6]) top.text += unescape(match[6]);
@@ -71,11 +71,11 @@ export function readXml(xml: string): Node {
   return root;
 }
 
-const child = (node: Node | undefined, tag: string) =>
+const child = (node: XmlNode | undefined, tag: string) =>
   node?.children.find((item) => item.tag === tag);
-const words = (node: Node | undefined, tag: string) => child(node, tag)?.text.trim() ?? "";
+const words = (node: XmlNode | undefined, tag: string) => child(node, tag)?.text.trim() ?? "";
 
-function find(node: Node, tag: string): Node | undefined {
+function find(node: XmlNode, tag: string): XmlNode | undefined {
   for (const item of node.children) {
     if (item.tag === tag) return item;
     const inner = find(item, tag);
@@ -94,7 +94,11 @@ interface Item {
   children: Item[];
 }
 
-function itemsIn(node: Node | undefined, labels: Map<string, string>, states: Map<string, string>) {
+function itemsIn(
+  node: XmlNode | undefined,
+  labels: Map<string, string>,
+  states: Map<string, string>,
+) {
   return (node?.children ?? [])
     .filter((entry) => entry.tag === "BinderItem")
     .map((entry): Item => {
@@ -112,9 +116,9 @@ function itemsIn(node: Node | undefined, labels: Map<string, string>, states: Ma
 }
 
 /** Labels and statuses by number. "No Label" and "No Status" are -1, and mean nothing. */
-function named(root: Node, settings: string, tag: string): Map<string, string> {
+function named(root: XmlNode, settings: string, tag: string): Map<string, string> {
   const found = new Map<string, string>();
-  const visit = (node: Node) => {
+  const visit = (node: XmlNode) => {
     for (const item of node.children) {
       if (item.tag === tag && item.attributes.ID !== undefined && item.attributes.ID !== "-1") {
         found.set(item.attributes.ID, item.text.trim());

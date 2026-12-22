@@ -1,7 +1,13 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useEffect, useRef, useState } from "react";
 import type { BookCompile } from "@/data/compile";
-import { bookToPdf, openingOf, optionsFor } from "@/data/exportBook";
+import {
+  bookToPdf,
+  onlyChapter,
+  openingOf,
+  optionsFor,
+  type ExportFormat,
+} from "@/data/exportBook";
 import { errorMessage } from "@/lib/message";
 import { readWholeBook } from "@/state/pictures";
 
@@ -11,11 +17,16 @@ export function PagePreview({
   bookId,
   book,
   format,
+  script = false,
+  only,
 }: {
   path: string;
   bookId: string;
   book: BookCompile;
-  format: "pdf" | "epub" | "docx" | "md";
+  format: ExportFormat;
+  script?: boolean;
+  /** One story of a collection, counted from 0. */
+  only?: number;
 }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(1);
@@ -31,13 +42,17 @@ export function PagePreview({
       void (async () => {
         try {
           const whole = await readWholeBook(path, bookId);
-          const text = openingOf(whole);
+          const chosen = only === undefined ? whole : onlyChapter(whole, only);
+          // A script is counted in pages, so all of them are drawn.
+          const text = script ? chosen : openingOf(chosen);
           if (!text.chapters.some((chapter) => chapter.scenes.some((scene) => scene.body.trim()))) {
             if (live) setState("empty");
             return;
           }
           const options = JSON.parse(shape) as ReturnType<typeof optionsFor>;
-          const bytes = await bookToPdf(text, options);
+          const bytes = script
+            ? await (await import("@/data/scriptPdf")).scriptToPdf(text, options)
+            : await bookToPdf(text, options);
           if (!live) return;
           const { openPdf } = await import("@/lib/pdf");
           const next = await openPdf(bytes);
@@ -58,7 +73,7 @@ export function PagePreview({
       live = false;
       window.clearTimeout(timer);
     };
-  }, [path, bookId, shape]);
+  }, [path, bookId, shape, script, only]);
 
   useEffect(
     () => () => {
@@ -119,7 +134,8 @@ export function PagePreview({
               Previous
             </button>
             <span>
-              Page {page} of the first {pdf.numPages}
+              Page {page} of {script ? "" : "the first "}
+              {pdf.numPages}
             </span>
             <button
               className="ghost"
@@ -130,7 +146,13 @@ export function PagePreview({
               Next
             </button>
           </div>
-          {format === "pdf" ? null : (
+          {script ? (
+            <p className="quiet">
+              {pdf.numPages - 1 === 1 ? "1 script page" : `${pdf.numPages - 1} script pages`}, about{" "}
+              {pdf.numPages - 1 === 1 ? "1 minute" : `${pdf.numPages - 1} minutes`} on screen.
+              {format === "pdf" ? "" : " The program that opens the file sets its own pages."}
+            </p>
+          ) : format === "pdf" ? null : (
             <p className="quiet">
               {format === "epub"
                 ? "Shown as printed pages. An e-reader sets its own page breaks and text size."

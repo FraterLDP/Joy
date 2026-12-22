@@ -37,6 +37,10 @@ export interface BookCompile {
   noteComments?: boolean;
   page: "letter" | "trade";
   sceneBreakMark: string;
+  /** Script only: how to reach the writer, printed on the title page. */
+  contact?: string;
+  /** Script only: print the names of the acts. */
+  acts?: boolean;
 }
 
 export interface CompileFile {
@@ -47,6 +51,8 @@ const PRESETS = new Set<CompilePresetId>(["submission", "ebook", "print"]);
 const TRIM_IDS = new Set(["5x8", "5.25x8", "5.5x8.5", "6x9", "custom"]);
 const INTERIORS = new Set(["plain", "novel", "compact", "large"]);
 const FIELD_LIMIT = 8_000;
+/** A book proposal or a film treatment runs to thousands of words. */
+export const LONG_LIMIT = 60_000;
 
 export function emptyCompile(): CompileFile {
   return { books: {} };
@@ -81,8 +87,8 @@ function numberOrZero(value: unknown): number {
   return Number.isFinite(n) && n > 0 ? Math.min(20, n) : 0;
 }
 
-function clip(value: unknown): string {
-  return typeof value === "string" ? value.replace(/\r\n?/g, "\n").slice(0, FIELD_LIMIT) : "";
+function clip(value: unknown, most = FIELD_LIMIT): string {
+  return typeof value === "string" ? value.replace(/\r\n?/g, "\n").slice(0, most) : "";
 }
 
 function oneBook(value: unknown): BookCompile | null {
@@ -101,7 +107,7 @@ function oneBook(value: unknown): BookCompile | null {
     about: clip(raw.about),
     alsoBy: clip(raw.alsoBy),
     ...(clip(raw.blurb).trim() ? { blurb: clip(raw.blurb) } : {}),
-    ...(clip(raw.synopsis).trim() ? { synopsis: clip(raw.synopsis) } : {}),
+    ...(clip(raw.synopsis).trim() ? { synopsis: clip(raw.synopsis, LONG_LIMIT) } : {}),
     ...(clip(raw.query).trim() ? { query: clip(raw.query) } : {}),
     trim: TRIM_IDS.has(raw.trim as BookCompile["trim"]) ? (raw.trim as BookCompile["trim"]) : "",
     bleed: raw.bleed === true,
@@ -116,6 +122,8 @@ function oneBook(value: unknown): BookCompile | null {
     frontMatter: raw.frontMatter !== false,
     ...(raw.synopses === true ? { synopses: true } : {}),
     ...(raw.noteComments === true ? { noteComments: true } : {}),
+    ...(clip(raw.contact).trim() ? { contact: clip(raw.contact) } : {}),
+    ...(raw.acts === true ? { acts: true } : {}),
     page,
     sceneBreakMark: mark,
   };
@@ -166,7 +174,9 @@ export function normalizeCompile(value: unknown): CompileFile {
       !next.alsoBy.trim() &&
       !next.blurb &&
       !next.synopsis &&
-      !next.query;
+      !next.query &&
+      !next.contact &&
+      !next.acts;
     if (!blank) books[id] = next;
   }
   return { books };

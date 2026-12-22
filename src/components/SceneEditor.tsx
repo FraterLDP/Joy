@@ -4,6 +4,10 @@ import { Placeholder } from "@tiptap/extension-placeholder";
 import { Markdown } from "@tiptap/markdown";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { ScriptBar } from "@/components/ScriptBar";
+import { ScriptLayout } from "@/data/scriptLayout";
+import { SourceNotes } from "@/data/sourceNotes";
+import { useForm } from "@/state/form";
 import { SmartQuotes } from "@/data/smartQuotes";
 import { SafeParagraph } from "@/data/safeParagraph";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -98,6 +102,8 @@ export function SceneEditor({
   onDirty: () => void;
   onWords: (words: number) => void;
 }) {
+  const form = useForm();
+  const script = form.id === "script";
   const [sidecar] = useState(() => documentFromSidecar(scene.yjsBase64));
   const ydoc = sidecar.doc;
   const [notes, setNotes] = useState(scene.notes);
@@ -181,9 +187,12 @@ export function SceneEditor({
       StarterKit.configure({ undoRedo: false, link: false, paragraph: false }),
       SafeParagraph,
       SmartQuotes,
+      ...(script ? [ScriptLayout] : [SourceNotes]),
       Pictured,
       Markdown,
-      Placeholder.configure({ placeholder: "The page is blank. Begin when you are ready." }),
+      Placeholder.configure({
+        placeholder: script ? "INT. A ROOM - DAY" : "The page is blank. Begin when you are ready.",
+      }),
       Collaboration.configure({ document: ydoc }),
       MarginNoteMark,
       mentionExtension(
@@ -203,7 +212,11 @@ export function SceneEditor({
           event.dataTransfer,
           view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos,
         ),
-      attributes: { class: "manuscript", "aria-label": "Manuscript", spellcheck: "false" },
+      attributes: {
+        class: script ? "manuscript script" : "manuscript",
+        "aria-label": "Manuscript",
+        spellcheck: "false",
+      },
     },
     onSelectionUpdate: ({ editor: current }) => {
       placeBar(current);
@@ -328,9 +341,17 @@ export function SceneEditor({
     if (!editor) return;
     const at = placeIn(scene.id);
     if (seek === null && at === null) return;
-    const frame = window.requestAnimationFrame(() => {
+    let frame = 0;
+    let tries = 0;
+    const show = () => {
       if (editor.isDestroyed) return;
       const found = seek === null ? null : findWords(editor, seek);
+      // A page opened for the first time fills in a moment after its editor is there.
+      if (seek !== null && !found && tries < 30) {
+        tries += 1;
+        frame = window.requestAnimationFrame(show);
+        return;
+      }
       if (seek !== null) useUi.getState().seekText(null);
       if (found) {
         editor.chain().setTextSelection(found).focus().scrollIntoView().run();
@@ -339,7 +360,8 @@ export function SceneEditor({
         editor.commands.setTextSelection(Math.min(at, Math.max(0, end - 1)));
         editor.commands.scrollIntoView();
       }
-    });
+    };
+    frame = window.requestAnimationFrame(show);
     return () => window.cancelAnimationFrame(frame);
   }, [editor, scene.id, seek]);
 
@@ -404,6 +426,7 @@ export function SceneEditor({
     <>
       <div className="page-column" ref={columnRef}>
         {header}
+        {script && editor ? <ScriptBar editor={editor} /> : null}
         <EditorContent editor={editor} />
         {proofreading.popover(editor)}
         {finding && editor ? (
@@ -428,8 +451,22 @@ export function SceneEditor({
           >
             <FormatButton editor={editor} name="bold" label="Bold" short="B" />
             <FormatButton editor={editor} name="italic" label="Italic" short="I" />
-            <FormatButton editor={editor} name="heading" label="Heading" short="H" />
-            <FormatButton editor={editor} name="blockquote" label="Quote" short="“ ”" />
+            {script ? null : (
+              <>
+                <FormatButton editor={editor} name="heading" label="Heading" short="H" />
+                <FormatButton editor={editor} name="blockquote" label="Quote" short="“ ”" />
+              </>
+            )}
+            {form.notes && editor ? (
+              <button
+                type="button"
+                title="A source or an aside, printed by number at the back"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => addSourceNote(editor)}
+              >
+                Numbered note
+              </button>
+            ) : null}
             {editor && selectedWord(editor) ? (
               <button
                 type="button"
@@ -630,6 +667,13 @@ function findWords(editor: Editor, words: string): { from: number; to: number } 
     return false;
   });
   return found;
+}
+
+/** Puts an empty note after the selected words, with the caret inside it. */
+function addSourceNote(editor: Editor) {
+  const at = editor.state.selection.to;
+  editor.chain().focus().insertContentAt(at, { type: "text", text: "^[]" }).run();
+  editor.commands.setTextSelection(at + 2);
 }
 
 function FormatButton({

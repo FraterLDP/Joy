@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { currentKey, prepareAsk, rememberKey, sendPacket, type AiPacket } from "@joy/ai";
 import { cutNote, sceneAllowed, selectById, type PacketSource } from "@/data/aiPolicy";
 import { defaultProjectAi } from "@/data/types";
+import { countWords } from "@/data/words";
+import { recordHere } from "@/state/aiRecord";
 import { useProject } from "@/state/project";
 import { useWorld } from "@/state/world";
 
@@ -108,7 +110,13 @@ export function AskBox({
           <button
             className="texty"
             type="button"
-            onClick={() => void navigator.clipboard.writeText(answer)}
+            onClick={() =>
+              void navigator.clipboard
+                .writeText(answer)
+                .then(() =>
+                  recordHere({ kind: "copied", task: purpose, words: countWords(answer) }),
+                )
+            }
           >
             Copy
           </button>

@@ -38,3 +38,8 @@ export function chatTargets(
   }
   return targets;
 }
+
+/** How a model is named in the project's record, the same as in the chat's list. */
+export function modelLabel(host: ProjectAi["host"], model: string): string {
+  return `${labels[host] ?? host} · ${model}`;
+}

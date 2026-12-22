@@ -720,6 +720,52 @@ input[type="radio"] {
   font-size: 12.5px;
 }
 
+.encryption {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.encryption h3,
+.encryption p,
+.drive-lock p {
+  margin: 0;
+}
+
+.drive-lock {
+  display: flex;
+  max-width: 480px;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 6px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.drive-lock > button {
+  align-self: flex-start;
+}
+
+.secret {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.secret input {
+  min-width: 0;
+  flex: 1;
+}
+
+.recovery-code {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 16px;
+  line-height: 1.7;
+  user-select: all;
+}
+
 label.quiet {
   display: inline-flex;
   min-height: 32px;
@@ -1679,6 +1725,171 @@ textarea {
   font-style: italic;
 }
 
+@font-face {
+  font-family: "Courier Prime";
+  font-style: normal;
+  font-weight: 400;
+  src: url("../assets/book-fonts/courier-prime/400.woff") format("woff");
+}
+
+@font-face {
+  font-family: "Courier Prime";
+  font-style: italic;
+  font-weight: 400;
+  src: url("../assets/book-fonts/courier-prime/400i.woff") format("woff");
+}
+
+@font-face {
+  font-family: "Courier Prime";
+  font-style: normal;
+  font-weight: 700;
+  src: url("../assets/book-fonts/courier-prime/700.woff") format("woff");
+}
+
+@font-face {
+  font-family: "Courier Prime";
+  font-style: italic;
+  font-weight: 700;
+  src: url("../assets/book-fonts/courier-prime/700i.woff") format("woff");
+}
+
+/* A script stands on its page as it will print: Courier, with speech in its own columns. */
+.manuscript.script {
+  max-width: 60ch;
+  font-family: "Courier Prime", "Courier New", monospace;
+  font-size: 16px;
+  line-height: 1.25;
+}
+
+.manuscript.script p {
+  margin: 0 0 1.25em;
+}
+
+.manuscript.script .script-heading,
+.manuscript.script .script-character,
+.manuscript.script .script-transition {
+  text-transform: uppercase;
+}
+
+.manuscript.script .script-heading {
+  margin-top: 2.5em;
+}
+
+.manuscript.script .script-heading:first-child {
+  margin-top: 0;
+}
+
+.manuscript.script .script-character {
+  margin-bottom: 0;
+  padding-left: 36.6%;
+}
+
+.manuscript.script .script-parenthetical {
+  margin-bottom: 0;
+  padding-right: 30%;
+  padding-left: 26.6%;
+}
+
+.manuscript.script .script-dialogue {
+  padding-right: 25%;
+  padding-left: 16.6%;
+}
+
+.manuscript.script .script-transition {
+  text-align: right;
+}
+
+.manuscript.script .script-centered {
+  text-align: center;
+}
+
+.manuscript .script-mark {
+  color: var(--muted);
+}
+
+/* A numbered note leaves the page when the book is printed. */
+.manuscript .source-note {
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 0.72em;
+}
+
+.script-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 14px;
+  font-size: 13px;
+}
+
+.script-bar .segmented {
+  flex: 0 1 auto;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.script-bar .segmented button {
+  flex: none;
+}
+
+.phone-shell .script-hint {
+  display: none;
+}
+
+.form-picker {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.form-picker legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.form-picker > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.form-picker label {
+  position: relative;
+}
+
+.form-picker input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+}
+
+.form-picker label span {
+  display: block;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+
+.form-picker input:checked + span {
+  border-color: var(--ember);
+  background: var(--pill);
+  font-weight: 500;
+}
+
+.form-picker input:focus-visible + span {
+  outline: 2px solid var(--ember);
+  outline-offset: 2px;
+}
+
+.form-picker p {
+  margin: 8px 0 0;
+}
+
 .manuscript p.is-editor-empty:first-child::before {
   float: left;
   height: 0;
@@ -2281,6 +2492,7 @@ textarea {
   margin-top: 0.75rem;
 }
 
+#record pre,
 .report-problem pre {
   overflow: auto;
   max-height: 16rem;
@@ -2822,6 +3034,32 @@ textarea {
 
 .wiki-empty {
   padding: 40px 34px;
+}
+
+.pane-empty {
+  display: grid;
+  max-width: 34rem;
+  gap: 14px;
+  align-content: start;
+  justify-items: start;
+  padding: 40px 34px;
+}
+
+.pane-empty h2,
+.pane-empty p {
+  margin: 0;
+}
+
+.pane-empty svg {
+  width: 100%;
+  max-width: 26rem;
+  height: auto;
+  color: var(--muted);
+}
+
+.pane-empty svg text {
+  fill: var(--ink-soft);
+  font: 12px var(--font-sans);
 }
 
 .world-split {
@@ -3910,4 +4148,76 @@ textarea {
   padding: 10px 0;
   text-align: start;
   border-bottom: 1px solid var(--line);
+}
+
+/* Continuity: two passages that disagree, next to each other. */
+.continuity-desk {
+  display: grid;
+  width: min(100%, 58rem);
+  gap: 18px;
+  margin: 0 auto;
+  align-content: start;
+  overflow-y: auto;
+  padding: 34px;
+}
+
+.continuity-desk p,
+.continuity-desk h2 {
+  margin: 0;
+}
+
+.continuity-desk .page-head select {
+  width: auto;
+}
+
+.continuity-desk section {
+  display: grid;
+  gap: 12px;
+}
+
+.continuity-desk article {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px;
+}
+
+.continuity-desk .count {
+  margin-left: 8px;
+}
+
+.passage-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 12px;
+}
+
+.passage-pair figure {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: start;
+  margin: 0;
+  border-left: 2px solid var(--warn-line);
+  padding: 2px 0 2px 14px;
+}
+
+.passage-pair figcaption {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.passage-pair blockquote {
+  flex: 1;
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.continuity-panel blockquote {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-style: italic;
 }

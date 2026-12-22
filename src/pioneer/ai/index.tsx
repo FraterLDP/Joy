@@ -12,12 +12,15 @@ import {
   type SendOptions,
 } from "@/data/aiPolicy";
 import { isTauri } from "@/persistence/api";
+import { countWords } from "@/data/words";
+import { recordHere } from "@/state/aiRecord";
 import { useProject } from "@/state/project";
 import { ChatGptSettings } from "./ChatGptSettings";
 import { ClaudeDesktopSettings } from "./ClaudeDesktop";
 import { useFollowProject } from "./followProject";
 import { AiAccess } from "./AiAccess";
 import { ModelSetup, withPrivacy } from "./ModelSetup";
+import { modelLabel } from "./chatTargets";
 import { modelFetch } from "./modelFetch";
 import { checkModel, completeChat, listModels } from "./providers";
 
@@ -45,6 +48,12 @@ export async function sendPacket(packet: AiPacket, options: SendOptions): Promis
   if (ai.host !== options.host || ai.model !== options.model)
     throw new Error("AI settings changed. Review the message again.");
   checkModel(ai);
+  recordHere({
+    kind: "asked",
+    task: packet.purpose,
+    model: modelLabel(options.host, options.model),
+    words: countWords(packet.sentText) + countWords(packet.prompt),
+  });
   return completeChat(packet, options, modelFetch);
 }
 

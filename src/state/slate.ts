@@ -32,6 +32,8 @@ import { countWords } from "@/data/words";
 import { errorMessage } from "@/lib/message";
 import { projectApi } from "@/persistence/api";
 import { chunkSizeFor } from "./canonFill";
+import { measure } from "@/data/aiRecord";
+import { record } from "@/state/aiRecord";
 import { useProject } from "./project";
 import { useWorld } from "./world";
 
@@ -481,6 +483,16 @@ export const useSlate = create<SlateState>((set, get) => {
             label: `Canon card "${entry.title}"`,
             at: now(),
           };
+        }
+        if (idea.source === "ai") {
+          const scene = choice.target === "scene";
+          void record(path, {
+            kind: "accepted",
+            what: scene ? "scene-new" : choice.target === "plot" ? "plot-card" : "canon",
+            changes: 1,
+            ...(scene ? { place: idea.title || "New scene" } : {}),
+            ...measure("", scene ? sceneBodyFor(idea) : ""),
+          });
         }
         const current = get().bank.ideas.find((item) => item.id === id) ?? idea;
         await writeBank(updateIdea(get().bank, markPlaced(current, placement)));

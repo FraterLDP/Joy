@@ -66,6 +66,29 @@ describe("Google Drive sync", () => {
     expect(useProject.getState().opened?.notices).toContain("Both changed it.");
   });
 
+  it("asks for the passphrase of an encrypted project, and does not sync without it", async () => {
+    const path = await openBook();
+    const api = await projectApi();
+    await useDrive.getState().connect();
+    stop = watchDrive(path);
+    expect(await useDrive.getState().encrypt("copper lantern quiet river")).toBe(true);
+    expect(useDrive.getState().code).not.toBe("");
+    expect(useDrive.getState().status.encrypted).toBe(true);
+    useDrive.getState().codeKept();
+    expect(useDrive.getState().code).toBe("");
+    await useDrive.getState().turnOff();
+
+    const send = vi.spyOn(api, "driveSync").mockResolvedValue(quiet);
+    await useDrive.getState().turnOn();
+    expect(useDrive.getState().asking).toBe(true);
+    expect(await useDrive.getState().unlock("something else")).toBe(false);
+    expect(useDrive.getState().error).toContain("not the passphrase");
+    expect(send).not.toHaveBeenCalled();
+    expect(await useDrive.getState().unlock("copper lantern quiet river")).toBe(true);
+    expect(useDrive.getState().asking).toBe(false);
+    await vi.waitFor(() => expect(send).toHaveBeenCalled());
+  });
+
   it("keeps an unsent change for later, and closing waits only a moment for it", async () => {
     const path = await openBook();
     const api = await projectApi();

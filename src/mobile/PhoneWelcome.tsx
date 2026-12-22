@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { OpenFromDrive } from "@/components/DriveSync";
+import { FormPicker } from "@/components/FormPicker";
+import { formOf, type FormId } from "@/data/forms";
 import { JoyMark } from "@/components/JoyMark";
 import { ReportProblem } from "@/components/ReportProblem";
 import { SampleBook } from "@/components/SampleBook";
@@ -12,13 +14,15 @@ import { useProject } from "@/state/project";
 export function PhoneWelcome() {
   const { recent, busy, error, createProject, openProject } = useProject();
   const drive = useDrive((state) => state.status.available);
-  const [name, setName] = useState("Untitled novel");
+  const [form, setForm] = useState<FormId>("novel");
+  const [typed, setName] = useState<string | null>(null);
+  const name = typed ?? formOf(form).untitled;
   return (
     <main className="welcome">
       <div className="welcome-card">
         <JoyMark size={44} />
         <h1>Joy</h1>
-        <p className="lede">Your book, wherever you are.</p>
+        <p className="lede">Your writing, wherever you are.</p>
         {error ? (
           <p className="banner" role="alert">
             {error}
@@ -47,13 +51,14 @@ export function PhoneWelcome() {
             void (async () => {
               try {
                 const folder = await (await projectApi()).phoneFolder();
-                await createProject(name.trim() || "Untitled novel", undefined, folder);
+                await createProject(name.trim() || formOf(form).untitled, undefined, folder, form);
               } catch (failure) {
                 useProject.setState({ error: errorMessage(failure) });
               }
             })();
           }}
         >
+          <FormPicker form={form} onPick={setForm} />
           <label className="field">
             <span>Project name</span>
             <input value={name} onChange={(event) => setName(event.target.value)} />

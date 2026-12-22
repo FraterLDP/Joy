@@ -15,7 +15,7 @@ import type {
 import { errorMessage } from "@/lib/message";
 import { projectApi } from "@/persistence/api";
 
-export type WorldTab = "wiki" | "fill" | "maps" | "timelines" | "bonds" | "preview";
+export type WorldTab = "wiki" | "fill" | "continuity" | "maps" | "timelines" | "bonds" | "preview";
 
 interface WorldState {
   path: string | null;

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { memoryApi } from "@/persistence/memory";
-import { normalizeCompile } from "./compile";
+import { emptyBookCompile, normalizeCompile } from "./compile";
+
+it("keeps a script's title page, and a proposal of thousands of words", () => {
+  const book = { ...emptyBookCompile(), contact: "ada@example.com" };
+  const synopsis = "word ".repeat(9000).trim();
+  const { books } = normalizeCompile({ books: { a: book, b: { ...book, contact: "", synopsis } } });
+  expect(books.a?.contact).toBe("ada@example.com");
+  expect(books.b?.synopsis).toBe(synopsis);
+});
 
 describe("compile file", () => {
   it("keeps a book's pages and drops a blank or unknown preset", () => {

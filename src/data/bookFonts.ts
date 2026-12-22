@@ -75,6 +75,13 @@ export const BOOK_TYPEFACES: BookTypeface[] = [
     license: "OFL-1.1",
   },
   {
+    id: "courier-prime",
+    name: "Courier Prime",
+    label: "Courier Prime",
+    generic: "monospace",
+    license: "OFL-1.1",
+  },
+  {
     id: "dejavu",
     name: "DejaVu Sans Mono",
     label: "DejaVu Sans Mono (proof)",

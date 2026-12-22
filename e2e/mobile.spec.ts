@@ -102,3 +102,17 @@ for (const theme of ["light", "dark"] as const) {
     expect(leaked).toEqual([]);
   });
 }
+
+test("a phone starts a script and shows its parts", async ({ page }) => {
+  await page.goto("/");
+  await page.getByText("Script", { exact: true }).click();
+  if (process.env.SHOT)
+    await page.screenshot({ path: `${process.env.SHOT}/types-phone-welcome.png` });
+  await page.getByRole("button", { name: "New project" }).click();
+  await page.locator(".manuscript").click();
+  await page.keyboard.type("INT. A - DAY");
+  await expect(page.locator(".script-heading")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Scene heading" })).toBeVisible();
+  if (process.env.SHOT)
+    await page.screenshot({ path: `${process.env.SHOT}/types-phone-script.png` });
+});
