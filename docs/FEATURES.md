@@ -177,6 +177,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Google Drive sync, off until the writer connects an account and turns it on for a project. It runs when a project opens, after a pause in writing, on return to the app, every five minutes, and at close
 - [x] A scene written on two devices before they sync keeps both texts: one on the page and one in Versions
 - [x] Open from Google Drive on the welcome screen, to carry on with a book on another device
+- [x] Encrypted sync, a choice for each project: Google keeps files and file names it cannot read. The book opens with a passphrase typed once on each device, or with a recovery code. The passphrase can be changed, and encryption can be turned off again
 
 ## Explicitly out of scope
 

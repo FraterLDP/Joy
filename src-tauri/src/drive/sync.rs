@@ -44,8 +44,9 @@ pub trait Remote {
     /// Makes the folders these paths need, so files can then be sent side by side.
     async fn make_folders(&mut self, paths: &[String]) -> AppResult<()>;
     async fn create(&self, path: &str, bytes: Vec<u8>) -> AppResult<()>;
-    /// Replaces the file, unless it no longer holds what was listed. Says whether it did.
-    async fn replace(&self, old: &RemoteFile, bytes: Vec<u8>) -> AppResult<bool>;
+    /// Replaces the file at this path, unless it no longer holds what was listed. Says whether
+    /// it did.
+    async fn replace(&self, old: &RemoteFile, path: &str, bytes: Vec<u8>) -> AppResult<bool>;
     /// Moves the file to Drive's own trash, unless it no longer holds what was listed.
     async fn trash(&self, old: &RemoteFile) -> AppResult<bool>;
 }
@@ -57,12 +58,26 @@ pub struct SyncState {
     /// When the last whole sync ended, in RFC 3339. Empty until the first one has.
     #[serde(default)]
     pub synced: String,
+    /// The lock on the copy in Drive. Empty when Google keeps the book as plain files.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub lock: String,
+    /// The folder the book is moving out of. It goes to the trash after the first whole sync.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leaving: Option<Leaving>,
     /// What both sides held after the last sync: path to SHA-256.
     #[serde(default)]
     pub files: BTreeMap<String, String>,
     /// Saves reading a file again when its size and time are the same.
     #[serde(default)]
     seen: BTreeMap<String, Seen>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Leaving {
+    pub folder: String,
+    pub lock: String,
+    /// What it held when the move began. Anything else in it came from another device since.
+    pub files: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -257,7 +272,7 @@ async fn sync<R: Remote>(root: &Path, state: &mut SyncState, remote: &mut R) -> 
     if !there.contains_key(MANIFEST) && !state.files.is_empty() {
         // Never read an emptied or half-made folder as "the writer deleted the book".
         return Err(AppError::new(
-            "This book's copy in Google Drive is missing. Nothing on this device was changed. Turn sync off and on again to send a new copy.",
+            "This book's copy in Google Drive is missing. It may have been deleted, or moved when another device turned encryption on or off. Nothing on this device was changed. Turn sync off and on again to carry on.",
         ));
     }
     let here = scan(root, state)?;
@@ -311,7 +326,7 @@ async fn sync<R: Remote>(root: &Path, state: &mut SyncState, remote: &mut R) -> 
                     let bytes = fs::read(local(root, &path))?;
                     let sum = sha(&bytes);
                     let done = match there.get(&path) {
-                        Some(old) => remote.replace(old, bytes).await?,
+                        Some(old) => remote.replace(old, &path, bytes).await?,
                         None => remote.create(&path, bytes).await.map(|()| true)?,
                     };
                     Ok::<_, AppError>(done.then_some(sum))
@@ -373,6 +388,30 @@ async fn sync<R: Remote>(root: &Path, state: &mut SyncState, remote: &mut R) -> 
         state.synced = chrono::Utc::now().to_rfc3339();
     }
     Ok(report)
+}
+
+/// Takes what another device put in the old folder during a move, so it can go to the trash.
+pub async fn take_the_rest<R: Remote>(
+    root: &Path,
+    state: &SyncState,
+    left: &BTreeMap<String, String>,
+    remote: &mut R,
+    report: &mut Report,
+) -> AppResult<()> {
+    let Listing { files, doubles } = remote.list().await?;
+    for (path, file) in files.into_iter().chain(doubles) {
+        let known = |files: &BTreeMap<String, String>| files.get(&path) == Some(&file.sha);
+        if !usable(&path) || known(left) || known(&state.files) {
+            continue;
+        }
+        let bytes = remote.download(&file).await?;
+        if local(root, &path).is_file() {
+            settle(root, &path, &bytes, report)?;
+        } else {
+            keep_copy(root, path.rsplit('/').next().unwrap_or(&path), &bytes)?;
+        }
+    }
+    Ok(())
 }
 
 /// Both sides changed this file. Afterwards the one here holds what both should have.

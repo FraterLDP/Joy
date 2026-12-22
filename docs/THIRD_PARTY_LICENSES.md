@@ -64,3 +64,14 @@ Permission to use, copy, modify, distribute, and sell the SCOWL word lists, asso
 > and/or database. Title to copyright in this software, database and
 > any associated documentation shall at all times remain with
 > Princeton University and LICENSEE agrees to preserve same.
+
+## RustCrypto `argon2` and `chacha20poly1305`
+
+- **Source**: https://github.com/RustCrypto/password-hashes and https://github.com/RustCrypto/AEADs
+- **License**: MIT or Apache License 2.0
+- **Use**: encrypted sync.
+
+## Book typefaces
+
+- **Source**: https://github.com/fontsource/font-files
+- **License**: SIL Open Font License 1.1. The full text is beside each typeface in `src/assets/book-fonts`, including Courier Prime for scripts.

@@ -41,12 +41,25 @@ export interface DriveApi {
   /** Opens the browser to sign in, and gives back the account's address. */
   driveConnect(): Promise<string>;
   driveDisconnect(): Promise<void>;
-  driveTurnOn(path: string): Promise<void>;
+  /** True when the copy in Drive is encrypted, and `driveUnlock` must open it first. */
+  driveTurnOn(path: string): Promise<boolean>;
+  /** Opens an encrypted project here with its passphrase or recovery code. */
+  driveUnlock(path: string, secret: string): Promise<void>;
+  /** Moves the project to encrypted files. Gives back the recovery code, which is shown once. */
+  driveEncrypt(path: string, passphrase: string): Promise<string>;
+  driveDecrypt(path: string): Promise<void>;
+  /** Changes the passphrase. Gives back a new recovery code. */
+  drivePassphrase(path: string, passphrase: string): Promise<string>;
   driveTurnOff(path: string): Promise<void>;
   driveSync(path: string): Promise<DriveReport>;
   driveProjects(): Promise<DriveProject[]>;
   /** Copies a project from Drive into a folder here, and gives back where it is. */
-  driveOpen(folder: string, name: string, parentDir: string): Promise<string>;
+  driveOpen(
+    folder: string,
+    name: string,
+    parentDir: string,
+    secret: string | null,
+  ): Promise<string>;
 }
 
 export interface ProjectUpdate {

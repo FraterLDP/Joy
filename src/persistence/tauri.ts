@@ -104,11 +104,16 @@ export const tauriApi: ProjectApi = {
   driveStatus: (path) => invoke<DriveStatus>("drive_status", { path }),
   driveConnect: () => invoke<string>("drive_connect"),
   driveDisconnect: () => invoke<void>("drive_disconnect"),
-  driveTurnOn: (path) => invoke<void>("drive_turn_on", { path }),
+  driveTurnOn: (path) => invoke<boolean>("drive_turn_on", { path }),
+  driveUnlock: (path, secret) => invoke<void>("drive_unlock", { path, secret }),
+  driveEncrypt: (path, passphrase) => invoke<string>("drive_encrypt", { path, passphrase }),
+  driveDecrypt: (path) => invoke<void>("drive_decrypt", { path }),
+  drivePassphrase: (path, passphrase) => invoke<string>("drive_passphrase", { path, passphrase }),
   driveTurnOff: (path) => invoke<void>("drive_turn_off", { path }),
   driveSync: (path) => invoke<DriveReport>("drive_sync", { path }),
   driveProjects: () => invoke<DriveProject[]>("drive_projects"),
-  driveOpen: (folder, name, parentDir) => invoke<string>("drive_open", { folder, name, parentDir }),
+  driveOpen: (folder, name, parentDir, secret) =>
+    invoke<string>("drive_open", { folder, name, parentDir, secret }),
   phoneFolder: () => invoke<string>("phone_folder"),
   async pickDirectory() {
     const result = await open({ directory: true, multiple: false, title: "Choose a folder" });

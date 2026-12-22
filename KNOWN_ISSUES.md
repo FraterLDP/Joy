@@ -26,6 +26,8 @@ Fixed while hardening:
 - A scene of 120,000 words accepts a character in about a tenth of a second (three characters took 320 ms in the browser, and the save landed in 245 ms). Name matching on that same text with 300 entries took 84 ms. A chapter of a few thousand words does not show this. The stress project keeps 3,000 words in each of 40 scenes.
 - The import panel sits at the bottom of the manuscript page.
 - Grammar knows a list of common verbs after "children", "men", "women" and "people", not every verb. Other plurals are checked only with "was".
+- A script has no dual dialogue and no scene numbers. A Final Draft or Fountain file that uses them imports with the lines in order.
+- A beta reader's copy shows a numbered note as it was typed, `^[like this]`.
 - The continuity check skips a description when it is not sure whose it is, such as "Her eyes were green." in a sentence with no name.
 
 Fixed:

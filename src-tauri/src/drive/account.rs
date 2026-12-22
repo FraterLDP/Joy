@@ -124,7 +124,7 @@ pub async fn sign_in(app: &AppHandle, client: &Client) -> AppResult<Access> {
         .refresh_token
         .as_deref()
         .ok_or_else(|| AppError::new("Google did not finish the sign-in. Try again."))?;
-    keep(app, refresh)?;
+    keep(app, ACCOUNT, refresh)?;
     Ok(grant.access())
 }
 
@@ -184,8 +184,8 @@ pub async fn token(app: &AppHandle, client: &Client, access: &mut Access) -> App
             return Ok(token.clone());
         }
     }
-    let refresh =
-        kept(app)?.ok_or_else(|| AppError::new("Connect Google Drive in Settings first."))?;
+    let refresh = kept(app, ACCOUNT)?
+        .ok_or_else(|| AppError::new("Connect Google Drive in Settings first."))?;
     let grant = ask_for_token(
         client,
         &[("grant_type", "refresh_token"), ("refresh_token", &refresh)],
@@ -197,7 +197,7 @@ pub async fn token(app: &AppHandle, client: &Client, access: &mut Access) -> App
 
 pub async fn sign_out(app: &AppHandle, client: &Client, access: &mut Access) -> AppResult<()> {
     *access = Access::default();
-    if let Some(refresh) = kept(app)? {
+    if let Some(refresh) = kept(app, ACCOUNT)? {
         // Joy forgets the account even when Google cannot be told.
         let _ = client
             .post(google::REVOKE)
@@ -205,17 +205,19 @@ pub async fn sign_out(app: &AppHandle, client: &Client, access: &mut Access) -> 
             .send()
             .await;
     }
-    forget(app)
+    forget(app, ACCOUNT)
 }
 
 pub fn connected(app: &AppHandle) -> bool {
-    matches!(kept(app), Ok(Some(_)))
+    matches!(kept(app, ACCOUNT), Ok(Some(_)))
 }
 
-fn note_path(app: &AppHandle) -> AppResult<PathBuf> {
+const ACCOUNT: &str = "google-drive";
+
+fn note_path(app: &AppHandle, name: &str) -> AppResult<PathBuf> {
     app.path()
         .app_config_dir()
-        .map(|dir| dir.join("google-drive"))
+        .map(|dir| dir.join(name))
         .map_err(|_| AppError::new("Joy could not find its settings folder."))
 }
 
@@ -223,26 +225,26 @@ fn note_path(app: &AppHandle) -> AppResult<PathBuf> {
 mod vault {
     use super::*;
 
-    fn entry() -> AppResult<keyring::Entry> {
-        keyring::Entry::new("Joy", "google-drive").map_err(trouble)
+    fn entry(name: &str) -> AppResult<keyring::Entry> {
+        keyring::Entry::new("Joy", name).map_err(trouble)
     }
     fn trouble(error: keyring::Error) -> AppError {
         AppError::new(format!(
             "Joy could not use this computer's password store. {error}"
         ))
     }
-    pub fn keep(_: &AppHandle, refresh: &str) -> AppResult<()> {
-        entry()?.set_password(refresh).map_err(trouble)
+    pub fn keep(_: &AppHandle, name: &str, secret: &str) -> AppResult<()> {
+        entry(name)?.set_password(secret).map_err(trouble)
     }
-    pub fn kept(_: &AppHandle) -> AppResult<Option<String>> {
-        match entry()?.get_password() {
+    pub fn kept(_: &AppHandle, name: &str) -> AppResult<Option<String>> {
+        match entry(name)?.get_password() {
             Ok(refresh) => Ok(Some(refresh)),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(error) => Err(trouble(error)),
         }
     }
-    pub fn forget(_: &AppHandle) -> AppResult<()> {
-        match entry()?.delete_credential() {
+    pub fn forget(_: &AppHandle, name: &str) -> AppResult<()> {
+        match entry(name)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(error) => Err(trouble(error)),
         }
@@ -254,8 +256,8 @@ mod vault {
 mod vault {
     use super::*;
 
-    pub fn keep(app: &AppHandle, refresh: &str) -> AppResult<()> {
-        let path = note_path(app)?;
+    pub fn keep(app: &AppHandle, name: &str, secret: &str) -> AppResult<()> {
+        let path = note_path(app, name)?;
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
@@ -263,24 +265,24 @@ mod vault {
         options.write(true).create(true).truncate(true);
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        std::io::Write::write_all(&mut options.open(path)?, refresh.as_bytes())?;
+        std::io::Write::write_all(&mut options.open(path)?, secret.as_bytes())?;
         Ok(())
     }
-    pub fn kept(app: &AppHandle) -> AppResult<Option<String>> {
-        match std::fs::read_to_string(note_path(app)?) {
+    pub fn kept(app: &AppHandle, name: &str) -> AppResult<Option<String>> {
+        match std::fs::read_to_string(note_path(app, name)?) {
             Ok(refresh) => Ok(Some(refresh)),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error.into()),
         }
     }
-    pub fn forget(app: &AppHandle) -> AppResult<()> {
-        match std::fs::remove_file(note_path(app)?) {
+    pub fn forget(app: &AppHandle, name: &str) -> AppResult<()> {
+        match std::fs::remove_file(note_path(app, name)?) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
             _ => Ok(()),
         }
     }
 }
-use vault::{forget, keep, kept};
+pub use vault::{forget, keep, kept};
 
 #[cfg(test)]
 mod tests {

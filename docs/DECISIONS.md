@@ -140,6 +140,17 @@ Choices the product brief left open. The shortest option that keeps data on the 
 - Open Yjs state, the index, window state and backup settings stay on each device.
 - The sign-in is kept in the password store on Windows and Mac. On Linux and phones it is a file only this user or app can read.
 
+## Encrypted sync
+
+- Encryption is a choice for each project and is off at first. A lost passphrase loses the copy in Drive, and a writer has to accept that knowingly. The files on the device are never encrypted, so a lost passphrase never costs the book itself.
+- Each book has one random key. `joy.lock.json` in its Drive folder holds that key twice: sealed by the passphrase and sealed by a recovery code of 160 random bits. Argon2id (64 MiB, 3 rounds) turns either into a key. Joy refuses a lock that asks for far more memory than that.
+- Files and their names are sealed with XChaCha20-Poly1305 under a fresh random nonce. A name holds the path and the SHA-256 of the contents, so the sync compares files without fetching them. Each file is bound to its path, so two files cannot be swapped.
+- Google still sees how many files there are, their sizes, and when they change. It could also put back an older copy of a file, and Joy would take it as a change from another device.
+- A file Joy cannot open stops the sync. Leaving it out would look like the writer had deleted it.
+- Turning encryption on or off moves the book to a new folder. The old one goes to Drive's trash only after the new one is whole, and anything another device wrote there meanwhile is kept first. Encrypting files in place would leave the readable versions in Drive's file history.
+- A new passphrase seals the same key again, so it does not shut out someone who has the old passphrase and an old copy of the lock. Turning encryption off and on makes a new key.
+- The book's key is kept where the sign-in is kept. The passphrase and the recovery code are not kept anywhere.
+
 ## The record of how a book was written
 
 - `.joy/record.jsonl` has one JSON object on each line and is only ever added to, so two devices join by keeping every line.

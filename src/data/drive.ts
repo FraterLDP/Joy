@@ -6,6 +6,23 @@ export interface DriveStatus {
   on: boolean;
   /** When the last whole sync ended. Empty before the first. */
   synced: string;
+  /** Google keeps this project as files it cannot read. */
+  encrypted: boolean;
+  /** This device needs the passphrase before it can sync. */
+  locked: boolean;
+  /** The folder the project is moving out of is still in Drive. */
+  moving: boolean;
+}
+
+/** The same as `SHORTEST` in `src-tauri/src/drive/lock.rs`. */
+export const SHORTEST_PASSPHRASE = 12;
+
+/** What is wrong with a new passphrase, or nothing. */
+export function passphraseTrouble(first: string, second: string): string {
+  if ([...first].length < SHORTEST_PASSPHRASE)
+    return `Use at least ${SHORTEST_PASSPHRASE} characters. Four or five unrelated words are easy to remember and hard to guess.`;
+  if (first !== second) return "The two are not the same. Type them again.";
+  return "";
 }
 
 export interface DriveReport {
@@ -19,6 +36,8 @@ export interface DriveReport {
 export interface DriveProject {
   folder: string;
   name: string;
+  /** It opens with a passphrase. */
+  locked: boolean;
 }
 
 export function syncedText(synced: string, now: Date): string {

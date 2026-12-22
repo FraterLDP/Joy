@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
+import { DriveLock, SecretField } from "@/components/DriveLock";
 import { syncedText, type DriveProject } from "@/data/drive";
 import { useDrive } from "@/state/drive";
 
@@ -80,6 +81,7 @@ export function DriveSync() {
             If you write in the same scene on two devices before they sync, Joy keeps both. One is
             on the page and the other is in Versions.
           </p>
+          <DriveLock />
         </>
       )}
     </section>
@@ -90,12 +92,24 @@ export function DriveSync() {
 export function OpenFromDrive({ folder }: { folder: () => Promise<string | null> }) {
   const { status, busy, error, connect, projects, open } = useDrive();
   const [found, setFound] = useState<DriveProject[] | null>(null);
+  const [chosen, setChosen] = useState<DriveProject | null>(null);
+  const [secret, setSecret] = useState("");
   if (!status.available) return null;
 
   async function look() {
     if (!useDrive.getState().status.connected && !(await connect())) return;
     const list = await projects();
     if (!useDrive.getState().error) setFound(list);
+  }
+
+  async function start(project: DriveProject, typed?: string) {
+    const parent = await folder();
+    if (parent) await open(project, parent, typed);
+  }
+
+  function unlock(event: FormEvent) {
+    event.preventDefault();
+    if (chosen) void start(chosen, secret);
   }
 
   return (
@@ -127,14 +141,28 @@ export function OpenFromDrive({ folder }: { folder: () => Promise<string | null>
           type="button"
           key={project.folder}
           disabled={busy !== ""}
-          onClick={async () => {
-            const parent = await folder();
-            if (parent) await open(project, parent);
+          aria-expanded={project.locked ? chosen === project : undefined}
+          onClick={() => {
+            setSecret("");
+            if (project.locked) setChosen(project);
+            else void start(project);
           }}
         >
           {project.name}
         </button>
       ))}
+      {chosen ? (
+        <form className="drive-lock" onSubmit={unlock}>
+          <SecretField
+            label={`Passphrase or recovery code for ${chosen.name}`}
+            value={secret}
+            onChange={setSecret}
+          />
+          <button className="primary" type="submit" disabled={busy !== "" || !secret.trim()}>
+            Open
+          </button>
+        </form>
+      ) : null}
     </section>
   );
 }

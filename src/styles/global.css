@@ -720,6 +720,52 @@ input[type="radio"] {
   font-size: 12.5px;
 }
 
+.encryption {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.encryption h3,
+.encryption p,
+.drive-lock p {
+  margin: 0;
+}
+
+.drive-lock {
+  display: flex;
+  max-width: 480px;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 6px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.drive-lock > button {
+  align-self: flex-start;
+}
+
+.secret {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.secret input {
+  min-width: 0;
+  flex: 1;
+}
+
+.recovery-code {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 16px;
+  line-height: 1.7;
+  user-select: all;
+}
+
 label.quiet {
   display: inline-flex;
   min-height: 32px;

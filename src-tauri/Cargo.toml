@@ -28,6 +28,11 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 
 ring = { version = "0.17", optional = true }
 tokio = { version = "1", features = ["io-util", "macros", "net", "sync", "time"] }
+# Encrypted sync: the passphrase becomes a key with argon2, and files are sealed with XChaCha20-Poly1305.
+argon2 = { version = "0.5", default-features = false, features = ["alloc", "zeroize"] }
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
+getrandom = "0.4"
+zeroize = "1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 sha2 = "0.11"
 tauri-plugin-opener = "2"

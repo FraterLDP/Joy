@@ -10,6 +10,7 @@ use reqwest::{Client, Method, RequestBuilder, Response, StatusCode, Url};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::lock::{LOCK, LockFile};
 use super::sync::{Listing, Remote, RemoteFile};
 use crate::error::{AppError, AppResult};
 
@@ -21,6 +22,7 @@ pub const SCOPE: &str = "https://www.googleapis.com/auth/drive.file";
 
 const FOLDER: &str = "application/vnd.google-apps.folder";
 const FIELDS: &str = "id,name,parents,mimeType,sha256Checksum,appProperties";
+pub const ALREADY: &str = "This book is already encrypted in Google Drive by another device. Turn sync off and on again here, then type its passphrase.";
 /// Above this, Drive wants the file and its name sent apart.
 const SMALL: usize = 4 * 1024 * 1024;
 
@@ -61,6 +63,18 @@ pub struct Project {
     /// Its folder in Drive.
     pub folder: String,
     pub name: String,
+    /// Its files are encrypted, and it opens with a passphrase.
+    pub locked: bool,
+}
+
+impl From<Item> for Project {
+    fn from(item: Item) -> Self {
+        Self {
+            locked: item.app_properties.contains_key("joyLock"),
+            folder: item.id,
+            name: item.name,
+        }
+    }
 }
 
 pub fn client() -> AppResult<Client> {
@@ -152,6 +166,12 @@ impl Drive {
         }
     }
 
+    /// The same Drive, in another folder.
+    pub fn at(&self, folder: &str) -> Self {
+        let token = self.token.clone();
+        Self::new(self.client.clone(), &self.api, token, folder.into())
+    }
+
     fn ask(&self, method: Method, path: &str, query: &[(&str, &str)]) -> AppResult<RequestBuilder> {
         let url = Url::parse_with_params(&format!("{}{path}", self.api), query)
             .map_err(|_| AppError::new("That Google Drive address is not valid."))?;
@@ -223,11 +243,13 @@ impl Drive {
         Ok(about["user"]["emailAddress"].as_str().unwrap_or("").into())
     }
 
-    /// Every Joy project in this Drive, oldest first.
+    /// Every Joy project in this Drive, oldest first. While a book moves it has two folders, and
+    /// the encrypted one is the one to open.
     pub async fn projects(&self) -> AppResult<Vec<Project>> {
-        let found = self
+        let mut found = self
             .find("appProperties has { key='joyKind' and value='project' } and trashed=false")
             .await?;
+        found.sort_by_key(|item| !item.app_properties.contains_key("joyLock"));
         let mut seen = std::collections::BTreeSet::new();
         Ok(found
             .into_iter()
@@ -235,38 +257,98 @@ impl Drive {
                 let id = item.app_properties.get("joyProject").cloned();
                 seen.insert(id.unwrap_or_else(|| item.id.clone()))
             })
-            .map(|item| Project {
-                folder: item.id,
-                name: item.name,
-            })
+            .map(Project::from)
             .collect())
     }
 
-    /// The project's folder, inside one called Joy. Both are made the first time.
-    pub async fn project_folder(&self, id: &str, name: &str) -> AppResult<String> {
+    /// The folders this project has, the encrypted one first, then the oldest.
+    pub async fn folders_of(&self, id: &str) -> AppResult<Vec<Project>> {
         let query = format!(
             "appProperties has {{ key='joyProject' and value={} }} and trashed=false",
             quoted(id)
         );
-        if let Some(found) = self.find(&query).await?.into_iter().next() {
-            return Ok(found.id);
+        let found = self.find(&query).await?;
+        let mut found: Vec<Project> = found.into_iter().map(Project::from).collect();
+        found.sort_by_key(|project| !project.locked);
+        Ok(found)
+    }
+
+    /// Makes a folder for the project, inside one called Joy. That one is made the first time.
+    pub async fn make_project(&self, id: &str, name: &str) -> AppResult<String> {
+        let home = self.home().await?;
+        let tags = json!({ "joyKind": "project", "joyProject": id });
+        self.make_folder(name, Some(&home), tags).await
+    }
+
+    /// The same for an encrypted project. No device sees the folder before its lock is in it.
+    pub async fn make_locked(&self, id: &str, lock: &LockFile) -> AppResult<String> {
+        let home = self.home().await?;
+        // The title would tell what the book is.
+        let name = format!("Encrypted project {}", lock.id[..4].to_uppercase());
+        let folder = self.make_folder(&name, Some(&home), json!({})).await?;
+        let about = json!({ "name": LOCK, "parents": [folder] });
+        self.put(Method::POST, "/upload/drive/v3/files", about, lock.bytes()?)
+            .await?;
+        let tags = json!({ "joyKind": "project", "joyProject": id, "joyLock": "1" });
+        self.change(&folder, json!({ "appProperties": tags }))
+            .await?;
+        // Two devices may have done this at the same moment. Both keep the older folder.
+        let first = self.folders_of(id).await?.into_iter().next();
+        if first.is_some_and(|first| first.locked && first.folder != folder) {
+            self.trash_folder(&folder).await?;
+            return Err(AppError::new(ALREADY));
         }
+        Ok(folder)
+    }
+
+    async fn home(&self) -> AppResult<String> {
         let home = self
             .find("appProperties has { key='joyKind' and value='home' } and trashed=false")
             .await?;
-        let home = match home.into_iter().next() {
-            Some(home) => home.id,
+        match home.into_iter().next() {
+            Some(home) => Ok(home.id),
             None => {
                 self.make_folder("Joy", None, json!({ "joyKind": "home" }))
-                    .await?
+                    .await
             }
-        };
-        self.make_folder(
-            name,
-            Some(&home),
-            json!({ "joyKind": "project", "joyProject": id }),
-        )
-        .await
+        }
+    }
+
+    pub async fn read_lock(&self, folder: &str) -> AppResult<(RemoteFile, LockFile)> {
+        let query = format!("{} in parents and trashed=false", quoted(folder));
+        let found = self.find(&query).await?;
+        let file = found
+            .into_iter()
+            .find(|item| item.name == LOCK)
+            .map(|item| RemoteFile {
+                id: item.id,
+                sha: item.sha256_checksum,
+            })
+            .ok_or_else(|| {
+                AppError::new(
+                    "The lock on this book is missing from Google Drive. Look for joy.lock.json in Drive's trash and put it back.",
+                )
+            })?;
+        let lock = LockFile::read(&self.download(&file).await?)?;
+        Ok((file, lock))
+    }
+
+    pub async fn trash_folder(&self, folder: &str) -> AppResult<()> {
+        let path = format!("/drive/v3/files/{folder}");
+        let ask = self.ask(Method::PATCH, &path, &[("fields", "id")])?;
+        let response = send(ask.json(&json!({ "trashed": true }))).await?;
+        // Gone already is as good.
+        if response.status().is_success() || response.status() == StatusCode::NOT_FOUND {
+            return Ok(());
+        }
+        Err(problem(response).await)
+    }
+
+    async fn change(&self, id: &str, about: Value) -> AppResult<()> {
+        let path = format!("/drive/v3/files/{id}");
+        let ask = self.ask(Method::PATCH, &path, &[("fields", "id")])?;
+        good(ask.json(&about)).await?;
+        Ok(())
     }
 
     async fn unchanged(&self, file: &RemoteFile) -> AppResult<bool> {
@@ -409,12 +491,14 @@ impl Remote for Drive {
             .await
     }
 
-    async fn replace(&self, old: &RemoteFile, bytes: Vec<u8>) -> AppResult<bool> {
+    async fn replace(&self, old: &RemoteFile, name: &str, bytes: Vec<u8>) -> AppResult<bool> {
         if !self.unchanged(old).await? {
             return Ok(false);
         }
         let path = format!("/upload/drive/v3/files/{}", old.id);
-        self.put(Method::PATCH, &path, json!({}), bytes).await?;
+        // A sealed name changes with what is inside, and Drive changes both at once.
+        let about = json!({ "name": split(name).1 });
+        self.put(Method::PATCH, &path, about, bytes).await?;
         Ok(true)
     }
 
@@ -422,12 +506,7 @@ impl Remote for Drive {
         if !self.unchanged(old).await? {
             return Ok(false);
         }
-        let path = format!("/drive/v3/files/{}", old.id);
-        good(
-            self.ask(Method::PATCH, &path, &[("fields", "id")])?
-                .json(&json!({ "trashed": true })),
-        )
-        .await?;
+        self.change(&old.id, json!({ "trashed": true })).await?;
         Ok(true)
     }
 }

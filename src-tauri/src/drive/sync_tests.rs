@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::*;
+use crate::drive::lock::{Key, LockFile, Locked};
 use crate::model::MarginNote;
 use crate::project::{
     create_node, create_project, delete_node, open_project, read_scene, read_snapshot, write_scene,
@@ -18,6 +19,8 @@ struct Inside {
     made: usize,
     /// The connection drops after this many files were sent.
     drop_after: Option<usize>,
+    /// Every device here encrypts with this key.
+    key: Option<Key>,
     /// Another device writes this just before the next file is replaced.
     sneak: Option<(String, Vec<u8>)>,
 }
@@ -27,6 +30,12 @@ impl Shelf {
         let inside = self.0.borrow();
         let found = inside.files.iter().find(|file| file.1 == path);
         found.map(|file| file.2.clone())
+    }
+    fn encrypted() -> Self {
+        let shelf = Self::default();
+        let (_, key, _) = LockFile::new("copper lantern quiet river").unwrap();
+        shelf.0.borrow_mut().key = Some(key);
+        shelf
     }
     fn paths(&self) -> Vec<String> {
         let inside = self.0.borrow();
@@ -69,7 +78,7 @@ impl Remote for Shelf {
         inside.files.push((id, path.into(), bytes));
         Ok(())
     }
-    async fn replace(&self, old: &RemoteFile, bytes: Vec<u8>) -> AppResult<bool> {
+    async fn replace(&self, old: &RemoteFile, name: &str, bytes: Vec<u8>) -> AppResult<bool> {
         let mut inside = self.0.borrow_mut();
         if let Some((path, text)) = inside.sneak.take() {
             inside.files.iter_mut().find(|f| f.1 == path).unwrap().2 = text;
@@ -79,6 +88,7 @@ impl Remote for Shelf {
         if sha(&file.2) != old.sha {
             return Ok(false);
         }
+        file.1 = name.into();
         file.2 = bytes;
         Ok(true)
     }
@@ -128,7 +138,16 @@ impl Device {
     fn try_sync(&mut self) -> AppResult<Report> {
         fs::create_dir_all(&self.root).unwrap();
         let mut shelf = self.shelf.clone();
-        tauri::async_runtime::block_on(sync(&self.root, &mut self.state, &mut shelf))
+        let key = shelf.0.borrow().key.clone();
+        tauri::async_runtime::block_on(async {
+            match key {
+                None => sync(&self.root, &mut self.state, &mut shelf).await,
+                Some(key) => {
+                    let mut locked = Locked::new(shelf, key, "test".into());
+                    sync(&self.root, &mut self.state, &mut locked).await
+                }
+            }
+        })
     }
     fn sync(&mut self) -> Report {
         self.try_sync().unwrap()
@@ -157,7 +176,10 @@ impl Device {
 }
 
 fn pair() -> (Shelf, Device, Device, String) {
-    let shelf = Shelf::default();
+    pair_on(Shelf::default())
+}
+
+fn pair_on(shelf: Shelf) -> (Shelf, Device, Device, String) {
     let (mut desk, scene) = Device::with_book(&shelf);
     desk.write(&scene, "Mara crossed the square.");
     desk.sync();
@@ -417,13 +439,66 @@ fn the_record_keeps_every_line_from_both_devices() {
     }
 }
 
+#[test]
+fn an_encrypted_book_syncs_like_any_other_and_nothing_in_it_can_be_read() {
+    let (shelf, mut desk, mut phone, scene) = pair_on(Shelf::encrypted());
+    assert_eq!(phone.read(&scene), "Mara crossed the square.");
+    assert_eq!(desk.sync(), Report::default());
+    assert_eq!(phone.sync(), Report::default());
+    desk.write(&scene, "From the desk.");
+    phone.write(&scene, "From the phone.");
+    desk.sync();
+    assert_eq!(phone.sync().notices.len(), 1);
+    phone.sync();
+    desk.sync();
+    assert_eq!(desk.read(&scene), "From the phone.");
+    assert_eq!(desk.versions(&scene), ["From the desk."]);
+    for (_, name, bytes) in &shelf.0.borrow().files {
+        let seen = format!("{name} {}", String::from_utf8_lossy(bytes));
+        for word in ["Mara", "From", "scene", "Lantern", "joy", ".md", &scene] {
+            assert!(!seen.contains(word), "{word} in {name}");
+        }
+    }
+}
+
+#[test]
+fn an_encrypted_book_that_was_tampered_with_is_never_taken() {
+    let bend = |change: fn(&mut Vec<(String, String, Vec<u8>)>)| {
+        let (shelf, mut desk, mut phone, scene) = pair_on(Shelf::encrypted());
+        desk.write(&scene, "From the desk.");
+        desk.sync();
+        change(&mut shelf.0.borrow_mut().files);
+        let error = phone.try_sync().unwrap_err().to_string();
+        assert_eq!(phone.read(&scene), "Mara crossed the square.");
+        error
+    };
+    let bytes = bend(|files| files.iter_mut().for_each(|file| file.2[30] ^= 1));
+    assert!(bytes.contains("damaged"), "{bytes}");
+    let swapped = bend(|files| {
+        let first = files[0].2.clone();
+        files.iter_mut().for_each(|file| file.2 = first.clone());
+    });
+    assert!(swapped.contains("damaged"), "{swapped}");
+    let name = bend(|files| files[1].1 = "joy.project.json".into());
+    assert!(name.contains("did not encrypt"), "{name}");
+}
+
 /// Random writing, making, deleting and syncing on three devices. Afterwards the three hold the
 /// same pages, and what each wrote since its last sync is still somewhere: on a page, in Versions,
 /// or in the trash.
 #[test]
 fn no_text_is_lost_in_a_long_muddle() {
+    muddle(Shelf::default);
+}
+
+#[test]
+fn no_text_is_lost_in_a_long_muddle_of_encrypted_books() {
+    muddle(Shelf::encrypted);
+}
+
+fn muddle(new_shelf: fn() -> Shelf) {
     for seed in 0..12u64 {
-        let shelf = Shelf::default();
+        let shelf = new_shelf();
         let (first, _) = Device::with_book(&shelf);
         let mut devices = vec![first];
         devices[0].sync();

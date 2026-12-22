@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { DriveProject, DriveStatus } from "@/data/drive";
 import { errorMessage } from "@/lib/message";
-import { projectApi } from "@/persistence/api";
+import { projectApi, type ProjectApi } from "@/persistence/api";
 import { flushEditor } from "@/state/editorBridge";
 import { catchUp } from "@/state/otherComputers";
 import { settleSaves, useProject } from "@/state/project";
@@ -13,21 +13,38 @@ const LOOK = 5 * 60_000;
 /** A window that is closing waits this long for the last words to be sent. */
 const ON_CLOSE = 8_000;
 
-const OFF: DriveStatus = { available: false, connected: false, on: false, synced: "" };
+const OFF: DriveStatus = {
+  available: false,
+  connected: false,
+  on: false,
+  synced: "",
+  encrypted: false,
+  locked: false,
+  moving: false,
+};
 
 interface DriveState {
   status: DriveStatus;
   account: string;
   busy: "" | "connecting" | "syncing" | "opening";
   error: string;
+  /** The copy in Drive is encrypted, and this device has to be given the passphrase. */
+  asking: boolean;
+  /** A new recovery code. It is on screen until the writer says they have it. */
+  code: string;
   load: (path?: string) => Promise<void>;
   connect: () => Promise<boolean>;
   disconnect: () => Promise<void>;
   turnOn: () => Promise<void>;
   turnOff: () => Promise<void>;
+  unlock: (secret: string) => Promise<boolean>;
+  encrypt: (passphrase: string) => Promise<boolean>;
+  decrypt: () => Promise<boolean>;
+  changePassphrase: (passphrase: string) => Promise<boolean>;
+  codeKept: () => void;
   sync: () => Promise<void>;
   projects: () => Promise<DriveProject[]>;
-  open: (project: DriveProject, parentDir: string) => Promise<void>;
+  open: (project: DriveProject, parentDir: string, secret?: string) => Promise<void>;
 }
 
 /** Set by a save, and cleared when a sync has sent it. */
@@ -50,6 +67,24 @@ export const useDrive = create<DriveState>((set, get) => {
     }
   }
   const project = () => useProject.getState().opened?.path;
+
+  /** Changes how the project is kept, then syncs it that way without holding up the screen. */
+  async function change(work: (api: ProjectApi, path: string) => Promise<void>): Promise<boolean> {
+    const path = project();
+    if (!path) return false;
+    // One that began before the change would otherwise stand in for the one after it.
+    await running;
+    const done = await attempt("syncing", async () => work(await projectApi(), path));
+    await reload(path);
+    if (done) void get().sync();
+    return done;
+  }
+  /** Reads the status again, and leaves a message about what went wrong where it is. */
+  async function reload(path: string) {
+    const { error } = get();
+    await get().load(path);
+    if (error) set({ error });
+  }
 
   async function runSync(path: string) {
     await flushEditor();
@@ -85,6 +120,8 @@ export const useDrive = create<DriveState>((set, get) => {
     account: "",
     busy: "",
     error: "",
+    asking: false,
+    code: "",
     async load(path) {
       try {
         set({ status: await (await projectApi()).driveStatus(path ?? null), error: "" });
@@ -107,8 +144,10 @@ export const useDrive = create<DriveState>((set, get) => {
     async turnOn() {
       const path = project();
       if (!path) return;
-      const done = await attempt("syncing", async () => (await projectApi()).driveTurnOn(path));
-      if (!done) return;
+      const done = await attempt("syncing", async () => {
+        set({ asking: await (await projectApi()).driveTurnOn(path) });
+      });
+      if (!done || get().asking) return;
       await get().load(path);
       await get().sync();
     },
@@ -116,12 +155,40 @@ export const useDrive = create<DriveState>((set, get) => {
       const path = project();
       if (!path) return;
       await attempt("syncing", async () => (await projectApi()).driveTurnOff(path));
+      set({ asking: false });
       await get().load(path);
+    },
+    unlock(secret) {
+      return change(async (api, path) => {
+        await api.driveUnlock(path, secret);
+        set({ asking: false });
+      });
+    },
+    encrypt(passphrase) {
+      return change(async (api, path) => {
+        set({ code: await api.driveEncrypt(path, passphrase) });
+      });
+    },
+    decrypt() {
+      return change(async (api, path) => {
+        await api.driveDecrypt(path);
+        set({ code: "" });
+      });
+    },
+    async changePassphrase(passphrase) {
+      const path = project();
+      if (!path) return false;
+      return attempt("syncing", async () => {
+        set({ code: await (await projectApi()).drivePassphrase(path, passphrase) });
+      });
+    },
+    codeKept() {
+      set({ code: "" });
     },
     sync() {
       const path = project();
-      const { connected, on } = get().status;
-      if (!path || !connected || !on) return Promise.resolve();
+      const { connected, on, locked } = get().status;
+      if (!path || !connected || !on || locked) return Promise.resolve();
       running ??= runSync(path).finally(() => {
         running = null;
       });
@@ -134,9 +201,10 @@ export const useDrive = create<DriveState>((set, get) => {
       });
       return found;
     },
-    async open(chosen, parentDir) {
+    async open(chosen, parentDir, secret) {
       await attempt("opening", async () => {
-        const path = await (await projectApi()).driveOpen(chosen.folder, chosen.name, parentDir);
+        const api = await projectApi();
+        const path = await api.driveOpen(chosen.folder, chosen.name, parentDir, secret ?? null);
         await useProject.getState().openProject(path);
       });
     },
@@ -148,6 +216,7 @@ export function watchDrive(path: string): () => void {
   let timer = 0;
   unsent = false;
   stale = false;
+  useDrive.setState({ asking: false, code: "" });
   const { load, sync } = useDrive.getState();
   void load(path).then(() => {
     if (useProject.getState().opened?.path === path) void sync();

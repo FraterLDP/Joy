@@ -25,7 +25,17 @@ import { memoryWorldMethods } from "./memoryWorld";
 export const FIRST_BOOK_TITLE = "Book 1";
 
 /** A stand-in for Google Drive, so its screens can be used and tested in a browser. */
-const driveMemory = { connected: false, on: new Map<string, string>() };
+const driveMemory = {
+  connected: false,
+  on: new Map<string, string>(),
+  /** Encrypted projects and their passphrases. They outlast turning sync off, as in Drive. */
+  locks: new Map<string, string>(),
+};
+const RECOVERY = "7Q2M-9XKD-4TRV-0HBN-C8WE-5JYP-3GZA-6SF1";
+function openLock(path: string, secret: string) {
+  if (secret !== driveMemory.locks.get(path) && secret !== RECOVERY)
+    throw new Error("That is not the passphrase or the recovery code for this book.");
+}
 const plotBoards = new Map<string, PlotBoard>();
 const plotTemplates = new Map<string, BeatTemplate[]>();
 const continuityMemory = new Map<string, ContinuityState>();
@@ -255,6 +265,9 @@ export const memoryApi: ProjectApi = {
       connected: driveMemory.connected,
       on: path !== null && driveMemory.on.has(path),
       synced: driveMemory.on.get(path ?? "") ?? "",
+      encrypted: path !== null && driveMemory.on.has(path) && driveMemory.locks.has(path),
+      locked: false,
+      moving: false,
     };
   },
   async driveConnect() {
@@ -265,7 +278,25 @@ export const memoryApi: ProjectApi = {
     driveMemory.connected = false;
   },
   async driveTurnOn(path) {
+    if (driveMemory.locks.has(path)) return true;
     driveMemory.on.set(path, "");
+    return false;
+  },
+  async driveUnlock(path, secret) {
+    openLock(path, secret);
+    driveMemory.on.set(path, "");
+  },
+  async driveEncrypt(path, passphrase) {
+    driveMemory.locks.set(path, passphrase);
+    driveMemory.on.set(path, "");
+    return RECOVERY;
+  },
+  async driveDecrypt(path) {
+    driveMemory.locks.delete(path);
+  },
+  async drivePassphrase(path, passphrase) {
+    driveMemory.locks.set(path, passphrase);
+    return RECOVERY;
   },
   async driveTurnOff(path) {
     driveMemory.on.delete(path);
@@ -277,10 +308,14 @@ export const memoryApi: ProjectApi = {
   async driveProjects() {
     return [...driveMemory.on.keys()].map((folder) => ({
       folder,
-      name: folder.split("/").pop() ?? folder,
+      name: driveMemory.locks.has(folder)
+        ? "Encrypted project 4F2A"
+        : (folder.split("/").pop() ?? folder),
+      locked: driveMemory.locks.has(folder),
     }));
   },
-  async driveOpen(folder) {
+  async driveOpen(folder, _name, _parentDir, secret) {
+    if (driveMemory.locks.has(folder)) openLock(folder, secret ?? "");
     return folder;
   },
   async phoneFolder() {
