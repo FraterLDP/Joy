@@ -428,6 +428,11 @@ fn settle(root: &Path, path: &str, theirs: &[u8], report: &mut Report) -> AppRes
             return Ok(());
         }
     }
+    if path == crate::record::RECORD {
+        write_atomic(&file, &crate::record::join_records(&mine, theirs))?;
+        report.changed = true;
+        return Ok(());
+    }
     if path == ".joy/history.json" {
         if let Some(joined) = join_history(&mine, theirs) {
             write_atomic(&file, &joined)?;

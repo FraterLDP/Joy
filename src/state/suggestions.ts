@@ -16,6 +16,8 @@ import { countWords } from "@/data/words";
 import { errorMessage } from "@/lib/message";
 import { projectApi } from "@/persistence/api";
 import { holdEditor, releaseEditor } from "@/state/editorBridge";
+import { measure } from "@/data/aiRecord";
+import { record } from "@/state/aiRecord";
 import { useProject } from "@/state/project";
 import { useWorld } from "@/state/world";
 
@@ -94,6 +96,14 @@ export const useSuggestions = create<SuggestionState>((set, get) => {
         );
         useProject.getState().sceneChanged(scene, words);
         changed = true;
+        void record(path, {
+          kind: "accepted",
+          what: "scene-edit",
+          model: item.source || "Claude",
+          place: node.title,
+          changes: outcome.applied.length,
+          ...measure(current.body, outcome.body),
+        });
       }
     } finally {
       if (!changed) releaseEditor(sceneId);
@@ -324,6 +334,17 @@ export const useSuggestions = create<SuggestionState>((set, get) => {
           if (item.kind === "canon") await saveCanon(item);
           if (item.kind === "plot-card") await addPlotCard(item);
           if (item.kind === "timeline-event") await addEvent(item);
+          const path = get().path;
+          if (path)
+            void record(path, {
+              kind: "accepted",
+              what: item.kind,
+              model: item.source || "Claude",
+              changes: 1,
+              ...(item.kind === "scene-new"
+                ? { place: item.title || "New scene", ...measure("", item.body) }
+                : { added: 0, removed: 0, sentences: 0 }),
+            });
           await update((file) => reviewSuggestion(file, item.id, "accepted"));
         }
       } catch (error) {

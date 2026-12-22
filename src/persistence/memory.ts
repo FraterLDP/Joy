@@ -37,6 +37,7 @@ const elsewhere: string[] = [];
 const revisionMemory = new Map<string, RevisionFile>();
 const collectionMemory = new Map<string, CollectionFile>();
 const reviewMemory = new Map<string, Partial<Record<ReviewKind, ReviewFile>>>();
+const recordMemory = new Map<string, string>();
 const suggestionMemory = new Map<string, SuggestionFile>();
 import { filesFromFolder } from "@/data/scrivener";
 import { zipStored } from "@/data/zipStore";
@@ -911,6 +912,12 @@ export const memoryApi: ProjectApi = {
     const current = reviewMemory.get(path) ?? {};
     current[kind] = structuredClone(file);
     reviewMemory.set(path, current);
+  },
+  async readRecord(path: string) {
+    return recordMemory.get(path) ?? "";
+  },
+  async addToRecord(path: string, line: string) {
+    recordMemory.set(path, `${recordMemory.get(path) ?? ""}${line}\n`);
   },
   async loadSuggestions(path: string) {
     return structuredClone(suggestionMemory.get(path) ?? emptySuggestions());

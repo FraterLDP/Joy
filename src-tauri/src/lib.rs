@@ -22,6 +22,7 @@ mod paths;
 mod plot;
 mod presence;
 mod project;
+mod record;
 mod review;
 mod revision;
 mod scrivener;
@@ -161,6 +162,8 @@ pub fn run() {
             commands::claude_desktop_status,
             commands::claude_desktop_install,
             commands::claude_desktop_uninstall,
+            commands::read_record,
+            commands::add_to_record,
             commands::load_suggestions,
             commands::write_suggestions,
             commands::list_library,

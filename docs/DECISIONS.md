@@ -140,6 +140,14 @@ Choices the product brief left open. The shortest option that keeps data on the 
 - Open Yjs state, the index, window state and backup settings stay on each device.
 - The sign-in is kept in the password store on Windows and Mac. On Linux and phones it is a file only this user or app can read.
 
+## The record of how a book was written
+
+- `.joy/record.jsonl` has one JSON object on each line and is only ever added to, so two devices join by keeping every line.
+- It never holds a question, a reply, or words from the book. Kinds, counts, scene titles, models and dates are enough to answer a publisher.
+- The statement speaks only for the time the record covers, and only for AI used through Joy. It says so, and that it supports the writer's word without proving it.
+- A sentence counts as written by AI when at least half its words are new. Sentences under four words are not counted. This is Joy's own measure, not a publisher's.
+- The edition without AI keeps the record too. Its screens do not mention AI, but the saved statement does, because that is the question people are asked.
+
 ## Not chosen
 
 - A single binary that downloads the AI module later. That would be a network feature in the default build.

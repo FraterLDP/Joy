@@ -2281,6 +2281,7 @@ textarea {
   margin-top: 0.75rem;
 }
 
+#record pre,
 .report-problem pre {
   overflow: auto;
   max-height: 16rem;

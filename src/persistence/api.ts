@@ -181,6 +181,9 @@ export interface ProjectApi extends DriveApi {
   /** Unaccepted Fill from book cards (`canon`) or plot drafts (`plot`). */
   loadReview(path: string, kind: ReviewKind): Promise<ReviewFile>;
   writeReview(path: string, kind: ReviewKind, file: ReviewFile): Promise<void>;
+  /** The dated record of help given with the book: one JSON object on each line. */
+  readRecord(path: string): Promise<string>;
+  addToRecord(path: string, line: string): Promise<void>;
   loadSuggestions(path: string): Promise<SuggestionFile>;
   writeSuggestions(path: string, file: SuggestionFile): Promise<void>;
   /** A picture from the project, or null when it is not there. */

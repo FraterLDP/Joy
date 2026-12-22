@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+import { sentencesInEdit } from "@/data/aiRecord";
 import {
   kindLabel,
   staleEdits,
@@ -31,46 +33,73 @@ function RevisionEdits({ item, sceneBody }: { item: Suggestion; sceneBody?: stri
   const reviewEdits = useSuggestions((state) => state.reviewEdits);
   const edits = item.edits ?? [];
   const stale = sceneBody === undefined ? [] : staleEdits(sceneBody, edits);
+  const whole = useMemo(
+    () => (item.edits ?? []).map((e) => sentencesInEdit(sceneBody ?? "", e.find, e.replace)),
+    [item.edits, sceneBody],
+  );
+  const warn = edits.some((edit, i) => (edit.status ?? "open") === "open" && whole[i]);
   return (
-    <ol className="edit-list">
-      {edits.map((edit, index) => {
-        const state = edit.status ?? "open";
-        const changed = stale.includes(index);
-        return (
-          <li key={index} className={`edit-item ${state}`}>
-            <Diff edit={edit} />
-            {state !== "open" ? (
-              <p className="quiet">{state === "accepted" ? "Accepted" : "Set aside"}</p>
-            ) : (
-              <div className="actions">
-                {changed ? (
-                  <p className="quiet">This passage changed since it was suggested.</p>
-                ) : (
+    <>
+      {warn ? <WholeSentences /> : null}
+      <ol className="edit-list">
+        {edits.map((edit, index) => {
+          const state = edit.status ?? "open";
+          const changed = stale.includes(index);
+          return (
+            <li key={index} className={`edit-item ${state}`}>
+              <Diff edit={edit} />
+              {state === "open" && whole[index] ? (
+                <p className="quiet whole-sentence">
+                  Writes{" "}
+                  {whole[index] === 1 ? "a whole sentence" : `${whole[index]} whole sentences`}
+                </p>
+              ) : null}
+              {state !== "open" ? (
+                <p className="quiet">{state === "accepted" ? "Accepted" : "Set aside"}</p>
+              ) : (
+                <div className="actions">
+                  {changed ? (
+                    <p className="quiet">This passage changed since it was suggested.</p>
+                  ) : (
+                    <button
+                      type="button"
+                      className="ghost"
+                      disabled={busy}
+                      aria-label={`Accept change ${index + 1}`}
+                      onClick={() => void reviewEdits(item, [index], "accepted")}
+                    >
+                      Accept
+                    </button>
+                  )}
                   <button
                     type="button"
-                    className="ghost"
+                    className="texty"
                     disabled={busy}
-                    aria-label={`Accept change ${index + 1}`}
-                    onClick={() => void reviewEdits(item, [index], "accepted")}
+                    aria-label={`Reject change ${index + 1}`}
+                    onClick={() => void reviewEdits(item, [index], "rejected")}
                   >
-                    Accept
+                    Reject
                   </button>
-                )}
-                <button
-                  type="button"
-                  className="texty"
-                  disabled={busy}
-                  aria-label={`Reject change ${index + 1}`}
-                  onClick={() => void reviewEdits(item, [index], "rejected")}
-                >
-                  Reject
-                </button>
-              </div>
-            )}
-          </li>
-        );
-      })}
-    </ol>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </>
+  );
+}
+
+/** Said before accepting, because the answer to a publisher's question can change with it. */
+function WholeSentences({ scene = false }: { scene?: boolean }) {
+  return (
+    <p className="quiet">
+      {scene
+        ? "Accepting this puts a scene written by AI in your book."
+        : "Accepting a whole sentence puts words written by AI in your book."}{" "}
+      Some publishers, contests and authorship marks ask about that. Joy notes it in the project’s
+      record, in Settings.
+    </p>
   );
 }
 
@@ -125,6 +154,7 @@ export function SuggestionCard({
       {item.kind === "plot-card" && item.conflict ? (
         <p className="quiet">In the way: {item.conflict}</p>
       ) : null}
+      {item.kind === "scene-new" && item.status === "open" ? <WholeSentences scene /> : null}
       {item.status === "open" ? (
         <div className="actions">
           {revision && !inScene ? (

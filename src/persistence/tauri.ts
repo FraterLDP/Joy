@@ -303,6 +303,8 @@ export const tauriApi: ProjectApi = {
   loadReview: (path, kind: ReviewKind) => invoke<ReviewFile>("load_review", { path, kind }),
   writeReview: (path, kind: ReviewKind, file: ReviewFile) =>
     invoke("write_review", { path, kind, file }),
+  readRecord: (path) => invoke<string>("read_record", { path }),
+  addToRecord: (path, line) => invoke<void>("add_to_record", { path, line }),
   loadSuggestions: (path) => invoke<SuggestionFile>("load_suggestions", { path }),
   writeSuggestions: (path, file: SuggestionFile) => invoke("write_suggestions", { path, file }),
   readAsset: (path, name) => invoke<string | null>("read_asset", { path, name }),

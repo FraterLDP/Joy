@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { Document, HeadingLevel, ImageRun, Packer, Paragraph } from "docx";
 
@@ -79,4 +80,67 @@ test("a Word file brings its pictures into the book", async ({ page }) => {
   await expect(manuscript).toContainText("She folded it.");
   await expect(manuscript.locator("img[src^='data:image/png']")).toHaveCount(1);
   await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("a project keeps a record of how it was written, and saves it as a statement", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start blank" }).click();
+  await page.getByRole("button", { name: "Start a project" }).click();
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.insertText("The harbor was quiet that night.");
+  await expect(page.getByText(/Saved$/).first()).toBeVisible();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "This project", exact: true }).click();
+  const record = page.locator("#record");
+  await expect(record).not.toContainText(/\bAI\b/);
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    record.getByRole("button", { name: "Save a statement" }).click(),
+  ]);
+  expect(file.suggestedFilename()).toBe("Untitled novel - how it was written.txt");
+  const text = await readFile(await file.path(), "utf8");
+  expect(text).toContain("no use of AI in this project since the project was made");
+  expect(text).toContain("Book: Book 1, 6 words");
+  expect(text).not.toContain("harbor");
+});
+
+test("a whole sentence from AI is pointed out before it is accepted", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start blank" }).click();
+  await page.getByRole("button", { name: "Start a project" }).click();
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.insertText("The harbor was quiet that night. Nobody saw the boat come in.");
+  await expect(page.getByText(/Saved$/).first()).toBeVisible();
+  await page.evaluate(() => {
+    const joy = (
+      window as unknown as {
+        __joyTest: { nodes(): { id: string; kind: string }[]; suggest(item: unknown): void };
+      }
+    ).__joyTest;
+    joy.suggest({
+      id: "rev",
+      kind: "scene-edit",
+      title: "Sharper",
+      body: "",
+      status: "open",
+      sceneId: joy.nodes().find((node) => node.kind === "scene")!.id,
+      edits: [
+        { find: "quiet", replace: "silent" },
+        { find: "Nobody saw the boat come in.", replace: "A lamp moved far out past the point." },
+      ],
+    });
+  });
+  const card = page.getByRole("article", { name: "Revision: Sharper" });
+  await expect(card.getByText("Writes a whole sentence")).toHaveCount(1, { timeout: 10_000 });
+  await expect(card).toContainText("Some publishers, contests and authorship marks ask");
+  await card.getByRole("button", { name: "Accept change 2" }).click();
+  await expect(card).not.toContainText("Some publishers");
+  await card.getByRole("button", { name: "Accept change 1" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "This project", exact: true }).click();
+  await expect(page.locator("#record")).toContainText(
+    "1 sentence in the manuscript came mostly or wholly from AI when accepted.",
+  );
 });

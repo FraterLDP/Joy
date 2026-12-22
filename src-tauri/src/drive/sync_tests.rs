@@ -400,6 +400,23 @@ fn a_day_of_writing_on_two_devices_is_not_lost() {
     assert_eq!(days, [7, 100, 90]);
 }
 
+#[test]
+fn the_record_keeps_every_line_from_both_devices() {
+    use crate::record::{add_to_record, read_record};
+    let (_shelf, mut desk, mut phone, _) = pair();
+    add_to_record(&desk.root, r#"{"id":"desk"}"#).unwrap();
+    add_to_record(&phone.root, r#"{"id":"phone"}"#).unwrap();
+    desk.sync();
+    assert!(phone.sync().notices.is_empty());
+    phone.sync();
+    desk.sync();
+    for device in [&desk, &phone] {
+        let text = read_record(&device.root).unwrap();
+        assert_eq!(text.lines().count(), 2);
+        assert!(text.contains("desk") && text.contains("phone"));
+    }
+}
+
 /// Random writing, making, deleting and syncing on three devices. Afterwards the three hold the
 /// same pages, and what each wrote since its last sync is still somewhere: on a page, in Versions,
 /// or in the trash.

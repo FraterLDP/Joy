@@ -40,6 +40,8 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Manuscript outline: each chapter and scene with its synopsis, word count, status, and labels, plus totals. Click to open, write a synopsis in place, and drag or use the keyboard to reorder
 - [x] Settings with a toggle for every module, in six groups: Writing, This project, Desks, Import and backup, AI or suggestions when there are any, and Help
 - [x] A sample book to try, from the welcome screen: scenes, margin notes, a plot board, people, a place and a Library page. The story was written for Joy
+- [x] A dated record of how a project was written, in both editions: what AI was asked for and with which model, what was accepted, replies copied, and words imported. It holds no text from the book. Settings, under This project, shows it and saves it as a statement to sign, with what the record cannot show
+- [x] A suggestion that writes a whole sentence, or a whole scene, says so before it is accepted
 - [x] Report a problem writes a short report to copy, with what the writer typed and facts about the app. Joy sends nothing, and nothing from a book is in it
 - [x] Pictures in a Word file come in with the manuscript and are kept with the project. One that cannot be read is left out, and Joy says how many. A picture missing from an editor's returned file stays in the book
 - [x] Export a book as Markdown, DOCX, EPUB, or PDF, with local compile presets (standard manuscript, ebook, print trim) and optional dedication, copyright, acknowledgments, and about-the-author pages. Choices live in `.joy/compile.json`. The binder has no part level, so a chapter titled Part stays a chapter

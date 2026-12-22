@@ -255,6 +255,7 @@ export const useProject = create<ProjectState>((set, get) => ({
         (file) => storePicture(client, opened.path, file),
       );
       const nodes = mergeNodes(opened.nodes, added.nodes);
+      await recordImport(opened.path, added.nodes);
       const scene = added.firstSceneId
         ? await client.readScene(opened.path, added.firstSceneId)
         : get().scene;
@@ -908,6 +909,13 @@ export interface NewManuscript extends Partial<Pick<ScrivenerProject, "library" 
   board?: (nodes: NodeMeta[]) => PlotBoard;
 }
 
+/** Words from another file were not written here, and the project's record says so. */
+async function recordImport(path: string, nodes: NodeMeta[]) {
+  const words = nodes.reduce((sum, node) => sum + (node.kind === "scene" ? node.wordCount : 0), 0);
+  const { record } = await import("@/state/aiRecord");
+  if (words) await record(path, { kind: "imported", words });
+}
+
 /** Puts a manuscript into a new project, and leaves the names it found for World to review. */
 async function fillNewProject(
   client: ProjectApi,
@@ -929,6 +937,7 @@ async function fillNewProject(
   if (added.firstSceneId) {
     await client.updateProject(created.path, { lastSceneId: added.firstSceneId });
   }
+  await recordImport(created.path, added.nodes);
   const reading = readManuscript(manuscript.chapters.filter((chapter) => !chapter.frontMatter));
   for (const doc of manuscript.library ?? []) await client.createLibraryDoc(created.path, doc);
   if (manuscript.board) await client.writeBoard(created.path, manuscript.board(added.nodes));

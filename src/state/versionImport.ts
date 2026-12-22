@@ -21,6 +21,8 @@ import { countWords } from "@/data/words";
 import { errorMessage } from "@/lib/message";
 import { projectApi } from "@/persistence/api";
 import { flushEditor, holdEditor, releaseEditor } from "@/state/editorBridge";
+import { measure } from "@/data/aiRecord";
+import { record } from "@/state/aiRecord";
 import { useProject } from "@/state/project";
 
 /** The files a new version can come from. PDF loses paragraphs, so it is left out. */
@@ -189,6 +191,7 @@ export const useVersionImport = create<VersionImportState>((set, get) => ({
     let added = 0;
     let trashed = 0;
     let noted = 0;
+    let brought = 0;
     const kept = comments.filter((comment) => !left[comment.id]);
     try {
       const client = await projectApi();
@@ -204,6 +207,7 @@ export const useVersionImport = create<VersionImportState>((set, get) => ({
             : kept.filter((comment) => comment.key === plan.key).map(noteFrom);
           noted += notes.length;
           await client.writeScene(path, scene.id, body, words, null, notes, scene);
+          brought += words;
           nodes = [...nodes, { ...scene, wordCount: words }];
         }
       };
@@ -238,6 +242,7 @@ export const useVersionImport = create<VersionImportState>((set, get) => ({
                 label,
               );
               touched = true;
+              brought += measure(current.body, body).added;
             } else {
               const page = current.yjsBase64;
               await client.writeScene(path, update.sceneId, body, words, page, margin, node);
@@ -299,6 +304,7 @@ export const useVersionImport = create<VersionImportState>((set, get) => ({
       ) {
         await after.selectScene(openId);
       }
+      if (brought) await record(path, { kind: "imported", words: brought });
       set({ busy: false, done: summary(updated, added, trashed, label, noted) });
     } catch (error) {
       const latest = useProject.getState().opened;
