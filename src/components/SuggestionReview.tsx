@@ -16,8 +16,9 @@ export function SuggestionReview() {
       <h2>Suggestions</h2>
       <p className="quiet">
         Claude, working through the connector, can suggest revisions, new scenes, canon entries,
-        margin notes, plot cards and timeline events. Nothing changes until you accept it, and an
-        accepted revision keeps a snapshot of the earlier text.
+        margin notes, plot cards and timeline events. Edits you ask for in chat wait here too.
+        Nothing changes until you accept it, and an accepted revision keeps a snapshot of the
+        earlier text.
       </p>
       {waiting.length === 0 ? <p>No suggestions waiting.</p> : null}
       <div className="suggestion-list">

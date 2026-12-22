@@ -118,6 +118,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Privacy switch: Off, Vault (Ollama or LM Studio on this computer), Connected (the writer's own Anthropic, OpenAI, or Gemini key). Only hosts that fit the switch are offered
 - [x] Look for models lists what a host has, so a name need not be typed. Test the model sends one line with none of the project in it
 - [x] Chat replies appear as they are written, except on a ChatGPT plan. Stop keeps what was written. A reply that was cut short says so and can be continued
+- [x] Suggest edits, in the chat beside the page: the model proposes changes to the open scene, or to the selected passage. Each is shown as struck and added words and changes nothing until it is accepted. Accepting keeps a snapshot. Changes whose passage cannot be found exactly once are left out and counted
 - [x] Chapter summaries for questions about a whole book or series. The chosen model writes one per chapter on request, after a preview, with progress and Stop. A summary is kept until its chapter changes, and then the writer is offered an update. Chapters without one are sent as their opening, middle, and end, and labelled that way. Sealed chapters are never read
 - [x] Local connector on 127.0.0.1 with a token. Read tools for chapters, canon, timelines, the beat sheet, and continuity notes. Writes are suggestions, off until allowed
 - [x] Ask the bible, continuity questions, brainstorm prompts, margin notes, and a focus wrap-up. None of them edit the manuscript

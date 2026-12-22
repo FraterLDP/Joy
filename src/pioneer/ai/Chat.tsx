@@ -1,8 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import { buildPacket, cutNote, gateAi, type AiPacket, type AiReply } from "@/data/aiPolicy";
+import {
+  buildPacket,
+  cutNote,
+  gateAi,
+  type AiPacket,
+  type AiReply,
+  type PacketSource,
+} from "@/data/aiPolicy";
+import { EDIT_SYSTEM, readSceneEdits, type ReadEdits } from "@/data/sceneEdits";
 import { defaultProjectAi, type OpenedProject } from "@/data/types";
+import { SuggestionCard } from "@/components/SuggestionCards";
+import { projectApi } from "@/persistence/api";
+import { flushEditor } from "@/state/editorBridge";
 import { useLibrary } from "@/state/library";
 import { useProject } from "@/state/project";
+import { useSuggestions } from "@/state/suggestions";
 import { useUi } from "@/state/ui";
 import { useWorld } from "@/state/world";
 import { currentKey, rememberKey, sendPacket } from "./index";
@@ -201,10 +213,47 @@ function ProjectChat({
   );
 }
 
+/** The changes a turn asked for, reviewed here or in the margin of the scene. */
+function TurnEdits({ id, latest }: { id: string; latest: boolean }) {
+  const note = useSuggestions((state) => state.note);
+  const item = useSuggestions((state) => state.file.items.find((entry) => entry.id === id));
+  const scene = useProject((state) => state.scene);
+  if (!item) return null;
+  const here = scene?.id === item.sceneId;
+  return (
+    <>
+      <SuggestionCard item={item} sceneBody={here ? scene?.body : undefined} inScene={here} />
+      {latest && note ? (
+        <p className="quiet" role="status">
+          {note}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function editSummary({ edits, note, skipped }: ReadEdits, title: string, cut: boolean) {
+  const count = (value: number) => `${value} ${value === 1 ? "change" : "changes"}`;
+  return [
+    note,
+    edits.length ? `${count(edits.length)} suggested for ${title}.` : `No changes for ${title}.`,
+    skipped
+      ? `${count(skipped)} left out, because Joy could not tell where in the text ${skipped === 1 ? "it belongs" : "they belong"}.`
+      : "",
+    cut ? "The reply was cut short, so there may be more to change." : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 interface Pending {
   packet: AiPacket;
   turn: Turn;
   base: Turn[];
+  /** The scene text the model is given, which its edits must match. */
+  editing?: { sceneId: string; title: string; body: string };
+  /** The suggestion a retry takes the place of. */
+  replaces?: string;
   target: ChatTarget;
   policy: string;
 }
@@ -412,6 +461,7 @@ function ConversationPanel({
     if (!stillAllowed(pending.policy, pending.turn.context))
       throw new Error("The available context changed. Review your message again.");
 
+    const { editing } = pending;
     let written = "";
     let reply: AiReply;
     try {
@@ -423,11 +473,14 @@ function ConversationPanel({
               model: ai.model,
               apiKey,
               signal,
-              onText: (text) => {
-                if (signal.aborted) return;
-                written = text;
-                setLive(text);
-              },
+              // Edits arrive as data, which is no use to read half written.
+              onText: editing
+                ? undefined
+                : (text) => {
+                    if (signal.aborted) return;
+                    written = text;
+                    setLive(text);
+                  },
             });
       signal.throwIfAborted();
     } catch (error) {
@@ -437,6 +490,41 @@ function ConversationPanel({
     if (!stillAllowed(pending.policy, pending.turn.context)) return;
     if (!reply.text.trim())
       throw new Error("The model returned an empty reply. Check the model and retry.");
+    if (editing) {
+      const read = readSceneEdits(reply.text, editing.body, turn.selection);
+      const suggestionId = read.edits.length ? crypto.randomUUID() : undefined;
+      if (suggestionId) {
+        await useSuggestions.getState().add(
+          project.path,
+          {
+            id: suggestionId,
+            kind: "scene-edit",
+            // The question is chat, so it is not written down when chats are not kept.
+            title: memory ? "Suggested edits" : turn.question.slice(0, 80),
+            body: read.note,
+            status: "open",
+            created: new Date().toISOString(),
+            source: model.label,
+            sceneId: editing.sceneId,
+            sceneTitle: editing.title,
+            edits: read.edits,
+          },
+          pending.replaces,
+        );
+      }
+      await persist({
+        ...next,
+        turns: [
+          ...base,
+          {
+            ...turn,
+            answer: editSummary(read, editing.title, Boolean(reply.cut)),
+            edits: { sceneId: editing.sceneId, suggestionId },
+          },
+        ],
+      });
+      return;
+    }
     await persist({
       ...next,
       turns: [...base, { ...turn, answer: reply.text, ...(reply.cut ? { cut: reply.cut } : {}) }],
@@ -476,8 +564,9 @@ function ConversationPanel({
     text: string,
     attachment: Selection | null | undefined = attached,
     retry = false,
+    edit = false,
   ) {
-    if (disabled || !text.trim()) return;
+    if (disabled || !text.trim() || (edit && !canEdit)) return;
     if (!target) {
       setNote("Choose a chat model or connect one in AI settings.");
       return;
@@ -494,15 +583,33 @@ function ConversationPanel({
     };
     const base = retry ? turns.slice(0, -1) : turns;
     void run(async (controller) => {
-      const sources = await manuscriptContext(
-        project,
-        scene,
-        plan.scenes,
-        scope,
-        focusedQuestion(turn),
-        controller.signal,
-        project.manifest.ai?.sealedChapters ?? [],
-      );
+      let editing: Pending["editing"];
+      if (edit && scene) {
+        // The last words typed must be on disk, or the edits would not match them.
+        await flushEditor();
+        const { body } = await (await projectApi()).readScene(project.path, scene.id);
+        if (!body.trim()) throw new Error("This scene is empty, so there is nothing to edit.");
+        const node = project.nodes.find((item) => item.id === scene.id);
+        editing = { sceneId: scene.id, title: node?.title ?? "Scene", body };
+      }
+      const sources: PacketSource["scenes"] = editing
+        ? [
+            {
+              id: editing.sceneId,
+              title: editing.title,
+              body: editing.body,
+              chapterId: project.nodes.find((item) => item.id === scene?.id)?.parentId ?? undefined,
+            },
+          ]
+        : await manuscriptContext(
+            project,
+            scene,
+            plan.scenes,
+            scope,
+            focusedQuestion(turn),
+            controller.signal,
+            project.manifest.ai?.sealedChapters ?? [],
+          );
       controller.signal.throwIfAborted();
       if (!stillAllowed(snapshot, plan.key))
         throw new Error("The available context changed. Review your message again.");
@@ -515,11 +622,13 @@ function ConversationPanel({
         },
         { ai },
       );
-      const turnWithSources: Turn = selectedLibrary.sources.length
-        ? { ...turn, librarySources: selectedLibrary.sources }
-        : turn;
+      const turnWithSources: Turn = {
+        ...turn,
+        ...(editing ? { edits: { sceneId: editing.sceneId } } : {}),
+        ...(selectedLibrary.sources.length ? { librarySources: selectedLibrary.sources } : {}),
+      };
       const packet = buildPacket({
-        purpose: brainstorm ? "Brainstorm" : "Writing chat",
+        purpose: editing ? "Suggest edits" : brainstorm ? "Brainstorm" : "Writing chat",
         question: focusedQuestion(turn),
         entries: plan.entries,
         scenes: sources,
@@ -530,14 +639,41 @@ function ConversationPanel({
         })),
       });
       packet.history = historyFor(base, plan.key);
-      const pending = { packet, turn: turnWithSources, base, policy: snapshot, target };
-      const gate = gateAi({ edition: "pioneer", ...ai, confirmed: false });
+      if (editing) {
+        packet.system = EDIT_SYSTEM;
+        packet.json = true;
+      }
+      const pending: Pending = {
+        packet,
+        turn: turnWithSources,
+        base,
+        policy: snapshot,
+        target,
+        editing,
+        replaces: retry ? turns.at(-1)?.edits?.suggestionId : undefined,
+      };
+      const gate = gateAi({
+        edition: "pioneer",
+        ...ai,
+        confirmed: false,
+        scenes: editing ? sources : [],
+        sealedChapterIds: ai.sealedChapters,
+      });
+      if (gate.action === "block") throw new Error(gate.reason);
       if (gate.action === "preview") setPreview(pending);
       else if (gate.action === "send") await send(pending, controller);
     });
   }
 
   const last = turns.at(-1);
+  // Edits are for the page beside the chat, so they are not offered on the Brainstorm desk.
+  const sceneChapter = project.nodes.find((node) => node.id === scene?.id)?.parentId;
+  const canEdit =
+    !brainstorm &&
+    plan.scenes.some((node) => node.id === scene?.id) &&
+    !(ai.sealedChapters ?? []).includes(sceneChapter ?? "");
+  // Changes asked of one scene are not asked again of another.
+  const canRetry = !last?.edits || (canEdit && last.edits.sceneId === scene?.id);
   const canAttach = attached && plan.scenes.some((node) => node.id === attached.sceneId);
 
   return (
@@ -661,6 +797,9 @@ function ConversationPanel({
                 <h3>Reply</h3>
                 <p>{turn.answer}</p>
                 {turn.cut ? <p className="quiet chat-cut">{cutNote(turn.cut)}</p> : null}
+                {turn.edits?.suggestionId ? (
+                  <TurnEdits id={turn.edits.suggestionId} latest={index === turns.length - 1} />
+                ) : null}
                 {turn.librarySources?.length ? (
                   <p className="quiet chat-sources">
                     Library sources: {turn.librarySources.map((source) => source.title).join(", ")}
@@ -696,14 +835,14 @@ function ConversationPanel({
           <button
             className="texty chat-retry"
             type="button"
-            disabled={disabled}
+            disabled={disabled || !canRetry}
             onClick={() => {
               // Only restore a stored selection when its original scope is still permitted.
               const retrySelection =
                 last.selection && last.context === plan.key && last.selectionSceneId
                   ? { sceneId: last.selectionSceneId, text: last.selection }
                   : null;
-              prepare(last.question, retrySelection, true);
+              prepare(last.question, retrySelection, true, Boolean(last.edits));
             }}
           >
             Retry last reply
@@ -876,9 +1015,22 @@ function ConversationPanel({
             </button>
           </div>
         ) : (
-          <button type="submit" className="primary" disabled={disabled || !question.trim()}>
-            Send message
-          </button>
+          <div className="actions">
+            <button type="submit" className="primary" disabled={disabled || !question.trim()}>
+              Send message
+            </button>
+            {canEdit ? (
+              <button
+                type="button"
+                className="ghost"
+                title="Ask for changes to this scene. You accept or reject each one."
+                disabled={disabled || !question.trim()}
+                onClick={() => prepare(question, attached, false, true)}
+              >
+                Suggest edits
+              </button>
+            ) : null}
+          </div>
         )}
       </form>
       {preview ? (
@@ -902,6 +1054,12 @@ function ConversationPanel({
             </p>
             <h3>Message</h3>
             <pre>{preview.packet.prompt}</pre>
+            {preview.packet.system ? (
+              <details>
+                <summary>Instructions sent with it</summary>
+                <pre>{preview.packet.system}</pre>
+              </details>
+            ) : null}
             {preview.packet.history?.length ? (
               <>
                 <h3>Conversation history</h3>

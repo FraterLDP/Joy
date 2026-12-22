@@ -889,3 +889,73 @@ test("a chapter is summarized once, after a preview, and the summary goes with a
   await expect(page.getByRole("button", { name: "Update summaries (1)" })).toBeVisible();
   expect(sent).toHaveLength(1);
 });
+
+test("chat suggests edits that change the scene only when each one is accepted", async ({
+  page,
+}) => {
+  const sent: { system: string; user: string }[] = [];
+  const replies = [
+    {
+      note: "Tightened the opening.",
+      edits: [
+        { find: "came down the hill", replace: "stumbled down the hill" },
+        // Straight quotes, where the scene has curly ones.
+        { find: '"Wait," she said.', replace: '"Wait."' },
+        { find: "words that are not there", replace: "anything" },
+      ],
+    },
+    { note: "Shorter still.", edits: [{ find: "The rain was cold.", replace: "" }] },
+  ];
+  await page.route(local, async (route) => {
+    const { messages } = route.request().postDataJSON();
+    sent.push({ system: messages[0].content, user: messages.at(-1).content });
+    await route.fulfill({ json: { message: { content: JSON.stringify(replies.shift()) } } });
+  });
+  await openDesk(page);
+  await configureVault(page);
+  await writing(page);
+  const manuscript = page.getByRole("textbox", { name: "Manuscript" });
+  await manuscript.click();
+  await page.keyboard.insertText("Maeve came down the hill. “Wait,” she said. The rain was cold.");
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const drawer = page.getByRole("complementary", { name: "Writing chat" });
+  await drawer.getByLabel("Message", { exact: true }).fill("Tighten this.");
+  // Not saved yet: the last words typed must still reach the model.
+  await drawer.getByRole("button", { name: "Suggest edits" }).click();
+  const preview = page.getByRole("dialog", { name: "Send preview" });
+  await expect(preview).toContainText("The rain was cold.");
+  await preview.getByText("Instructions sent with it").click();
+  await expect(preview).toContainText("Make only the changes the writer asks for");
+  await screenshot(page, "edit-preview");
+  await preview.getByRole("button", { name: "Send", exact: true }).click();
+
+  const card = drawer.getByRole("article", { name: "Revision: Tighten this." });
+  await expect(card).toContainText("From Ollama · story");
+  // Not in the margin as well, while the chat is open.
+  await expect(page.getByRole("article", { name: /^Revision/ })).toHaveCount(1);
+  await expect(drawer).toContainText("Tightened the opening. 2 changes suggested for Scene 1.");
+  await expect(drawer).toContainText("1 change left out");
+  await expect(manuscript).toContainText("Maeve came down the hill.");
+  await screenshot(page, "edit-suggestions");
+
+  await card.getByRole("button", { name: "Accept change 1" }).click();
+  await expect(manuscript).toContainText("Maeve stumbled down the hill.");
+  await expect(manuscript).toContainText("“Wait,” she said.");
+  await expect(drawer).toContainText("A snapshot of the earlier text is in Versions.");
+
+  // A retry sets aside what was still open, and keeps what was accepted.
+  await drawer.getByRole("button", { name: "Retry last reply" }).click();
+  await expect(preview).toContainText("Maeve stumbled down the hill.");
+  await preview.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(drawer).toContainText("Shorter still. 1 change suggested");
+  await card.getByRole("button", { name: "Accept all" }).click();
+  await expect(manuscript).toHaveText("Maeve stumbled down the hill. “Wait,” she said. ");
+  await expect(card.getByRole("button")).toHaveCount(0);
+  expect(sent).toHaveLength(2);
+  expect(sent[0]?.user).toBe("Suggest edits\nTighten this.");
+
+  await drawer.getByRole("button", { name: "Close chat" }).click();
+  await expect(page.getByRole("article", { name: /^Revision/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Versions", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Before a suggested revision/ })).toHaveCount(2);
+});

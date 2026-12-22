@@ -56,7 +56,7 @@ test("a revision from Claude waits in the margin and changes the scene only when
   await expect(card).toBeVisible({ timeout: 10_000 });
   await expect(card.locator("del").first()).toHaveText("came");
   await expect(card.locator("ins").first()).toHaveText("stumbled");
-  await expect(card.getByText("This passage changed since Claude suggested it.")).toBeVisible();
+  await expect(card.getByText("This passage changed since it was suggested.")).toBeVisible();
   // Nothing has changed yet.
   await expect(manuscript).toContainText("Maeve came down the hill.");
 

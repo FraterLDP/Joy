@@ -29,7 +29,7 @@ import { ManuscriptOutline } from "./ManuscriptOutline";
 import { VersionReview } from "./VersionReview";
 import { useVersionImport } from "@/state/versionImport";
 import { SceneSuggestions } from "./SuggestionCards";
-import { openSuggestions, suggestionsForScene } from "@/data/suggestions";
+import { openSuggestions, waitingLabel, suggestionsForScene } from "@/data/suggestions";
 import { useSuggestions } from "@/state/suggestions";
 import { TopBar } from "./TopBar";
 
@@ -207,7 +207,7 @@ export function Composition() {
       </div>
     ) : null;
   const claudeHere = scene ? suggestionsForScene(suggestionFile, scene.id).length : 0;
-  const claudeWaiting = openSuggestions(suggestionFile).length;
+  const waiting = openSuggestions(suggestionFile);
   const hasMargin =
     features.marginNotes ||
     features.continuity ||
@@ -256,7 +256,7 @@ export function Composition() {
             }}
           />
         ) : null}
-        {claudeWaiting > claudeHere ? (
+        {waiting.length > claudeHere ? (
           <button
             type="button"
             className="ghost claude-waiting"
@@ -267,9 +267,7 @@ export function Composition() {
               );
             }}
           >
-            {claudeWaiting === 1
-              ? "1 suggestion from Claude"
-              : `${claudeWaiting} suggestions from Claude`}
+            {waitingLabel(waiting)}
           </button>
         ) : null}
         {opened ? (
@@ -449,7 +447,7 @@ export function Composition() {
                         scene={scene}
                         chapterId={sceneNode?.parentId ?? null}
                       />
-                      <SceneSuggestions />
+                      <SceneSuggestions chatOpen={chatOpen} />
                       <ContinuityPanel />
                     </>
                   }

@@ -8,6 +8,12 @@ export interface Turn {
   answer?: string;
   /** Set when the answer is not whole. */
   cut?: ReplyCut;
+  /** Set when the writer asked for changes to a scene, not for an answer. */
+  edits?: {
+    sceneId: string;
+    /** Where the changes wait for review. Missing when there were none. */
+    suggestionId?: string;
+  };
   librarySources?: { id: string; title: string }[];
   context: string;
 }
