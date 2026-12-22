@@ -104,6 +104,14 @@ Choices the product brief left open. The shortest option that keeps data on the 
 - The connector is a small local MCP server, not a hosted service. It binds to 127.0.0.1 and requires a bearer token. Write tools append `.joy/suggestions.json`. They do not change the scene file.
 - The system keychain is used when the desktop pioneer build is running. The browser preview keeps a key in memory for the session only.
 
+## Proofreading
+
+- Grammar is Harper, compiled to WebAssembly, running in a worker on this computer. It adds about 20 MB to the app. The content policy allows `wasm-unsafe-eval` for it, which permits WebAssembly and not JavaScript `eval`.
+- Harper's style rules are off, along with the rules that misread fiction. Joy adds a few strict rules for slips Harper misses. `src/data/grammar.ts` holds both lists.
+- Inside quotation marks, only slips of the keyboard are marked. A character may say "she don't".
+- A capitalised word used three times in a scene, at least once in the middle of a sentence, counts as a name.
+- "Ignore here" keeps a number made from the words around the finding, on this computer. It never keeps the text.
+
 ## Not chosen
 
 - A single binary that downloads the AI module later. That would be a network feature in the default build.

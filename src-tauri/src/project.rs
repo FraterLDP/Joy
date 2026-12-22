@@ -56,6 +56,7 @@ pub fn create_project(parent: &Path, name: &str) -> AppResult<OpenedProject> {
         session_goal_words: 500,
         ai: ProjectAi::default(),
         dictionary: Vec::new(),
+        spelling: String::new(),
     };
     write_manifest(&root, &manifest)?;
 
@@ -129,6 +130,12 @@ pub fn update_project(root: &Path, update: ProjectUpdate) -> AppResult<Manifest>
             }
         }
         manifest.dictionary = clean;
+    }
+    if let Some(spelling) = update.spelling {
+        manifest.spelling = match spelling.as_str() {
+            "american" | "british" => spelling,
+            _ => String::new(),
+        };
     }
     manifest.updated = stamp();
     write_manifest(root, &manifest)?;
@@ -1706,6 +1713,21 @@ mod tests {
         let again = read_scene(&root, &scene_id(&opened)).unwrap();
         assert_eq!(again.body, "The lamp stayed lit.");
         assert!(again.yjs_base64.is_some());
+    }
+
+    #[test]
+    fn the_spelling_choice_is_kept_and_an_unknown_one_means_either() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = create_project(dir.path(), "Spelling").unwrap();
+        let root = PathBuf::from(&project.path);
+        let choose = |value: &str| {
+            let update = serde_json::from_value(serde_json::json!({ "spelling": value })).unwrap();
+            update_project(&root, update).unwrap();
+            open_project(&root).unwrap().manifest.spelling
+        };
+        assert_eq!(choose("british"), "british");
+        assert_eq!(choose("any"), "");
+        assert_eq!(choose("klingon"), "");
     }
 
     #[test]

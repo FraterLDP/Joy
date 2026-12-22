@@ -39,6 +39,7 @@ export interface ProjectUpdate {
   lastSceneId?: string;
   ai?: Manifest["ai"];
   dictionary?: string[];
+  spelling?: Manifest["spelling"];
 }
 
 export interface ProjectApi {

@@ -4,7 +4,7 @@ import { projectApi } from "@/persistence/api";
 import { AiSettings } from "@joy/ai";
 import { AppUpdates } from "@/components/AppUpdates";
 import { SuggestionReview } from "@/components/SuggestionReview";
-import type { Features } from "@/data/types";
+import type { Features, SpellingVariety } from "@/data/types";
 import { ImportReview } from "@/modules/canon/ImportReview";
 import { useProject } from "@/state/project";
 import { BOOK_TYPEFACES } from "@/data/bookFonts";
@@ -232,7 +232,7 @@ const groups: { title: string; items: { key: keyof Features; label: string; deta
         {
           key: "liveProofreading",
           label: "Live proofreading",
-          detail: "Flag likely misspellings and basic punctuation spacing as you type, offline.",
+          detail: "Flag likely spelling, grammar, and punctuation slips as you type, offline.",
         },
       ],
     },
@@ -263,6 +263,7 @@ export function SettingsView() {
   const updateFeatures = useProject((state) => state.updateFeatures);
   const unignoreWord = useProject((state) => state.unignoreWord);
   const ignoreWord = useProject((state) => state.ignoreWord);
+  const updateSpelling = useProject((state) => state.updateSpelling);
   const dictionaryInput = useRef<HTMLInputElement>(null);
   const updateGoal = useProject((state) => state.updateGoal);
   const renameProject = useProject((state) => state.renameProject);
@@ -413,6 +414,17 @@ export function SettingsView() {
           />
         </label>
         <BookGoalFields />
+        <label className="field">
+          <span>English spelling</span>
+          <select
+            value={opened.manifest.spelling || "any"}
+            onChange={(event) => void updateSpelling(event.target.value as SpellingVariety)}
+          >
+            <option value="any">American or British</option>
+            <option value="american">American (color, gray)</option>
+            <option value="british">British (colour, grey)</option>
+          </select>
+        </label>
         <label className="field">
           <span>Custom dictionary</span>
           <input

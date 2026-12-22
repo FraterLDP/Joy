@@ -296,6 +296,7 @@ export const memoryApi: ProjectApi = {
       project.manifest.sessionGoalWords = Math.min(100000, Math.max(1, update.sessionGoalWords));
     }
     if (update.ai) project.manifest.ai = update.ai;
+    if (update.spelling) project.manifest.spelling = update.spelling;
     if (update.dictionary) project.manifest.dictionary = normalizeDictionary(update.dictionary);
     if (update.lastSceneId !== undefined) {
       project.lastSceneId = update.lastSceneId || null;

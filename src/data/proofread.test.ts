@@ -1,5 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { buildIgnoredSet, normalizeDictionary, proofreadText } from "./proofread";
+import {
+  buildIgnoredSet,
+  capitalisedWords,
+  likelyNames,
+  normalizeDictionary,
+  proofreadText,
+  withGrammar,
+} from "./proofread";
 import { loadSpellchecker, type Spellchecker } from "./spellcheck";
 
 let spell: Spellchecker;
@@ -84,5 +91,39 @@ describe("live proofreading engine", () => {
         spell,
       ),
     ).toEqual([]);
+  });
+
+  it("accepts American and British spelling until the writer picks one", async () => {
+    const text = "The colour of the grey theatre, the gray color, an axe, a naïve boy in a café.";
+    const words = (checker: Spellchecker) => proofreadText(text, checker).map((item) => item.word);
+    expect(words(spell)).toEqual([]);
+    expect(words(await loadSpellchecker("american"))).toEqual(["colour", "grey", "theatre", "axe"]);
+    expect(words(await loadSpellchecker("british"))).toEqual(["gray", "color"]);
+  });
+
+  it("treats a word on each side of a line break as two words", () => {
+    expect(proofreadText("the lamp\nwas lit", spell)).toEqual([]);
+  });
+
+  it("learns an invented name after three uses, but not a slip", () => {
+    const names = likelyNames(
+      [
+        "Then Veldris fell.",
+        "Veldris’s towers burned.",
+        "Veldris was gone.",
+        "Recieve. Recieve! Recieve?",
+      ].map(capitalisedWords),
+    );
+    expect([...names]).toEqual(["veldris"]);
+  });
+
+  it("shows one mark where grammar and spelling both object", () => {
+    const text = "Alott of people came";
+    const issues = withGrammar(
+      proofreadText(text, spell),
+      [{ from: 0, to: 5, rule: "x", reason: "Two words", replacements: ["A lot"] }],
+      text,
+    );
+    expect(issues.map((item) => [item.kind, item.word])).toEqual([["grammar", "Alott"]]);
   });
 });

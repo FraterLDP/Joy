@@ -1199,6 +1199,20 @@ textarea {
   border-radius: 3px;
 }
 
+.proofread-grammar {
+  text-decoration-line: underline;
+  text-decoration-style: double;
+  text-decoration-color: color-mix(in srgb, var(--clay) 60%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.proofread-grammar:hover {
+  background: color-mix(in srgb, var(--clay-wash) 60%, transparent);
+  border-radius: 3px;
+}
+
 .proofread-popover {
   position: absolute;
   z-index: 35;
@@ -1230,7 +1244,8 @@ textarea {
   font-weight: 600;
 }
 
-.proofread-badge.spelling {
+.proofread-badge.spelling,
+.proofread-badge.grammar {
   background: var(--clay-wash);
   color: var(--clay-ink);
 }

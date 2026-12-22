@@ -399,6 +399,7 @@ export function Composition() {
                   notesEnabled={features.marginNotes}
                   liveProofreading={features.liveProofreading ?? true}
                   dictionary={opened.manifest.dictionary ?? []}
+                  spelling={opened.manifest.spelling || "any"}
                   onIgnoreWord={(word) => void ignoreWord(word)}
                   onDirty={markDirty}
                   onWords={setLiveWords}

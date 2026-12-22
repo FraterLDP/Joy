@@ -13,6 +13,7 @@ import type {
   RecentProject,
   SceneContent,
   SearchHit,
+  SpellingVariety,
 } from "@/data/types";
 import type { TrashItem } from "@/data/trash";
 import { errorMessage } from "@/lib/message";
@@ -81,6 +82,7 @@ interface ProjectState {
   updateAi: (ai: ProjectAi) => Promise<void>;
   ignoreWord: (word: string) => Promise<void>;
   unignoreWord: (word: string) => Promise<void>;
+  updateSpelling: (spelling: SpellingVariety) => Promise<void>;
   updateGoal: (words: number) => Promise<void>;
   updateBookGoal: (bookId: string, target: number, deadline: string) => Promise<void>;
   renameProject: (name: string) => Promise<void>;
@@ -550,6 +552,9 @@ export const useProject = create<ProjectState>((set, get) => ({
     if (next.length === current.length) return;
     await patchManifest(set, get, { dictionary: next });
   },
+  async updateSpelling(spelling) {
+    await patchManifest(set, get, { spelling });
+  },
   async unignoreWord(word) {
     const current = get().opened?.manifest.dictionary ?? [];
     const target = word.trim().replace(/['’]/g, "'").toLowerCase();
@@ -852,6 +857,7 @@ async function patchManifest(
     name?: string;
     ai?: ProjectAi;
     dictionary?: string[];
+    spelling?: SpellingVariety;
   },
 ) {
   const opened = get().opened;

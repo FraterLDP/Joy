@@ -127,6 +127,9 @@ pub struct Manifest {
     pub ai: ProjectAi,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dictionary: Vec<String>,
+    /// Which English spelling counts as right: "american" or "british". Empty means either.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub spelling: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -307,6 +310,8 @@ pub struct ProjectUpdate {
     pub ai: Option<ProjectAi>,
     #[serde(default)]
     pub dictionary: Option<Vec<String>>,
+    #[serde(default)]
+    pub spelling: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

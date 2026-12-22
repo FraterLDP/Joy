@@ -22,6 +22,7 @@ Fixed while hardening:
 
 - A scene of 120,000 words accepts a character in about a tenth of a second (three characters took 320 ms in the browser, and the save landed in 245 ms). Name matching on that same text with 300 entries took 84 ms. A chapter of a few thousand words does not show this. The stress project keeps 3,000 words in each of 40 scenes.
 - The import panel sits at the bottom of the manuscript page.
+- Proofreading covers the scene page. The one-page chapter editor has no spelling or grammar marks. Grammar misses some slips, such as "the children plays".
 
 Fixed:
 

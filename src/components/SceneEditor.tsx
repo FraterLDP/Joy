@@ -15,11 +15,13 @@ import type { MentionEntry } from "@/data/mentions";
 import { stripNoteMarkup } from "@/data/notes";
 import { buildIgnoredSet } from "@/data/proofread";
 import { getSpellcheckerSync, loadSpellchecker, type Spellchecker } from "@/data/spellcheck";
-import type { MarginNote, SceneContent } from "@/data/types";
+import type { MarginNote, SceneContent, SpellingVariety } from "@/data/types";
 import { typewriterDelta } from "@/data/typewriter";
 import { countWords } from "@/data/words";
 import { encodeBase64 } from "@/lib/base64";
 import { documentFromSidecar, sameText } from "@/data/sidecar";
+import { dismiss } from "@/data/proofreadDismissed";
+import { grammarFor, onGrammar, wantGrammar } from "@/modules/proofread/grammarClient";
 import { ProofreadPopover } from "@/modules/proofread/ProofreadPopover";
 import {
   PROOFREAD_REFRESH,
@@ -57,6 +59,7 @@ export function SceneEditor({
   notesEnabled,
   liveProofreading = true,
   dictionary = [],
+  spelling = "any",
   onIgnoreWord,
   onSave,
   onKeepVersion,
@@ -74,6 +77,7 @@ export function SceneEditor({
   notesEnabled: boolean;
   liveProofreading?: boolean;
   dictionary?: string[];
+  spelling?: SpellingVariety;
   onIgnoreWord?: (word: string) => void;
   /** Shown above the page, inside the page column (the scene title). */
   header?: ReactNode;
@@ -151,7 +155,7 @@ export function SceneEditor({
   const capture = useUi((state) => state.capture);
   const mentionBox = useRef({ entries: mentions, open: onOpenMention });
   const [spellchecker, setSpellchecker] = useState<Spellchecker | null>(() =>
-    getSpellcheckerSync(),
+    getSpellcheckerSync(spelling),
   );
   const [activeIssue, setActiveIssue] = useState<{
     issue: DocProofreadIssue;
@@ -184,9 +188,9 @@ export function SceneEditor({
   }, [notes, mentions, onOpenMention]);
 
   useEffect(() => {
-    if (!liveProofreading || spellchecker) return;
+    if (!liveProofreading) return;
     let active = true;
-    void loadSpellchecker()
+    void loadSpellchecker(spelling)
       .then((loaded) => {
         if (active) setSpellchecker(loaded);
       })
@@ -194,7 +198,7 @@ export function SceneEditor({
     return () => {
       active = false;
     };
-  }, [liveProofreading, spellchecker]);
+  }, [liveProofreading, spelling]);
 
   const editor = useEditor({
     immediatelyRender: true,
@@ -219,6 +223,7 @@ export function SceneEditor({
         getSpellchecker: () => proofreadBox.current.spellchecker,
         getIgnored: () => proofreadBox.current.ignored,
         getIgnoredVersion: () => proofreadBox.current.ignoredVersion,
+        grammar: { find: grammarFor, want: wantGrammar, subscribe: onGrammar },
         onActivate: (issue, focusMenu) => proofreadBox.current.openIssue(issue, focusMenu),
         onDismiss: () => proofreadBox.current.dismiss(),
       }),
@@ -424,17 +429,27 @@ export function SceneEditor({
             spellchecker={spellchecker}
             onApply={(replacement) => {
               const { replaceFrom, replaceTo } = activeIssue.issue;
+              // Match the apostrophes the scene already uses.
+              const fixed = editor.state.doc.textContent.includes("’")
+                ? replacement.replace(/'/g, "’")
+                : replacement;
               setActiveIssue(null);
               const undoState = yUndoPluginKey.getState(editor.state) as
                 { undoManager?: { stopCapturing: () => void } } | undefined;
               undoState?.undoManager?.stopCapturing();
-              editor.view.dispatch(editor.state.tr.insertText(replacement, replaceFrom, replaceTo));
+              editor.view.dispatch(editor.state.tr.insertText(fixed, replaceFrom, replaceTo));
               undoState?.undoManager?.stopCapturing();
               editor.commands.focus();
             }}
             onIgnore={(word) => {
               setActiveIssue(null);
               onIgnoreWord?.(word);
+              editor.commands.focus();
+            }}
+            onDismissOnce={() => {
+              dismiss(activeIssue.issue.dismissKey);
+              setActiveIssue(null);
+              editor.view.dispatch(editor.state.tr.setMeta(PROOFREAD_REFRESH, true));
               editor.commands.focus();
             }}
             onClose={(returnFocus) => {

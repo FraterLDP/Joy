@@ -8,6 +8,16 @@ interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
 
+declare module "@joy/dict-en-gb/index.aff?raw" {
+  const value: string;
+  export default value;
+}
+
+declare module "@joy/dict-en-gb/index.dic?raw" {
+  const value: string;
+  export default value;
+}
+
 declare module "@joy/dict-en/index.aff?raw" {
   const content: string;
   export default content;

@@ -18,6 +18,7 @@ export default defineConfig({
         edition === "pioneer"
           ? path.resolve(root, "src/pioneer/ai/index.tsx")
           : path.resolve(root, "src/ai/stub.tsx"),
+      "@joy/dict-en-gb": path.resolve(root, "node_modules/dictionary-en-gb"),
       "@joy/dict-en": path.resolve(root, "node_modules/dictionary-en"),
     },
   },
@@ -27,6 +28,9 @@ export default defineConfig({
       process.env.JOY_SIGNED_UPDATES === "1",
     ),
   },
+  // Harper finds its WebAssembly file beside its own module, so it must stay in one piece.
+  optimizeDeps: { exclude: ["harper.js"] },
+  worker: { format: "es" },
   clearScreen: false,
   server: {
     port: 1420,

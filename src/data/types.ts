@@ -58,7 +58,11 @@ export interface Manifest {
   sessionGoalWords: number;
   ai?: ProjectAi;
   dictionary?: string[];
+  /** Which English spelling counts as right. Missing means either. */
+  spelling?: SpellingVariety;
 }
+
+export type SpellingVariety = "any" | "american" | "british";
 
 export interface NodeMeta {
   id: string;
