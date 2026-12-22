@@ -246,6 +246,9 @@ export const memoryApi: ProjectApi = {
   async recent() {
     return recent.map((item) => ({ ...item }));
   },
+  async phoneFolder() {
+    return "/projects";
+  },
   async pickDirectory() {
     return "/memory";
   },

@@ -71,6 +71,7 @@ pub fn run() {
             #[cfg(feature = "pioneer")]
             chatgpt::chatgpt_stop,
             commands::recent_projects,
+            commands::phone_folder,
             commands::create_project,
             commands::open_project,
             commands::update_project,

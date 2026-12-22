@@ -8,7 +8,8 @@ dist-ssr
 !.vscode/extensions.json
 
 src-tauri/target
-src-tauri/gen
+src-tauri/gen/*
+!src-tauri/gen/android/
 
 npm-debug.log*
 .eslintcache
@@ -19,3 +20,4 @@ blob-report
 
 # TypeScript build cache
 *.tsbuildinfo
+phone-screens

@@ -100,6 +100,7 @@ async function refreshIndex(projectPath: string): Promise<void> {
 
 export const tauriApi: ProjectApi = {
   recent: () => invoke<RecentProject[]>("recent_projects"),
+  phoneFolder: () => invoke<string>("phone_folder"),
   async pickDirectory() {
     const result = await open({ directory: true, multiple: false, title: "Choose a folder" });
     return typeof result === "string" ? result : null;

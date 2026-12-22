@@ -38,7 +38,10 @@ import { openSuggestions, waitingLabel, suggestionsForScene } from "@/data/sugge
 import { useSuggestions } from "@/state/suggestions";
 import { TopBar } from "./TopBar";
 
-export function Composition() {
+/** With `onBook`, this is the phone's page: a way back to the book, and notes in a sheet. */
+export function Composition({ onBook }: { onBook?: () => void }) {
+  const phone = onBook !== undefined;
+  const [notesOpen, setNotesOpen] = useState(false);
   const opened = useProject((state) => state.opened);
   const scene = useProject((state) => state.scene);
   const saveState = useProject((state) => state.saveState);
@@ -237,6 +240,11 @@ export function Composition() {
   return (
     <div className="composition view">
       <TopBar focus="primary">
+        {onBook ? (
+          <button type="button" aria-label="Back to Book" onClick={onBook}>
+            ←
+          </button>
+        ) : null}
         <ol className="crumbs" aria-label="Where you are">
           {bookNode ? <li>{bookNode.title}</li> : null}
           {chapterNode ? <li>{chapterNode.title}</li> : null}
@@ -265,11 +273,11 @@ export function Composition() {
               />
             ) : null}
             <span>
-              {features.sessionGoals
+              {features.sessionGoals && !phone
                 ? count.words >= count.goal
                   ? `${count.daily ? "Today's words done" : "Session goal reached"} · `
                   : `${count.words.toLocaleString()} of ${count.goal.toLocaleString()}${count.daily ? " today" : ""} · `
-                : features.wordCount
+                : features.wordCount && !phone
                   ? `${liveWords.toLocaleString()} words · `
                   : null}
               {saveText}
@@ -285,7 +293,12 @@ export function Composition() {
             }}
           />
         ) : null}
-        {waiting.length > claudeHere ? (
+        {phone && scene && hasMargin && !compare ? (
+          <button type="button" onClick={() => setNotesOpen(!notesOpen)}>
+            Notes{scene.notes.length ? ` (${scene.notes.length})` : ""}
+          </button>
+        ) : null}
+        {!phone && waiting.length > claudeHere ? (
           <button
             type="button"
             className="ghost claude-waiting"
@@ -324,7 +337,7 @@ export function Composition() {
             {desk ? "Back to the page" : editingChapterId ? "Back to the scene" : "One page"}
           </button>
         ) : null}
-        {compare ? null : (
+        {compare || phone ? null : (
           <ViewMenu>
             {(close) => (
               <>
@@ -400,7 +413,7 @@ export function Composition() {
             )}
           </ViewMenu>
         )}
-        {scene && features.snapshots && !compare && !desk ? (
+        {!phone && scene && features.snapshots && !compare && !desk ? (
           <VersionsMenu
             snapshots={scene.snapshots}
             onScene={() => void takeSnapshot("Snapshot")}
@@ -496,6 +509,7 @@ export function Composition() {
                     useWorld.getState().openEntry(id);
                     useUi.getState().setSection("world");
                   }}
+                  phoneNotes={phone ? { open: notesOpen, onOpen: setNotesOpen } : undefined}
                   showMargin={hasMargin && !beside}
                   selectionAction={
                     import.meta.env.VITE_JOY_EDITION === "pioneer"
@@ -535,7 +549,7 @@ export function Composition() {
                   marginBottom={
                     <>
                       {askMargin}
-                      {offerCard}
+                      {phone ? null : offerCard}
                     </>
                   }
                 />
@@ -545,7 +559,8 @@ export function Composition() {
             <div className="page-column">
               <h1>Choose a scene</h1>
               <p className="lede">
-                Or add one from the binder. The page will be empty until you do.
+                Or add one from {phone ? "Book" : "the binder"}. The page will be empty until you
+                do.
               </p>
             </div>
           )}

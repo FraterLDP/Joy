@@ -10,6 +10,7 @@ import { errorMessage } from "@/lib/message";
 import { IconPlus } from "@/components/Icons";
 import { PopoverPanel } from "@/components/Popover";
 import { usePopover } from "@/components/usePopover";
+import { usePhone } from "@/mobile/platform";
 import { TopBar } from "@/components/TopBar";
 import { useContinuity } from "@/modules/canon/useContinuity";
 import { useProject } from "@/state/project";
@@ -21,8 +22,12 @@ import { ProseField } from "./ProseField";
 import { TimelinePane } from "./TimelinePane";
 
 export function WorldDesk() {
+  const phone = usePhone();
+  const entryId = useWorld((state) => state.entryId);
   const features = useProject((state) => state.opened?.manifest.features);
-  const tab = useWorld((state) => state.tab);
+  const chosen = useWorld((state) => state.tab);
+  // Maps, timelines and the rest need a computer's screen.
+  const tab = phone ? "wiki" : chosen;
   const error = useWorld((state) => state.error);
   const setTab = useWorld((state) => state.setTab);
   if (!features) return null;
@@ -37,18 +42,28 @@ export function WorldDesk() {
   return (
     <section className="world-desk view">
       <TopBar>
-        <div className="segmented" role="group" aria-label="World views">
-          {tabs.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={tab === item.id}
-              onClick={() => setTab(item.id)}
-            >
-              {item.label}
+        {phone ? (
+          entryId ? (
+            <button type="button" onClick={() => useWorld.setState({ entryId: null })}>
+              ← World
             </button>
-          ))}
-        </div>
+          ) : (
+            <span className="topbar-title">World</span>
+          )
+        ) : (
+          <div className="segmented" role="group" aria-label="World views">
+            {tabs.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={tab === item.id}
+                onClick={() => setTab(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        )}
         <span className="spacer" />
         {tab === "wiki" ? <NewEntryMenu /> : null}
       </TopBar>
@@ -266,7 +281,7 @@ function Wiki() {
         </select>
         {mergeIds === null && entries.length > 1 ? (
           <button
-            className="ghost"
+            className="ghost merge-entries"
             type="button"
             onClick={() => {
               setKeepId(entryId ?? "");

@@ -37,6 +37,19 @@ pub fn recent_projects(app: AppHandle) -> Result<Vec<RecentProject>, String> {
     project::load_recent(&recent_file(&app)?).map_err(|error| error.to_string())
 }
 
+/// Where the phone app keeps projects. On an iPhone this is the folder the Files app shows.
+#[tauri::command]
+pub fn phone_folder(app: AppHandle) -> Result<String, String> {
+    let folder = if cfg!(target_os = "ios") {
+        app.path().document_dir()
+    } else {
+        app.path().app_data_dir().map(|dir| dir.join("projects"))
+    }
+    .map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+    Ok(folder.to_string_lossy().into_owned())
+}
+
 #[tauri::command]
 pub fn create_project(
     app: AppHandle,

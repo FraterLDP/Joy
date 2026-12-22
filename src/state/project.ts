@@ -58,7 +58,7 @@ interface ProjectState {
   setNodes: (nodes: NodeMeta[]) => void;
   loadRecent: () => Promise<void>;
   /** With a manuscript, the book is filled before it opens, and opens at its first page. */
-  createProject: (name: string, manuscript?: NewManuscript) => Promise<void>;
+  createProject: (name: string, manuscript?: NewManuscript, folder?: string) => Promise<void>;
   /** Adds chapters to a book and makes their first scene the open one. */
   importChapters: (target: ImportTarget, chapters: ImportedChapter[]) => Promise<boolean>;
   openProject: (path?: string) => Promise<void>;
@@ -188,11 +188,11 @@ export const useProject = create<ProjectState>((set, get) => ({
       set({ error: errorMessage(error) });
     }
   },
-  async createProject(name, manuscript) {
+  async createProject(name, manuscript, folder) {
     set({ busy: true, error: null });
     try {
       const client = await api();
-      const parent = await client.pickDirectory();
+      const parent = folder ?? (await client.pickDirectory());
       if (!parent) {
         set({ busy: false });
         return;

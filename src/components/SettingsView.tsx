@@ -174,7 +174,7 @@ const groups: { title: string; items: { key: keyof Features; label: string; deta
     },
   ];
 
-export function SettingsView() {
+export function SettingsView({ phone = false }: { phone?: boolean }) {
   const opened = useProject((state) => state.opened);
   const updateFeatures = useProject((state) => state.updateFeatures);
   const unignoreWord = useProject((state) => state.unignoreWord);
@@ -215,7 +215,7 @@ export function SettingsView() {
         <label className="field">
           <span>Theme</span>
           <select value={theme} onChange={(event) => setTheme(event.target.value as ThemeChoice)}>
-            <option value="system">Match this computer</option>
+            <option value="system">Match this {phone ? "phone" : "computer"}</option>
             <option value="light">Light</option>
             <option value="dark">Dark</option>
           </select>
@@ -264,7 +264,9 @@ export function SettingsView() {
             <option value="22">22</option>
           </select>
         </label>
-        <p className="quiet">The page you write on. Stored on this computer, not in the book.</p>
+        <p className="quiet">
+          The page you write on. Stored on this {phone ? "phone" : "computer"}, not in the book.
+        </p>
       </section>
       {groups.map((group) => (
         <section key={group.title}>
@@ -296,15 +298,19 @@ export function SettingsView() {
           })}
         </section>
       ))}
-      <div id="import">
-        <ImportReview />
-      </div>
-      <AiSettings />
-      <div id="suggestions">
-        <SuggestionReview />
-      </div>
-      <AppUpdates />
-      <Backups />
+      {phone ? null : (
+        <>
+          <div id="import">
+            <ImportReview />
+          </div>
+          <AiSettings />
+          <div id="suggestions">
+            <SuggestionReview />
+          </div>
+          <AppUpdates />
+          <Backups />
+        </>
+      )}
       <section>
         <h2>This project</h2>
         <label className="field">
@@ -318,7 +324,7 @@ export function SettingsView() {
             }}
           />
         </label>
-        <p className="quiet">{opened.path}</p>
+        {phone ? null : <p className="quiet">{opened.path}</p>}
         <label className="field">
           <span>Session goal, in words</span>
           <input

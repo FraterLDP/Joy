@@ -49,6 +49,8 @@ export interface ProjectApi {
   pickScrivener(): Promise<ProjectFiles | null>;
   recent(): Promise<RecentProject[]>;
   pickDirectory(): Promise<string | null>;
+  /** Where the phone app keeps its projects. */
+  phoneFolder(): Promise<string>;
   pickSave(defaultName: string): Promise<string | null>;
   createProject(parentDir: string, name: string): Promise<OpenedProject>;
   openProject(path: string): Promise<OpenedProject>;

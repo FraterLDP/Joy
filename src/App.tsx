@@ -3,6 +3,9 @@ import { AiBackground, aiAvailable } from "@joy/ai";
 import { FocusBar } from "@/components/FocusBar";
 import { FocusReport } from "@/components/FocusReport";
 import { OpeningScreen } from "@/components/OpeningScreen";
+import { Phone } from "@/mobile/Phone";
+import { usePhone } from "@/mobile/platform";
+import { PhoneWelcome } from "@/mobile/PhoneWelcome";
 import { Composition } from "@/components/Composition";
 import { SettingsView } from "@/components/SettingsView";
 import { useSuggestionWatch } from "@/state/suggestionWatch";
@@ -27,6 +30,11 @@ import { applyTheme, useUi } from "@/state/ui";
 import { useWorld } from "@/state/world";
 
 export function App() {
+  const phone = usePhone();
+  useEffect(() => {
+    document.documentElement.classList.toggle("phone-surface", phone);
+    return () => document.documentElement.classList.remove("phone-surface");
+  }, [phone]);
   const hydrate = useUi((state) => state.hydrate);
   const theme = useUi((state) => state.theme);
   const writingFont = useUi((state) => state.writingFont);
@@ -133,7 +141,8 @@ export function App() {
       setSection("composition");
   }, [features, section, setSection]);
 
-  if (!opened || !features) return <Welcome />;
+  if (!opened || !features) return phone ? <PhoneWelcome /> : <Welcome />;
+  if (phone) return <Phone />;
   // A sitting at the page has nothing else on the screen.
   const quiet = focus !== null && focus.mode !== "worldbuilding";
 

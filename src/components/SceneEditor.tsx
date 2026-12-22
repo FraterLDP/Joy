@@ -64,6 +64,7 @@ export function SceneEditor({
   marginTop,
   marginBottom,
   showMargin = true,
+  phoneNotes,
   selectionAction,
 }: {
   scene: SceneContent;
@@ -79,6 +80,8 @@ export function SceneEditor({
   /** Shown in the right margin after the notes (Ask the margin, gentle offers). */
   marginBottom?: ReactNode;
   showMargin?: boolean;
+  /** On a phone the margin is a sheet, and formatting is a bar above the keyboard. */
+  phoneNotes?: { open: boolean; onOpen: (open: boolean) => void };
   selectionAction?: (text: string) => ReactNode;
   mentions?: MentionEntry[];
   onOpenMention?: (id: string) => void;
@@ -98,6 +101,9 @@ export function SceneEditor({
   const [sidecar] = useState(() => documentFromSidecar(scene.yjsBase64));
   const ydoc = sidecar.doc;
   const [notes, setNotes] = useState(scene.notes);
+  const [focused, setFocused] = useState(false);
+  const [thought, setThought] = useState("");
+  const keyboard = useKeyboardHeight(phoneNotes !== undefined);
   const [draft, setDraft] = useState("");
   const [asking, setAsking] = useState(false);
   const notesRef = useRef(notes);
@@ -207,8 +213,12 @@ export function SceneEditor({
         placeTimer.current = window.setTimeout(() => keepPlace(scene.id, at), 400);
       }
     },
-    onFocus: ({ editor: current }) => placeBar(current),
+    onFocus: ({ editor: current }) => {
+      setFocused(true);
+      placeBar(current);
+    },
     onBlur: ({ event }) => {
+      setFocused(false);
       const next = event.relatedTarget;
       if (!(next instanceof Node) || !barRef.current?.contains(next)) setBar(null);
     },
@@ -399,13 +409,15 @@ export function SceneEditor({
         {finding && editor ? (
           <WordFinder editor={editor} found={finding} onClose={closeFinder} />
         ) : null}
-        {bar && selected ? (
+        {(phoneNotes ? focused : bar && selected) ? (
           <div
             ref={barRef}
-            className="format-float"
+            className={phoneNotes ? "phone-format" : "format-float"}
             role="toolbar"
             aria-label="Formatting"
-            style={{ left: bar.left, top: bar.top }}
+            style={
+              phoneNotes ? { bottom: keyboard || undefined } : { left: bar?.left, top: bar?.top }
+            }
             onBlur={(event) => {
               const next = event.relatedTarget;
               const inside =
@@ -430,7 +442,7 @@ export function SceneEditor({
                   const box = column.getBoundingClientRect();
                   setFinding({
                     ...word,
-                    left: Math.max(0, Math.min(bar.left - 160, box.width - 320)),
+                    left: Math.max(0, Math.min((bar?.left ?? 0) - 160, box.width - 320)),
                     top: end.bottom - box.top + 6,
                   });
                   setBar(null);
@@ -456,6 +468,7 @@ export function SceneEditor({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => {
                   setAsking(true);
+                  phoneNotes?.onOpen(true);
                   setDraft("");
                   setBar(null);
                 }}
@@ -466,8 +479,38 @@ export function SceneEditor({
           </div>
         ) : null}
       </div>
-      {showMargin ? (
-        <aside className="margin" aria-label={notesEnabled ? "Margin notes" : "Margin"}>
+      {showMargin && (!phoneNotes || phoneNotes.open) ? (
+        <aside
+          className={phoneNotes ? "phone-sheet" : "margin"}
+          aria-label={notesEnabled ? "Margin notes" : "Margin"}
+        >
+          {phoneNotes ? (
+            <button className="texty" type="button" onClick={() => phoneNotes.onOpen(false)}>
+              Close notes
+            </button>
+          ) : null}
+          {phoneNotes && notesEnabled ? (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!thought.trim()) return;
+                useUi.getState().requestCapture(thought.trim());
+                setThought("");
+              }}
+            >
+              <label className="field">
+                <span>Quick capture</span>
+                <input
+                  placeholder="A stray thought"
+                  value={thought}
+                  onChange={(event) => setThought(event.target.value)}
+                />
+              </label>
+              <button className="ghost" type="submit" disabled={!thought.trim()}>
+                Keep thought
+              </button>
+            </form>
+          ) : null}
           {marginTop}
           {notesEnabled && asking && editor ? (
             <form
@@ -556,6 +599,24 @@ export function SceneEditor({
       ) : null}
     </>
   );
+}
+
+/** How much of the page the phone's keyboard covers. The bar for formatting sits just above it. */
+function useKeyboardHeight(phone: boolean): number {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    const view = window.visualViewport;
+    if (!phone || !view) return;
+    const measure = () => setHeight(Math.max(0, window.innerHeight - view.height - view.offsetTop));
+    measure();
+    view.addEventListener("resize", measure);
+    view.addEventListener("scroll", measure);
+    return () => {
+      view.removeEventListener("resize", measure);
+      view.removeEventListener("scroll", measure);
+    };
+  }, [phone]);
+  return height;
 }
 
 /** Where these words stand in the page, within one paragraph. */

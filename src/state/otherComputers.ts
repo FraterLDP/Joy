@@ -53,11 +53,17 @@ export function watchOtherComputers(path: string): () => void {
 
   void beat();
   const timer = window.setInterval(() => void beat(), BEAT);
+  // A phone app comes back without a focus event.
+  const onShow = () => {
+    if (document.visibilityState === "visible") onFocus();
+  };
   window.addEventListener("focus", onFocus);
+  document.addEventListener("visibilitychange", onShow);
   return () => {
     live = false;
     window.clearInterval(timer);
     window.removeEventListener("focus", onFocus);
+    document.removeEventListener("visibilitychange", onShow);
     void projectApi()
       .then((api) => api.markProjectClosed(path, session))
       .catch(() => undefined);
