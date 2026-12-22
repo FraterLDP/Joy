@@ -596,6 +596,7 @@ function EntryForm({
         <p className="kind">Page</p>
         <ProseField
           key={entry.id}
+          label={`Page for ${entry.title || "this entry"}`}
           value={entry.body}
           mentions={mentions}
           onChange={(body) => onSave({ ...entry, body })}

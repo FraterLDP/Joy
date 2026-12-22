@@ -20,6 +20,7 @@ mod paths;
 mod plot;
 mod project;
 mod review;
+mod revision;
 mod scrivener;
 mod slate;
 mod store;
@@ -130,6 +131,8 @@ pub fn run() {
             commands::write_history,
             commands::load_compile,
             commands::write_compile,
+            commands::load_revision,
+            commands::write_revision,
             commands::load_collections,
             commands::write_collections,
             commands::write_asset,

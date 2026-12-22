@@ -311,6 +311,8 @@ async function dragTo(page: Page, from: Locator, to: Locator, top = false) {
     await page.waitForTimeout(60);
   }
   await page.mouse.up();
+  // For 50 ms after a drop the drag library clears any text selection, which would undo a fill.
+  await page.waitForTimeout(80);
 }
 
 test("plot cards drag between chapters and columns, and every view agrees", async ({ page }) => {

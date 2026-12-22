@@ -10,6 +10,7 @@ import type {
   SearchHit,
   SnapshotMeta,
 } from "@/data/types";
+import type { RevisionFile } from "@/data/revision";
 import type { CollectionFile } from "@/data/collections";
 import type { CompileFile } from "@/data/compile";
 import type { AutoBackupSettings, BackupFile } from "@/data/autoBackup";
@@ -151,6 +152,8 @@ export interface ProjectApi {
   loadCompile(path: string): Promise<CompileFile>;
   writeCompile(path: string, file: CompileFile): Promise<CompileFile>;
   /** Named lists of scenes. Missing file means none. */
+  loadRevision(path: string): Promise<RevisionFile>;
+  writeRevision(path: string, file: RevisionFile): Promise<RevisionFile>;
   loadCollections(path: string): Promise<CollectionFile>;
   writeCollections(path: string, file: CollectionFile): Promise<CollectionFile>;
   /** Unaccepted Fill from book cards (`canon`) or plot drafts (`plot`). */

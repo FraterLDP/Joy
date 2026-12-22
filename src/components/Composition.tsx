@@ -23,6 +23,8 @@ import { GoalRing } from "./GoalRing";
 import { ReadAloudItem, StopReading } from "./ReadAloudButton";
 import { SceneEditor } from "./SceneEditor";
 import { SceneSynopsis } from "./SceneSynopsis";
+import { RevisionDesk } from "./RevisionDesk";
+import { flushEditor } from "@/state/editorBridge";
 import { ManuscriptOutline } from "./ManuscriptOutline";
 import { VersionReview } from "./VersionReview";
 import { useAiOn } from "@/state/aiOn";
@@ -74,7 +76,12 @@ export function Composition() {
   const aiOn = useAiOn();
   const setAside = useCanonFill((state) => state.dismissed);
   const [passed, setPassed] = useState<string[]>([]);
-  const [outline, setOutline] = useState(false);
+  const [deskChoice, setDesk] = useState<"" | "outline" | "revise">("");
+  const focusing = useUi((state) => state.focus !== null);
+  // A focus sitting is about the page, so it opens on the page.
+  const desk = focusing ? "" : deskChoice;
+  /** Set when a page was opened from the revision desk, so one click goes back to it. */
+  const [revising, setRevising] = useState(false);
   const editingChapterId = useProject((state) => state.editingChapterId);
   const editChapter = useProject((state) => state.editChapter);
   const [beside, setBeside] = useState("");
@@ -290,49 +297,63 @@ export function Composition() {
           </button>
         ) : null}
         <StopReading />
-        {outline || editingChapterId || beside ? (
+        {revising && !desk ? (
+          <button
+            className="ghost"
+            type="button"
+            onClick={() => void flushEditor().then(() => setDesk("revise"))}
+          >
+            Back to revision
+          </button>
+        ) : null}
+        {desk || editingChapterId || beside ? (
           <button
             className="ghost"
             type="button"
             onClick={() => {
-              if (outline) setOutline(false);
-              else if (editingChapterId) void editChapter(null);
+              if (desk) {
+                setDesk("");
+                setRevising(false);
+              } else if (editingChapterId) void editChapter(null);
               else setBeside("");
             }}
           >
-            {outline ? "Back to the page" : editingChapterId ? "Back to the scene" : "One page"}
+            {desk ? "Back to the page" : editingChapterId ? "Back to the scene" : "One page"}
           </button>
         ) : null}
         {compare ? null : (
           <ViewMenu>
             {(close) => (
               <>
-                {outline ? null : (
-                  <button
-                    className="menu-item"
-                    type="button"
-                    onClick={() => {
-                      close();
-                      setOutline(true);
-                    }}
-                  >
-                    Manuscript outline
-                  </button>
-                )}
+                {(["outline", "revise"] as const)
+                  .filter((item) => item !== desk)
+                  .map((item) => (
+                    <button
+                      key={item}
+                      className="menu-item"
+                      type="button"
+                      onClick={() => {
+                        close();
+                        void flushEditor().then(() => setDesk(item));
+                      }}
+                    >
+                      {item === "outline" ? "Manuscript outline" : "Revision desk"}
+                    </button>
+                  ))}
                 {chapterNode && !editingChapterId ? (
                   <button
                     className="menu-item"
                     type="button"
                     onClick={() => {
                       close();
-                      setOutline(false);
+                      setDesk("");
                       void editChapter(chapterNode.id);
                     }}
                   >
                     Whole chapter
                   </button>
                 ) : null}
-                {scene && !editingChapterId && !outline && !beside ? (
+                {scene && !editingChapterId && !desk && !beside ? (
                   <button
                     className="menu-item"
                     type="button"
@@ -351,7 +372,7 @@ export function Composition() {
             )}
           </ViewMenu>
         )}
-        {scene && features.snapshots && !compare && !outline ? (
+        {scene && features.snapshots && !compare && !desk ? (
           <VersionsMenu
             snapshots={scene.snapshots}
             onScene={() => void takeSnapshot("Snapshot")}
@@ -369,12 +390,18 @@ export function Composition() {
             <VersionReview />
           </div>
         </div>
-      ) : outline && opened ? (
-        <ManuscriptOutline
+      ) : desk === "revise" ? (
+        <RevisionDesk
           path={opened.path}
-          nodes={opened.nodes}
-          onClose={() => setOutline(false)}
+          nodes={nodes}
+          bookId={bookNode?.id ?? null}
+          onClose={() => {
+            setDesk("");
+            setRevising(true);
+          }}
         />
+      ) : desk === "outline" ? (
+        <ManuscriptOutline path={opened.path} nodes={opened.nodes} onClose={() => setDesk("")} />
       ) : (
         <div className={hasMargin && scene && !compare && !beside ? "work" : "work no-margin"}>
           <div className="gutter">

@@ -2,6 +2,7 @@ import { Placeholder } from "@tiptap/extension-placeholder";
 import { Markdown } from "@tiptap/markdown";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { SmartQuotes } from "@/data/smartQuotes";
 import { SafeParagraph } from "@/data/safeParagraph";
 import { useEffect, useRef } from "react";
 import type { MentionEntry } from "@/data/mentions";
@@ -9,10 +10,12 @@ import { registerPending } from "@/state/editorBridge";
 import { mentionExtension } from "./mentions";
 
 export function ProseField({
+  label,
   value,
   mentions,
   onChange,
 }: {
+  label: string;
   value: string;
   mentions: MentionEntry[];
   onChange: (markdown: string) => Promise<void>;
@@ -31,6 +34,7 @@ export function ProseField({
       StarterKit.configure({ link: false, paragraph: false }),
       SafeParagraph,
       Markdown,
+      SmartQuotes,
       Placeholder.configure({ placeholder: "Write what is true, for now." }),
       mentionExtension(
         // eslint-disable-next-line react-hooks/refs
@@ -38,6 +42,7 @@ export function ProseField({
         () => undefined,
       ),
     ],
+    editorProps: { attributes: { role: "textbox", "aria-multiline": "true", "aria-label": label } },
     onUpdate: ({ editor: current }) => {
       window.clearTimeout(timer.current);
       unlist.current();

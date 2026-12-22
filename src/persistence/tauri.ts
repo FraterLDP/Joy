@@ -17,6 +17,7 @@ import {
   type LibraryDocUpdate,
 } from "@/data/library";
 import { searchableSceneText } from "@/data/sceneMeta";
+import type { RevisionFile } from "@/data/revision";
 import type { CollectionFile } from "@/data/collections";
 import type { CompileFile } from "@/data/compile";
 import type { AutoBackupSettings, BackupFile } from "@/data/autoBackup";
@@ -281,6 +282,8 @@ export const tauriApi: ProjectApi = {
     invoke<WritingHistory>("write_history", { path, history }),
   loadCompile: (path) => invoke<CompileFile>("load_compile", { path }),
   writeCompile: (path, file: CompileFile) => invoke<CompileFile>("write_compile", { path, file }),
+  loadRevision: (path) => invoke<RevisionFile>("load_revision", { path }),
+  writeRevision: (path, file) => invoke<RevisionFile>("write_revision", { path, file }),
   loadCollections: (path) => invoke<CollectionFile>("load_collections", { path }),
   writeCollections: (path, file: CollectionFile) =>
     invoke<CollectionFile>("write_collections", { path, file }),

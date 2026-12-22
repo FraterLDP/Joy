@@ -1,3 +1,4 @@
+import { emptyRevision, normalizeRevision, type RevisionFile } from "@/data/revision";
 import { emptyCollections, normalizeCollections, type CollectionFile } from "@/data/collections";
 import { emptyCompile, normalizeCompile, type CompileFile } from "@/data/compile";
 import { emptyContinuity, type ContinuityState } from "@/data/continuityState";
@@ -28,6 +29,7 @@ const plotTemplates = new Map<string, BeatTemplate[]>();
 const continuityMemory = new Map<string, ContinuityState>();
 const historyMemory = new Map<string, WritingHistory>();
 const compileMemory = new Map<string, CompileFile>();
+const revisionMemory = new Map<string, RevisionFile>();
 const collectionMemory = new Map<string, CollectionFile>();
 const reviewMemory = new Map<string, Partial<Record<ReviewKind, ReviewFile>>>();
 const suggestionMemory = new Map<string, SuggestionFile>();
@@ -810,6 +812,16 @@ export const memoryApi: ProjectApi = {
   },
   async writeContinuity(path: string, state: ContinuityState) {
     continuityMemory.set(path, structuredClone(state));
+  },
+  async loadRevision(path) {
+    requireProject(path);
+    return structuredClone(revisionMemory.get(path) ?? emptyRevision());
+  },
+  async writeRevision(path, file) {
+    requireProject(path);
+    const next = normalizeRevision(file);
+    revisionMemory.set(path, next);
+    return structuredClone(next);
   },
   async loadCollections(path) {
     requireProject(path);

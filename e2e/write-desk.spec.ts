@@ -73,10 +73,60 @@ test("a chapter opens as one page from its name, and focus leaves only the page"
   await page.getByRole("button", { name: "Focus", exact: true }).click();
   await page.getByRole("button", { name: "Begin" }).click();
   await expect(page.locator(".binder-tree")).toHaveCount(0);
-  await expect(page.locator(".topbar")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Versions" })).toBeHidden();
   await expect(page.locator(".margin")).toBeHidden();
   await expect(page.getByLabel("Manuscript")).toBeVisible();
   await shot(page, "focus");
   await page.getByRole("button", { name: "End focus" }).click();
   await expect(page.locator(".binder-tree")).toBeVisible();
+});
+
+test("quotes curl while typing, and a word can be swapped for another", async ({ page }) => {
+  await openDesk(page);
+  const manuscript = page.getByLabel("Manuscript");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type(`"Don't go--" she shouted.`);
+  await expect(manuscript).toContainText("“Don’t go—” she shouted.");
+  await manuscript
+    .locator("p")
+    .last()
+    .dblclick({ position: { x: 185, y: 14 } });
+  await page.evaluate(() => {
+    const text = document.querySelector(".manuscript p:last-child")!.firstChild!;
+    const at = text.textContent!.indexOf("shouted");
+    document.getSelection()!.setBaseAndExtent(text, at, text, at + 7);
+  });
+  await page.getByRole("button", { name: "Synonyms" }).click();
+  const finder = page.getByRole("dialog", { name: "Other words for shouted" });
+  await expect(finder.getByRole("button", { name: "yelled", exact: true }).first()).toBeVisible();
+  await shot(page, "synonyms");
+  await finder.getByRole("button", { name: "yelled", exact: true }).first().click();
+  await expect(manuscript).toContainText("“Don’t go—” she yelled.");
+});
+
+test("the revision desk keeps passes and to-dos, and goes to what is marked", async ({ page }) => {
+  await openDesk(page);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("She said [a better line here] and left.");
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("button", { name: "Revision desk" }).click();
+  const desk = page.getByRole("region", { name: "Revision desk" });
+  await desk.getByRole("button", { name: "Set up five passes" }).click();
+  await desk.getByRole("button", { name: /People/ }).click();
+  await desk.getByLabel("Chapter 1 read for People").check();
+  await expect(desk.getByRole("button", { name: "People 1 of 1" })).toBeVisible();
+  await desk.getByLabel("New to-do").fill("Check the tide tables");
+  await page.keyboard.press("Enter");
+  await desk.getByRole("button", { name: "1 waiting in Chapter 1" }).click();
+  await shot(page, "revision");
+  await desk.getByRole("button", { name: "[a better line here]" }).click();
+  await expect(page.getByLabel("Manuscript")).toBeFocused();
+  await expect
+    .poll(() => page.evaluate(() => document.getSelection()?.toString()))
+    .toBe("[a better line here]");
+  await page.keyboard.type("nothing");
+  await expect(page.getByLabel("Manuscript")).toContainText("She said nothing and left.");
+  await page.getByRole("button", { name: "Back to revision" }).click();
+  await expect(desk.getByRole("checkbox", { name: "Check the tide tables" })).toBeVisible();
+  await expect(desk.getByText("Clear")).toBeVisible();
 });

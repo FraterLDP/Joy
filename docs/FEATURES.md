@@ -18,6 +18,9 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] The writing bar holds the goal ring, View, Versions, and Focus. View holds the manuscript outline, the whole chapter, split view, and read aloud. Clicking a chapter in the binder opens it as one page
 - [x] Read aloud uses the computer's own speech. It speaks the selection, or the open page when nothing is selected. No network and no AI
 - [x] Typewriter scrolling is a setting on this computer. The caret stays near the middle of the writing pane
+- [x] Curly quotes, apostrophes, and long dashes as the writer types, on unless turned off in Settings. Pasted text and old pages are left alone
+- [x] A thesaurus inside the app: select a word, then Synonyms. Meanings, close words, and opposites, already in the form of the word they replace. From WordNet, no network
+- [x] Revision desk: read the book in passes, one question each, and tick off chapters. Each chapter shows what is still waiting: TK, TODO, and [bracketed] marks, margin notes, continuity, empty scenes, and a chapter unlike the others in length or word habits. Clicking one goes to the words. A to-do list sits beside it. Kept in `.joy/revision.json`
 - [x] A custom dictionary for the offline spell checker. Words are added in Settings and stored on the project, and the checker leaves them alone
 - [x] Offline grammar checking on the scene page and the one-page chapter: repeated words, mixed-up words such as "your" and "you're", and agreement. It is lenient inside quotation marks, and any finding can be ignored where it stands
 - [x] American spelling, British spelling, or either, chosen per project

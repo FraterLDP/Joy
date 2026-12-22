@@ -188,6 +188,7 @@ export function SettingsView() {
   const busy = useProject((state) => state.busy);
   const theme = useUi((state) => state.theme);
   const setTheme = useUi((state) => state.setTheme);
+  const smartQuotes = useUi((state) => state.smartQuotes);
   const typewriter = useUi((state) => state.typewriter);
   const setTypewriter = useUi((state) => state.setTypewriter);
   const writingFont = useUi((state) => state.writingFont);
@@ -227,6 +228,14 @@ export function SettingsView() {
             onChange={(event) => setTypewriter(event.target.checked)}
           />{" "}
           Typewriter scrolling
+        </label>
+        <label className="quiet">
+          <input
+            type="checkbox"
+            checked={smartQuotes}
+            onChange={(event) => useUi.getState().setSmartQuotes(event.target.checked)}
+          />{" "}
+          Curly quotes and long dashes as I type
         </label>
         <label className="field">
           <span>Writing font</span>

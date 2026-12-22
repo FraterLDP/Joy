@@ -4,8 +4,9 @@ import { Placeholder } from "@tiptap/extension-placeholder";
 import { Markdown } from "@tiptap/markdown";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { SmartQuotes } from "@/data/smartQuotes";
 import { SafeParagraph } from "@/data/safeParagraph";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProsemirrorJSON } from "@tiptap/y-tiptap";
 import * as Y from "yjs";
 import type { MentionEntry } from "@/data/mentions";
@@ -21,6 +22,7 @@ import { keepPlace, placeIn } from "@/data/place";
 import { anchorNotes } from "@/data/noteAnchors";
 import { registerEditor, registerSplitReader } from "@/state/editorBridge";
 import { useUi } from "@/state/ui";
+import { selectedWord, WordFinder, type FoundWord } from "./WordFinder";
 import { PunctuationReview } from "./PunctuationReview";
 
 const MarginNoteMark = Mark.create({
@@ -100,6 +102,7 @@ export function SceneEditor({
   const notesRef = useRef(notes);
   const columnRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
+  const [finding, setFinding] = useState<FoundWord | null>(null);
   const [bar, setBar] = useState<{ left: number; top: number } | null>(null);
   const placeBar = (current: Editor) => {
     if (useUi.getState().typewriter) {
@@ -170,6 +173,7 @@ export function SceneEditor({
     extensions: [
       StarterKit.configure({ undoRedo: false, link: false, paragraph: false }),
       SafeParagraph,
+      SmartQuotes,
       Markdown,
       Placeholder.configure({ placeholder: "The page is blank. Begin when you are ready." }),
       Collaboration.configure({ document: ydoc }),
@@ -299,18 +303,26 @@ export function SceneEditor({
 
   proofreading.useEditorMarks(editor, columnRef);
 
-  // Opens the scene where the writer was, not at its first line.
+  // Opens the scene at the words that were asked for, or where the writer was.
+  const seek = useUi((state) => (state.seek?.sceneId === scene.id ? state.seek.text : null));
   useEffect(() => {
-    const at = editor ? placeIn(scene.id) : null;
-    if (!editor || at === null) return;
+    if (!editor) return;
+    const at = placeIn(scene.id);
+    if (seek === null && at === null) return;
     const frame = window.requestAnimationFrame(() => {
-      if (editor.isDestroyed || editor.isFocused) return;
-      const end = editor.state.doc.content.size;
-      editor.commands.setTextSelection(Math.min(at, Math.max(0, end - 1)));
-      editor.commands.scrollIntoView();
+      if (editor.isDestroyed) return;
+      const found = seek === null ? null : findWords(editor, seek);
+      if (seek !== null) useUi.getState().seekText(null);
+      if (found) {
+        editor.chain().setTextSelection(found).focus().scrollIntoView().run();
+      } else if (at !== null && !editor.isFocused) {
+        const end = editor.state.doc.content.size;
+        editor.commands.setTextSelection(Math.min(at, Math.max(0, end - 1)));
+        editor.commands.scrollIntoView();
+      }
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [editor, scene.id]);
+  }, [editor, scene.id, seek]);
 
   useEffect(() => {
     if (!editor) return;
@@ -366,6 +378,7 @@ export function SceneEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor]);
 
+  const closeFinder = useCallback(() => setFinding(null), []);
   const selected = editor ? !editor.state.selection.empty : false;
 
   return (
@@ -374,6 +387,9 @@ export function SceneEditor({
         {header}
         <EditorContent editor={editor} />
         {proofreading.popover(editor)}
+        {finding && editor ? (
+          <WordFinder editor={editor} found={finding} onClose={closeFinder} />
+        ) : null}
         {bar && selected ? (
           <div
             ref={barRef}
@@ -393,6 +409,27 @@ export function SceneEditor({
             <FormatButton editor={editor} name="italic" label="Italic" short="I" />
             <FormatButton editor={editor} name="heading" label="Heading" short="H" />
             <FormatButton editor={editor} name="blockquote" label="Quote" short="“ ”" />
+            {editor && selectedWord(editor) ? (
+              <button
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  const word = selectedWord(editor);
+                  const column = columnRef.current;
+                  if (!word || !column) return;
+                  const end = editor.view.coordsAtPos(word.to);
+                  const box = column.getBoundingClientRect();
+                  setFinding({
+                    ...word,
+                    left: Math.max(0, Math.min(bar.left - 160, box.width - 320)),
+                    top: end.bottom - box.top + 6,
+                  });
+                  setBar(null);
+                }}
+              >
+                Synonyms
+              </button>
+            ) : null}
             {selectionAction && editor
               ? selectionAction(
                   editor.state.doc.textBetween(
@@ -510,6 +547,19 @@ export function SceneEditor({
       ) : null}
     </>
   );
+}
+
+/** Where these words stand in the page, within one paragraph. */
+function findWords(editor: Editor, words: string): { from: number; to: number } | null {
+  let found: { from: number; to: number } | null = null;
+  editor.state.doc.descendants((node, position) => {
+    if (found) return false;
+    if (!node.isTextblock) return true;
+    const at = node.textBetween(0, node.content.size, "\n", "\uFFFC").indexOf(words);
+    if (at >= 0) found = { from: position + 1 + at, to: position + 1 + at + words.length };
+    return false;
+  });
+  return found;
 }
 
 function FormatButton({

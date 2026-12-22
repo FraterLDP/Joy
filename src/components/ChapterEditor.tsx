@@ -2,6 +2,7 @@ import { Placeholder } from "@tiptap/extension-placeholder";
 import { Markdown } from "@tiptap/markdown";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { SmartQuotes } from "@/data/smartQuotes";
 import { SafeParagraph } from "@/data/safeParagraph";
 import { useEffect, useRef, useState } from "react";
 import { joinChapter, splitChapter, type ChapterPiece } from "@/data/chapterDraft";
@@ -74,6 +75,7 @@ export function ChapterEditor({
     extensions: [
       StarterKit.configure({ link: false, paragraph: false }),
       SafeParagraph,
+      SmartQuotes,
       Markdown,
       Placeholder.configure({ placeholder: "This chapter has no scenes yet." }),
       proofreading.extension,

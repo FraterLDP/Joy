@@ -13,6 +13,7 @@ use crate::model::*;
 use crate::plot;
 use crate::project;
 use crate::review;
+use crate::revision;
 use crate::slate;
 use crate::suggestions;
 use crate::world;
@@ -448,6 +449,19 @@ pub fn write_compile(
     file: compile::CompileFile,
 ) -> Result<compile::CompileFile, String> {
     compile::write_compile(Path::new(&path), &file).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn load_revision(path: String) -> Result<revision::RevisionFile, String> {
+    revision::load_revision(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_revision(
+    path: String,
+    file: revision::RevisionFile,
+) -> Result<revision::RevisionFile, String> {
+    revision::write_revision(Path::new(&path), &file).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
