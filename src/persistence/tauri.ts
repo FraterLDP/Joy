@@ -50,7 +50,7 @@ import type {
   Timeline,
   WorldBundle,
 } from "@/data/worldTypes";
-import { encodeBase64 } from "@/lib/base64";
+import { decodeBase64, encodeBase64 } from "@/lib/base64";
 import * as Y from "yjs";
 import type { ProjectApi, ProjectUpdate } from "./api";
 
@@ -216,6 +216,27 @@ export const tauriApi: ProjectApi = {
     invoke<AutoBackupSettings>("write_auto_backup", { path, settings }),
   runAutoBackup: (path, moment) => invoke<string | null>("run_auto_backup", { path, moment }),
   listBackups: (path) => invoke<BackupFile[]>("list_backups", { path }),
+  async pickScrivener() {
+    // On a Mac a Scrivener project looks like one file. On Windows and Linux it is a folder.
+    const mac = navigator.userAgent.includes("Mac");
+    const root = await open({
+      multiple: false,
+      directory: !mac,
+      title: "Choose a Scrivener project (its name ends in .scriv)",
+      ...(mac ? { filters: [{ name: "Scrivener project", extensions: ["scriv"] }] } : {}),
+    });
+    if (typeof root !== "string") return null;
+    const paths = await invoke<string[]>("scrivener_files", { root });
+    return new Map(
+      paths.map((path) => [
+        path,
+        async () => {
+          const data = await invoke<string>("scrivener_file", { root, path });
+          return decodeBase64(data).slice().buffer;
+        },
+      ]),
+    );
+  },
   async pickBackup() {
     const result = await open({
       multiple: false,

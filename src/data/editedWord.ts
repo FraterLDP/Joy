@@ -99,6 +99,7 @@ export function readComments(xml: string): Map<number, CommentNote> {
 const bare = (text: string) =>
   text
     .replace(MARK, "")
+    .replace(/<\/?u>/g, "")
     .replace(/\\([\\`*_[\]{}()#+\-.!>])/g, "$1")
     .replace(/(?<!\\)\*+/g, "")
     .replace(/\s+/g, " ")

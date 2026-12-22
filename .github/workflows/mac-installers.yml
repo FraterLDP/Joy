@@ -1,0 +1,61 @@
+name: Mac installers
+
+on:
+  push:
+    branches:
+      - main
+      - claude/compassionate-franklin-8b2od1
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Mac installer (${{ matrix.edition }})
+    runs-on: macos-15
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [classic, pioneer]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - run: npm ci
+      # One file for Apple and Intel Macs.
+      - name: Build
+        run: npm run build:${{ matrix.edition }} -- --target universal-apple-darwin --bundles dmg --ci
+      - name: Test the file code on a Mac
+        working-directory: src-tauri
+        run: cargo test --lib ${{ matrix.edition == 'pioneer' && '--features pioneer' || '' }}
+      - name: Smoke-test install and launch
+        run: |
+          set -euo pipefail
+          dmg="$(ls src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg)"
+          volume="$(hdiutil attach -nobrowse -readonly "$dmg" | grep -o '/Volumes/.*' | head -1)"
+          mkdir -p "$RUNNER_TEMP/apps"
+          cp -R "$volume"/*.app "$RUNNER_TEMP/apps/"
+          hdiutil detach "$volume"
+          app="$(ls -d "$RUNNER_TEMP"/apps/*.app)"
+          codesign --verify --deep --strict "$app"
+          lipo -archs "$app/Contents/MacOS/joy"
+          "$app/Contents/MacOS/joy" &
+          pid=$!
+          sleep 8
+          kill -0 "$pid" || { echo 'Joy exited on launch.'; exit 1; }
+          screencapture -x "$RUNNER_TEMP/joy-${{ matrix.edition }}.png" || true
+          kill "$pid"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: joy-${{ matrix.edition }}-mac
+          path: |
+            src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            ${{ runner.temp }}/joy-*.png
+          if-no-files-found: error

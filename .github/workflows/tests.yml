@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - main
+      - claude/compassionate-franklin-8b2od1
 
 permissions:
   contents: read

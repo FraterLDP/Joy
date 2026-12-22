@@ -20,6 +20,7 @@ mod paths;
 mod plot;
 mod project;
 mod review;
+mod scrivener;
 mod slate;
 mod store;
 mod suggestions;
@@ -99,6 +100,8 @@ pub fn run() {
             commands::run_auto_backup,
             commands::list_backups,
             commands::restore_backup,
+            commands::scrivener_files,
+            commands::scrivener_file,
             commands::write_export_file,
             commands::load_world,
             commands::write_entry,

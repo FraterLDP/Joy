@@ -31,6 +31,7 @@ const compileMemory = new Map<string, CompileFile>();
 const collectionMemory = new Map<string, CollectionFile>();
 const reviewMemory = new Map<string, Partial<Record<ReviewKind, ReviewFile>>>();
 const suggestionMemory = new Map<string, SuggestionFile>();
+import { filesFromFolder } from "@/data/scrivener";
 import { zipStored } from "@/data/zipStore";
 import { applyMove } from "@/data/tree";
 import {
@@ -382,6 +383,16 @@ export const memoryApi: ProjectApi = {
     const chapter = project.nodes.find((item) => item.id === chapterId);
     if (!chapter || chapter.kind !== "chapter") throw new Error("That item is not a chapter.");
     return project.bodies.get(chapterId)?.body ?? "";
+  },
+  pickScrivener() {
+    return new Promise((resolve) => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.webkitdirectory = true;
+      input.oncancel = () => resolve(null);
+      input.onchange = () => resolve(filesFromFolder(input.files ?? []));
+      input.click();
+    });
   },
   async writeChapterBody(path, chapterId, body) {
     const project = requireProject(path);

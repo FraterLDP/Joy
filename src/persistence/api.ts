@@ -19,6 +19,7 @@ import type { ContinuityState } from "@/data/continuityState";
 import type { ReviewFile, ReviewKind } from "@/data/reviewFile";
 import type { LibraryDoc, LibraryDocInput, LibraryDocUpdate } from "@/data/library";
 import type { IdeaBank, SlateSession } from "@/data/slate";
+import type { ProjectFiles } from "@/data/scrivener";
 import type { SuggestionFile } from "@/data/suggestions";
 import type {
   CanonEntry,
@@ -43,6 +44,8 @@ export interface ProjectUpdate {
 }
 
 export interface ProjectApi {
+  /** The files of a Scrivener project the writer picks, or null when they pick nothing. */
+  pickScrivener(): Promise<ProjectFiles | null>;
   recent(): Promise<RecentProject[]>;
   pickDirectory(): Promise<string | null>;
   pickSave(defaultName: string): Promise<string | null>;

@@ -6,6 +6,18 @@ export interface ImportedChapter {
   body: string;
   /** Text before the first heading: a title page, copyright, a dedication. */
   frontMatter?: boolean;
+  /** Its scenes, when the file names them. Otherwise the marks between scenes part the body. */
+  scenes?: ImportedScene[];
+  synopsis?: string;
+}
+
+export interface ImportedScene {
+  title: string;
+  body: string;
+  synopsis?: string;
+  status?: string;
+  labels?: string[];
+  notes?: { quote: string; body: string }[];
 }
 
 export const FRONT_MATTER_TITLE = "Front matter";
@@ -128,7 +140,7 @@ export async function wordToHtml(data: ArrayBuffer): Promise<string> {
   const mammoth = await import("mammoth");
   // The browser build reads arrayBuffer; the Node build, used by the tests, reads buffer.
   const input = { arrayBuffer: data, buffer: data } as unknown as { arrayBuffer: ArrayBuffer };
-  return (await mammoth.default.convertToHtml(input)).value;
+  return (await mammoth.default.convertToHtml(input, { styleMap: ["u => u"] })).value;
 }
 
 /**
@@ -151,6 +163,8 @@ export function htmlToMarkdown(html: string): string {
     .replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_, _tag: string, inner: string) =>
       wrap(inner, "*"),
     )
+    .replace(/<s\b[^>]*>([\s\S]*?)<\/s>/gi, (_, inner: string) => wrap(inner, "~~"))
+    .replace(/<u>([\s\S]*?)<\/u>/gi, (_, inner: string) => wrap(inner, UNDER, UNDER_END))
     .replace(/<\/(p|li|blockquote|div|tr)>/gi, "\n\n")
     .replace(/<[^>]+>/g, "");
   return decodeEntities(text)
@@ -161,13 +175,23 @@ export function htmlToMarkdown(html: string): string {
       return isSceneBreak(words) ? words : escapeLead(words);
     })
     .join("\n")
+    .replaceAll(UNDER, "<u>")
+    .replaceAll(UNDER_END, "</u>")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
 
+/** For a page that shows its text as typed, such as the Library: no backslashes in front of marks. */
+export function withoutEscapes(markdown: string): string {
+  return markdown.replace(/\\(?=[^\w\s])/g, "");
+}
+
 /** Stands where a paragraph began, until its first words are known. */
 const LEAD = "\ue010";
+/** Hold an underline while other tags are dropped. */
+const UNDER = "\ue011";
+const UNDER_END = "\ue012";
 
 function escapeWords(text: string): string {
   // A line of marks is a scene break, and is left as it was typed.
@@ -176,11 +200,11 @@ function escapeWords(text: string): string {
 }
 
 /** Wraps text in emphasis marks, keeping spaces outside them so the Markdown stays valid. */
-function wrap(inner: string, mark: string): string {
+function wrap(inner: string, mark: string, end = mark): string {
   const match = /^(\s*)([\s\S]*?)(\s*)$/.exec(inner);
   const core = match?.[2] ?? "";
   if (!core) return inner;
-  return `${match?.[1] ?? ""}${mark}${core}${mark}${match?.[3] ?? ""}`;
+  return `${match?.[1] ?? ""}${mark}${core}${end}${match?.[3] ?? ""}`;
 }
 
 function decodeEntities(text: string): string {

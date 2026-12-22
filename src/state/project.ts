@@ -1,9 +1,10 @@
 import { create } from "zustand";
 import { normalizeDictionary } from "@/data/proofread";
-import { proposalsFromReading } from "@/data/canonFill";
+import { normalizeName, proposalsFromReading } from "@/data/canonFill";
 import { readManuscript } from "@/data/extract";
 import { addImportedChapters, mergeNodes, type ImportTarget } from "@/data/importTarget";
 import type { ImportedChapter } from "@/data/importText";
+import type { ScrivenerProject } from "@/data/scrivener";
 import { sessionDelta, countWords } from "@/data/words";
 import { emptyHistory, recordWords, todayKey, type WritingHistory } from "@/data/history";
 import type {
@@ -57,10 +58,7 @@ interface ProjectState {
   setNodes: (nodes: NodeMeta[]) => void;
   loadRecent: () => Promise<void>;
   /** With a manuscript, the book is filled before it opens, and opens at its first page. */
-  createProject: (
-    name: string,
-    manuscript?: { title: string; chapters: ImportedChapter[] },
-  ) => Promise<void>;
+  createProject: (name: string, manuscript?: NewManuscript) => Promise<void>;
   /** Adds chapters to a book and makes their first scene the open one. */
   importChapters: (target: ImportTarget, chapters: ImportedChapter[]) => Promise<boolean>;
   openProject: (path?: string) => Promise<void>;
@@ -878,11 +876,17 @@ export const useProject = create<ProjectState>((set, get) => ({
   },
 }));
 
+/** A book to start a project with, and what came along with it from another program. */
+export interface NewManuscript extends Partial<Pick<ScrivenerProject, "library" | "entries">> {
+  title: string;
+  chapters: ImportedChapter[];
+}
+
 /** Puts a manuscript into a new project, and leaves the names it found for World to review. */
 async function fillNewProject(
   client: ProjectApi,
   created: OpenedProject,
-  manuscript: { title: string; chapters: ImportedChapter[] },
+  manuscript: NewManuscript,
 ): Promise<OpenedProject> {
   const book = created.nodes.find((node) => node.kind === "book");
   if (!book) return created;
@@ -898,8 +902,29 @@ async function fillNewProject(
     await client.updateProject(created.path, { lastSceneId: added.firstSceneId });
   }
   const reading = readManuscript(manuscript.chapters.filter((chapter) => !chapter.frontMatter));
+  for (const doc of manuscript.library ?? []) await client.createLibraryDoc(created.path, doc);
+  const known = new Set<string>();
+  for (const { entryType, title, body } of manuscript.entries ?? []) {
+    const now = new Date().toISOString();
+    known.add(normalizeName(title));
+    await client.writeEntry(created.path, {
+      id: crypto.randomUUID(),
+      entryType,
+      title,
+      aliases: [],
+      tags: [],
+      secret: false,
+      spoilerLevel: 0,
+      fields: [],
+      progressions: [],
+      links: [],
+      body,
+      created: now,
+      updated: now,
+    });
+  }
   await client.writeReview(created.path, "canon", {
-    proposals: proposalsFromReading(reading, []),
+    proposals: proposalsFromReading(reading, []).filter((item) => !known.has(item.key)),
     links: reading.links,
   });
   return {

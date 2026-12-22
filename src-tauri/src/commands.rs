@@ -266,6 +266,16 @@ pub fn list_backups(path: String) -> Result<Vec<backup::BackupFile>, String> {
 }
 
 #[tauri::command(async)]
+pub fn scrivener_files(root: String) -> Result<Vec<String>, String> {
+    crate::scrivener::list(Path::new(&root)).map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+pub fn scrivener_file(root: String, path: String) -> Result<String, String> {
+    crate::scrivener::read(Path::new(&root), &path).map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
 pub fn restore_backup(zip_path: String, parent_dir: String) -> Result<String, String> {
     backup::restore_backup(Path::new(&zip_path), Path::new(&parent_dir))
         .map(|path| path.to_string_lossy().to_string())
