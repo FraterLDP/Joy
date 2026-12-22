@@ -8,6 +8,7 @@ import {
   setTextRenderingMode,
   TextRenderingMode,
   type PDFFont,
+  type PDFImage,
   type PDFPage,
 } from "pdf-lib";
 import manuscriptFont from "@/assets/DejaVuSansMono.woff?inline";
@@ -18,6 +19,7 @@ import {
   Document,
   Header,
   HeadingLevel,
+  ImageRun,
   Packer,
   PageBreak,
   PageNumber,
@@ -28,6 +30,7 @@ import { bookFontData, bookFontPackage, type BookFontFace } from "./bookFonts";
 import { matterFrom, type BookCompile } from "./compile";
 import { interiorStyle } from "./interior";
 import { layoutPrint, type PrintBox, type PrintLine } from "./printBook";
+import { pictureMime, printedSize, type Picture, type Pictures } from "./pictures";
 import { plainProse, readProse, runsText, sliceRuns, type ProseRun } from "./manuscriptText";
 import type { BookExport, MarginNote } from "./types";
 
@@ -65,7 +68,7 @@ export interface ManuscriptOptions {
     bleed?: boolean;
   };
   /** Plain interior for the EPUB and the print PDF. Omitted means Plain. */
-  interior?: "plain" | "novel" | "compact";
+  interior?: "plain" | "novel" | "compact" | "large";
   /**
    * Body face for the print PDF and the EPUB. Omitted means Literata.
    * The manuscript page (no trim) stays the monospace proof face.
@@ -350,6 +353,8 @@ export async function bookToDocx(
         const pinned = waiting.splice(0).map((note) => ({ id: notes.push(note) - 1, note }));
         if (part.kind === "rule") {
           children.push(centered([new TextRun({ text: mark, ...TYPE })]));
+        } else if (part.image) {
+          children.push(centered([pictureRun(part.image, book.pictures?.[part.image.src])]));
         } else if (part.kind === "heading") {
           children.push(centered(commentedRuns(part.runs, pinned)));
         } else {
@@ -413,7 +418,19 @@ export async function bookToDocx(
 /** The type a manuscript is sent in: 12 point Courier. */
 const TYPE = { font: "Courier New", size: 24, color: "000000" };
 
-type WordPart = TextRun | CommentRangeStart | CommentRangeEnd;
+/** Word measures pictures in pixels of 1/96 inch. A letter page has 6 by 8 inches of room. */
+function pictureRun(image: { src: string; alt: string }, picture?: Picture): WordPart {
+  if (!picture) return new TextRun({ text: `[Picture: ${image.alt || "missing"}]`, ...TYPE });
+  const size = printedSize(picture, 6, 8);
+  return new ImageRun({
+    type: picture.type,
+    data: picture.bytes,
+    transformation: { width: Math.round(size.width * 96), height: Math.round(size.height * 96) },
+    altText: { name: image.src, title: image.alt, description: image.alt },
+  });
+}
+
+type WordPart = TextRun | ImageRun | CommentRangeStart | CommentRangeEnd;
 
 /** A paragraph's runs, with each note's comment around the words it quotes. */
 function commentedRuns(runs: ProseRun[], pinned: { id: number; note: MarginNote }[]): WordPart[] {
@@ -486,6 +503,9 @@ function epubCss(
     "p.by, p.break, p.first, p.item, h1 + p, h2 + p, h3 + p, p.break + p { text-indent: 0; }",
     "p.break { margin: 1.4em 0; }",
     "p.item { margin-left: 1.4em; }",
+    "div.picture { margin: 1.4em 0; text-align: center; }",
+    "div.picture img { max-width: 100%; max-height: 95vh; }",
+    "div.picture + p { text-indent: 0; }",
     "h3 { font-size: 1em; text-align: center; margin: 1.4em 0; }",
     "blockquote { margin: 1em 1.4em; }",
     "nav ol { list-style: none; padding: 0; }",
@@ -511,6 +531,7 @@ export function bookToEpub(
   const fonts = bookFontPackage(options.bodyFont, options.headingFont);
   const mark = escapeXml(style.sceneBreak || options.sceneBreakMark?.trim() || "#");
   const docs: EpubDoc[] = [];
+  const pictures = book.pictures ?? {};
 
   const titleHtml = [`<h1>${title}</h1>`];
   if (options.frontMatter && author) titleHtml.push(`<p class="by">by ${escapeXml(author)}</p>`);
@@ -563,7 +584,7 @@ export function bookToEpub(
         } else if (scene.title.trim()) {
           bits.push(`<h2>${escapeXml(scene.title)}</h2>`);
         }
-        bits.push(proseHtml(scene.body, mark));
+        bits.push(proseHtml(scene.body, mark, undefined, pictures));
         return bits.join("\n");
       })
       .join("\n");
@@ -647,6 +668,10 @@ export function bookToEpub(
     ...fonts.files.map(
       (file) => `<item id="${file.id}" href="${file.href}" media-type="${file.mediaType}"/>`,
     ),
+    ...Object.entries(pictures).map(
+      ([src, picture], index) =>
+        `<item id="picture-${index + 1}" href="${src}" media-type="${pictureMime(picture)}"/>`,
+    ),
     ...spine.map(
       (doc) =>
         `<item id="${doc.id}" href="${doc.href}" media-type="application/xhtml+xml"${doc.properties ? ` properties="${doc.properties}"` : ""}/>`,
@@ -678,13 +703,17 @@ export function bookToEpub(
       ),
     },
     ...fonts.files.map((file) => ({ name: `OEBPS/${file.href}`, data: file.bytes })),
+    ...Object.entries(pictures).map(([src, picture]) => ({
+      name: `OEBPS/${src}`,
+      data: picture.bytes,
+    })),
     ...spine.map((doc) => ({ name: `OEBPS/${doc.href}`, data: textBytes(doc.html) })),
   ];
   return zipStored(files);
 }
 
 /** `mark` is already escaped. It stands where the writer broke a scene inside the text. */
-function proseHtml(text: string, mark: string, heading?: string): string {
+function proseHtml(text: string, mark: string, heading?: string, pictures: Pictures = {}): string {
   const parts: string[] = [];
   if (heading) parts.push(`<h1>${escapeXml(heading)}</h1>`);
   let quoting = false;
@@ -694,7 +723,14 @@ function proseHtml(text: string, mark: string, heading?: string): string {
       parts.push(quoting ? "<blockquote>" : "</blockquote>");
     }
     const html = inlineHtml(block.runs);
-    if (block.kind === "rule") parts.push(`<p class="break">${mark}</p>`);
+    if (block.image) {
+      const { src, alt } = block.image;
+      parts.push(
+        pictures[src]
+          ? `<div class="picture"><img src="${src}" alt="${escapeXml(alt)}"/></div>`
+          : `<p class="break">[Picture: ${escapeXml(alt || "missing")}]</p>`,
+      );
+    } else if (block.kind === "rule") parts.push(`<p class="break">${mark}</p>`);
     else if (block.kind === "heading") parts.push(`<h3>${html}</h3>`);
     else if (block.kind === "item")
       parts.push(`<p class="item">${block.marker ? `${block.marker} ` : ""}${html}</p>`);
@@ -738,6 +774,11 @@ export async function bookToPdf(
         size,
       );
     const layout = layoutPrint(book, options, measure);
+    const drawn = new Map<string, PDFImage>();
+    for (const [src, picture] of Object.entries(book.pictures ?? {})) {
+      if (picture.type === "png") drawn.set(src, await document.embedPng(picture.bytes));
+      if (picture.type === "jpg") drawn.set(src, await document.embedJpg(picture.bytes));
+    }
     const headingMeasure = (text: string, size: number) =>
       heading.regular.widthOfTextAtSize(text, size);
     for (const [index, sheet] of layout.sheets.entries()) {
@@ -763,6 +804,13 @@ export async function bookToPdf(
       const start = box.top - (sheet.kind === "text" ? leading + 12 : leading);
       sheet.lines.forEach((line, row) => {
         const y = start - leading * row;
+        const image = line.picture && drawn.get(line.picture.src);
+        if (line.picture && image) {
+          const { width, height } = line.picture;
+          const x = (box.left + box.right - width) / 2;
+          page.drawImage(image, { x, y: y + leading * 0.6 - height, width, height });
+          return;
+        }
         if (!line.text || y < box.bottom + 16) return;
         drawBookLine(page, line, y, box, body, heading);
       });
@@ -815,6 +863,7 @@ export async function bookToPdf(
     if (block.kind === "prose") {
       for (const part of readProse(block.text)) {
         if (part.kind === "rule") pushText(plain(mark));
+        else if (part.image) pushText(plain(`[Picture: ${part.image.alt || "no description"}]`));
         else if (part.marker) pushText([...plain(`${part.marker} `), ...part.runs], "  ");
         else pushText(part.runs, part.kind === "quote" ? "    " : "");
         pushLine([]);

@@ -1,3 +1,4 @@
+import { choosePictures } from "@/state/pictures";
 import { useMemo, useState, type ReactNode } from "react";
 import { AskSelection, WritingChat, WritingChatButton } from "@joy/ai";
 import { AskBox } from "@/components/AskBox";
@@ -365,6 +366,18 @@ export function Composition() {
                     }}
                   >
                     Split view
+                  </button>
+                ) : null}
+                {scene && !desk ? (
+                  <button
+                    className="menu-item"
+                    type="button"
+                    onClick={() => {
+                      close();
+                      choosePictures();
+                    }}
+                  >
+                    Add a picture…
                   </button>
                 ) : null}
                 {scene && !desk && dictationNote() ? (

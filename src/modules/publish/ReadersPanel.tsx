@@ -3,6 +3,7 @@ import { chaptersOf } from "@/data/revision";
 import { errorMessage } from "@/lib/message";
 import { projectApi } from "@/persistence/api";
 import { flushEditor } from "@/state/editorBridge";
+import { loadPictures, pictureAddress } from "@/state/pictures";
 import { useProject } from "@/state/project";
 import { importReaderComments, type ReaderImport } from "@/state/readerComments";
 
@@ -91,6 +92,14 @@ export function ReadersPanel({
         hello: letter.hello,
         chapterQuestions: lines(letter.chapterQuestions),
         endQuestions: lines(letter.endQuestions),
+        pictures: Object.fromEntries(
+          Object.entries(
+            await loadPictures(
+              opened.path,
+              pages.flatMap((page) => page.scenes.map((scene) => scene.body)),
+            ),
+          ).map(([src, picture]) => [src, pictureAddress(picture)]),
+        ),
         chapters: pages,
       });
       const name = exportFileName(`${bookTitle} - reader copy`, "md").replace(/\.md$/, ".html");

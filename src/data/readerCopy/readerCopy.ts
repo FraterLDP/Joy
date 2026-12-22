@@ -13,6 +13,8 @@ export interface ReaderCopy {
   /** Asked after every chapter, and after the last page. */
   chapterQuestions: string[];
   endQuestions: string[];
+  /** Addresses that hold the whole picture, by the address in the text. */
+  pictures?: Record<string, string>;
   chapters: { title: string; scenes: { id: string; body: string }[] }[];
 }
 
@@ -52,6 +54,11 @@ export function readerCopyHtml(copy: ReaderCopy): string {
           return readProse(scene.body)
             .map((block) => {
               if (block.kind === "rule") return `<p class="break">⁂</p>`;
+              if (block.image) {
+                const address = copy.pictures?.[block.image.src];
+                const alt = escape(block.image.alt);
+                return address ? `<p class="break"><img src="${address}" alt="${alt}"></p>` : "";
+              }
               count += 1;
               const id = `id="p${index + 1}-${count}"`;
               const html = runsHtml(block.runs);
@@ -91,7 +98,7 @@ export function readerCopyHtml(copy: ReaderCopy): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
 <meta name="robots" content="noindex">
 <title>${title}</title>
 <style>${css}</style>

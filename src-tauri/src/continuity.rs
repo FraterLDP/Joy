@@ -96,6 +96,20 @@ pub fn write_asset(root: &Path, file_name: &str, bytes_base64: &str) -> AppResul
     Ok(stored)
 }
 
+/// A stored picture as base64. None when it is not in the project.
+pub fn read_asset(root: &Path, name: &str) -> AppResult<Option<String>> {
+    ensure_project(root)?;
+    let plain = !name.starts_with('.')
+        && name
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'));
+    let path = root.join("assets").join(name);
+    if !plain || !path.is_file() || fs::metadata(&path)?.len() > 20 * 1024 * 1024 {
+        return Ok(None);
+    }
+    Ok(Some(STANDARD.encode(fs::read(path)?)))
+}
+
 fn uuid_tail() -> String {
     uuid::Uuid::new_v4().simple().to_string()[..8].to_string()
 }
@@ -127,6 +141,10 @@ mod tests {
         assert_eq!(loaded.mode, "proactive");
         assert_eq!(loaded.dismissed, vec!["Bo".to_string()]);
         let name = write_asset(&root, "map.png", &STANDARD.encode(b"image")).unwrap();
+        let kept = read_asset(&root, &name).unwrap();
+        assert_eq!(kept, Some(STANDARD.encode(b"image")));
+        assert_eq!(read_asset(&root, "../joy.json").unwrap(), None);
+        assert_eq!(read_asset(&root, "gone.png").unwrap(), None);
         assert!(root.join("assets").join(name).is_file());
     }
 }

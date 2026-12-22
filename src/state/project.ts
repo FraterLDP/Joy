@@ -852,7 +852,8 @@ export const useProject = create<ProjectState>((set, get) => ({
     if (!opened) return false;
     try {
       const client = await api();
-      const book = await client.readBook(opened.path, bookId);
+      const { readWholeBook } = await import("@/state/pictures");
+      const book = await readWholeBook(opened.path, bookId);
       const {
         bookToDocx,
         bookToEpub,

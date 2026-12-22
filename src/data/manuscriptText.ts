@@ -10,10 +10,12 @@ export interface ProseRun {
 }
 
 export interface ProseBlock {
-  kind: "paragraph" | "heading" | "quote" | "item" | "rule";
+  kind: "paragraph" | "heading" | "quote" | "item" | "rule" | "image";
   runs: ProseRun[];
   /** The bullet or number in front of a list item. */
   marker?: string;
+  /** Where a picture is, and what it shows. */
+  image?: { src: string; alt: string };
 }
 
 type Style = Omit<ProseRun, "text">;
@@ -39,7 +41,7 @@ export function runsText(runs: ProseRun[]): string {
 /** The words of a scene with no Markdown left in them. Paragraphs are a blank line apart. */
 export function plainProse(markdown: string): string {
   return readProse(markdown)
-    .filter((block) => block.kind !== "rule")
+    .filter((block) => block.kind !== "rule" && block.kind !== "image")
     .map((block) => runsText(block.runs))
     .join("\n\n");
 }
@@ -65,7 +67,19 @@ function readBlocks(tokens: Token[], kind: "paragraph" | "quote" | "item", out: 
         if (first && !first.marker) first.marker = list.ordered ? `${start + index}.` : "•";
       });
     } else if (token.type === "paragraph" || (token.type === "text" && "tokens" in token)) {
-      add(out, kind, inline(token.tokens ?? [], PLAIN));
+      let words: Token[] = [];
+      for (const part of token.tokens ?? []) {
+        const picture = part.type === "image" ? (part as Tokens.Image) : null;
+        if (!picture) {
+          words.push(part);
+          continue;
+        }
+        add(out, kind, inline(words, PLAIN));
+        words = [];
+        const image = { src: picture.href, alt: decode(picture.text) };
+        out.push({ kind: "image", runs: [], image });
+      }
+      add(out, kind, inline(words, PLAIN));
     } else {
       // Indented lines, tables, link definitions, and stray HTML are words on the page.
       const text = token.type === "code" ? (token as Tokens.Code).text : token.raw;

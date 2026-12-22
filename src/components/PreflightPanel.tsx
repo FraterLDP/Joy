@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { fixMechanical, platformChecklist, preflight, type PreflightIssue } from "@/data/preflight";
+import { picturesIn, printedSize } from "@/data/pictures";
 import type { MarginNote } from "@/data/types";
 import { countWords } from "@/data/words";
 import { projectApi } from "@/persistence/api";
 import { holdEditor, releaseEditor } from "@/state/editorBridge";
+import { loadPictures } from "@/state/pictures";
 import { useProject } from "@/state/project";
 
 interface LoadedScene {
@@ -53,7 +55,22 @@ export function PreflightPanel({ bookId, onClose }: { bookId: string; onClose: (
       }
       chapterInput.push({ title: chapter.title, scenes: rows });
     }
+    const pictures = await loadPictures(
+      opened.path,
+      loaded.map((scene) => scene.body),
+    );
+    // The room for a picture on a 6 by 9 page, the largest of the usual sizes.
+    const images = loaded.flatMap((scene) =>
+      picturesIn(scene.body).flatMap((name) => {
+        const picture = pictures[name];
+        if (!picture) return [];
+        const widthIn = printedSize(picture, 4.9, 7.5).width;
+        const { width: widthPx, height: heightPx } = picture;
+        return [{ sceneId: scene.id, name, widthPx, heightPx, widthIn }];
+      }),
+    );
     const input = {
+      images,
       title: book?.title ?? "",
       chapterHeadings: bookCompile?.chapterHeadings !== false,
       copyright: bookCompile?.copyright ?? "",

@@ -17,6 +17,7 @@ export type VersionPiece = { kind: "same"; text: string } | ({ kind: "edit" } & 
 function sayKey(paragraph: string): string {
   const blocks = readProse(paragraph);
   if (blocks[0]?.kind === "rule") return "rule";
+  if (blocks.some((block) => block.kind === "image")) return paragraph.trim();
   const parts: { style: string; text: string }[] = [];
   for (const run of blocks.flatMap((block) => [
     ...(block.marker ? [{ text: `${block.marker} `, bold: false, italic: false }] : []),

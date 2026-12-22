@@ -1,3 +1,4 @@
+import type { Pictures } from "./pictures";
 export type NodeKind = "series" | "book" | "chapter" | "scene";
 
 export interface Features {
@@ -161,6 +162,8 @@ export interface ChapterExport {
 export interface BookExport {
   title: string;
   chapters: ChapterExport[];
+  /** The pictures the scenes use. Filled in just before an export. */
+  pictures?: Pictures;
 }
 
 export interface RecentProject {

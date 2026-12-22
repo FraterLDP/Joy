@@ -1,6 +1,7 @@
 import { readProse, runsText, sliceRuns, type ProseRun } from "./manuscriptText";
 import type { ManuscriptOptions } from "./exportBook";
 import { interiorStyle } from "./interior";
+import { printedSize, type Pictures } from "./pictures";
 import type { BookExport } from "./types";
 
 /**
@@ -11,6 +12,7 @@ import type { BookExport } from "./types";
  * 24–150 pages 0.375", 151–300 0.5", 301–500 0.625", 501–700 0.75", 701–828 0.875".
  * A file shorter than KDP's 24-page minimum uses the first band.
  * Outside margins on that same table: at least 0.25" with no bleed, at least 0.375" with bleed.
+ * A page at the minimum looks cramped, so Joy adds 0.25" of white on every side.
  * Bleed, from the same guide: 0.125" on the top, bottom, and outside edges, not the gutter.
  */
 export function gutterInches(pageCount: number): number {
@@ -32,6 +34,8 @@ export const PRINT_TRIMS = {
 export type PrintTrim = keyof typeof PRINT_TRIMS | "custom";
 
 const IN = 72;
+/** White on every side beyond what the printer asks for. */
+const AIR = 0.25;
 
 export interface PrintBox {
   left: number;
@@ -42,6 +46,8 @@ export interface PrintBox {
 
 export interface PrintLine {
   text: string;
+  /** A picture, in points. It fills this line and the empty ones after it. */
+  picture?: { src: string; width: number; height: number; rows: number };
   size: number;
   align: "left" | "center";
   /** Chapter titles use the heading face. Body lines use the body face. */
@@ -73,6 +79,14 @@ export interface PrintLayout {
   sheets: PrintSheet[];
 }
 
+/** What a picture needs to know about the page it lands on. */
+interface Frame {
+  pictures: Pictures;
+  leading: number;
+  /** The most lines one picture may take. */
+  most: number;
+}
+
 interface Section {
   title: string;
   lines: PrintLine[];
@@ -85,16 +99,16 @@ export function layoutPrint(
 ): PrintLayout {
   const trim = trimInches(options);
   const bleed = options.print?.bleed === true;
-  let gutter = gutterInches(24);
+  let gutter = gutterInches(24) + AIR;
   let sheets = paginate(book, options, measure, trim, bleed, gutter);
   for (let pass = 0; pass < 4; pass += 1) {
-    const next = gutterInches(sheets.length);
+    const next = gutterInches(sheets.length) + AIR;
     if (next === gutter) break;
     gutter = next;
     sheets = paginate(book, options, measure, trim, bleed, gutter);
   }
   const bleedIn = bleed ? 0.125 : 0;
-  const outsideIn = bleed ? 0.375 : 0.25;
+  const outsideIn = (bleed ? 0.375 : 0.25) + AIR;
   return {
     pageWidth: (trim.width + bleedIn) * IN,
     pageHeight: (trim.height + bleedIn * 2) * IN,
@@ -151,11 +165,13 @@ function paginate(
   gutter: number,
 ): PrintSheet[] {
   const bleedIn = bleed ? 0.125 : 0;
-  const outsideIn = bleed ? 0.375 : 0.25;
+  const outsideIn = (bleed ? 0.375 : 0.25) + AIR;
   const sample = boxFor(trim, bleedIn, gutter, outsideIn, true);
   const width = Math.max(36, sample.right - sample.left);
-  const sections = sectionsFor(book, options, measure, width);
   const style = interiorStyle(options.interior);
+  const most = Math.floor((sample.top - sample.bottom - 28) / style.leading) - 1;
+  const frame: Frame = { pictures: book.pictures ?? {}, leading: style.leading, most };
+  const sections = sectionsFor(book, options, measure, width, frame);
   const sheets: PrintSheet[] = [];
   const author = options.penName.trim() || book.title;
   for (const section of sections) {
@@ -166,24 +182,33 @@ function paginate(
     let index = 0;
     let first = true;
     while (first || index < section.lines.length) {
+      const titles: PrintLine[] =
+        first && section.title
+          ? wrapRuns(
+              [{ text: section.title, bold: false, italic: false }],
+              style.titleSize,
+              width,
+              width,
+              measure,
+            ).map((row) => ({
+              text: row.text,
+              size: style.titleSize,
+              align: "center",
+              role: "heading",
+            }))
+          : [];
       const room = (first ? openerHeight : followHeight) / style.leading;
-      const take = Math.max(1, Math.floor(room));
-      const budget = first ? Math.max(0, take - 1) : take;
-      const slice = section.lines.slice(index, index + budget);
+      const budget = Math.max(first ? 0 : 1, Math.floor(room) - titles.length - (first ? 1 : 0));
+      let end = index;
+      while (end < section.lines.length && end - index < budget) {
+        const rows = section.lines[end]?.picture?.rows ?? 1;
+        // A picture that does not fit in what is left goes to the next page whole.
+        if (end - index + rows > budget && (first || end > index)) break;
+        end += rows;
+      }
+      const slice = section.lines.slice(index, end);
       index += slice.length;
-      const lines = [
-        ...(first && section.title
-          ? [
-              {
-                text: section.title,
-                size: style.titleSize,
-                align: "center" as const,
-                role: "heading" as const,
-              },
-            ]
-          : []),
-        ...slice,
-      ];
+      const lines = [...titles, ...slice];
       sheets.push({ kind: first ? "opener" : "text", number: null, header: "", lines });
       first = false;
       if (index >= section.lines.length) break;
@@ -210,6 +235,7 @@ function sectionsFor(
   options: ManuscriptOptions,
   measure: Measure,
   width: number,
+  frame: Frame,
 ): Section[] {
   const style = interiorStyle(options.interior);
   const mark = style.sceneBreak || options.sceneBreakMark?.trim() || "#";
@@ -222,7 +248,7 @@ function sectionsFor(
     if (!body) return;
     sections.push({
       title,
-      lines: proseLines(body, style.bodySize, width, measure, mark),
+      lines: proseLines(body, style.bodySize, width, measure, mark, frame),
     });
   };
   add("Dedication", options.matter?.dedication);
@@ -231,7 +257,9 @@ function sectionsFor(
     const space: PrintLine = { text: "", size: style.bodySize, align: "left" };
     const lines: PrintLine[] = options.chapterHeadings ? [space, space] : [];
     if (options.synopses && chapter.synopsis.trim()) {
-      lines.push(...proseLines(chapter.synopsis.trim(), style.bodySize, width, measure, mark));
+      lines.push(
+        ...proseLines(chapter.synopsis.trim(), style.bodySize, width, measure, mark, frame),
+      );
     }
     chapter.scenes.forEach((scene, index) => {
       if (options.sceneBreaks) {
@@ -239,7 +267,7 @@ function sectionsFor(
       } else if (scene.title.trim()) {
         lines.push({ text: scene.title.trim(), size: style.bodySize, align: "center" });
       }
-      lines.push(...proseLines(scene.body, style.bodySize, width, measure, mark));
+      lines.push(...proseLines(scene.body, style.bodySize, width, measure, mark, frame));
     });
     sections.push({ title: options.chapterHeadings ? chapter.title : "", lines });
   }
@@ -259,6 +287,7 @@ function proseLines(
   width: number,
   measure: Measure,
   mark: string,
+  frame: Frame,
 ): PrintLine[] {
   const rows: PrintLine[] = [];
   let opening = true;
@@ -278,6 +307,22 @@ function proseLines(
       continue;
     }
     const plain = { bold: false, italic: false };
+    if (block.image) {
+      const picture = frame.pictures[block.image.src];
+      if (!picture) {
+        rows.push({ text: `[Picture: ${block.image.alt || "missing"}]`, size, align: "center" });
+        continue;
+      }
+      const { leading } = frame;
+      const fit = printedSize(picture, width / IN, ((frame.most - 1) * leading) / IN);
+      const height = fit.height * IN;
+      const taken = Math.min(frame.most, Math.ceil(height / leading) + 1);
+      const spot = { src: block.image.src, width: fit.width * IN, height, rows: taken };
+      rows.push({ text: "", size, align: "center", picture: spot });
+      for (let row = 1; row < taken; row += 1) rows.push({ text: "", size, align: "left" });
+      opening = true;
+      continue;
+    }
     const runs = block.marker
       ? [{ text: `${block.marker} `, ...plain }, ...block.runs]
       : block.runs;

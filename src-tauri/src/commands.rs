@@ -478,6 +478,11 @@ pub fn write_collections(
 }
 
 #[tauri::command]
+pub fn read_asset(path: String, name: String) -> Result<Option<String>, String> {
+    continuity::read_asset(Path::new(&path), &name).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn write_asset(
     path: String,
     file_name: String,

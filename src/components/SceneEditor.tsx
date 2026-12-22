@@ -16,6 +16,7 @@ import { typewriterDelta } from "@/data/typewriter";
 import { countWords } from "@/data/words";
 import { encodeBase64 } from "@/lib/base64";
 import { documentFromSidecar, sameText } from "@/data/sidecar";
+import { Pictured, takePictures } from "@/state/pictures";
 import { useProofreading } from "@/modules/proofread/useProofreading";
 import { mentionExtension } from "@/modules/world/mentions";
 import { keepPlace, placeIn } from "@/data/place";
@@ -174,6 +175,7 @@ export function SceneEditor({
       StarterKit.configure({ undoRedo: false, link: false, paragraph: false }),
       SafeParagraph,
       SmartQuotes,
+      Pictured,
       Markdown,
       Placeholder.configure({ placeholder: "The page is blank. Begin when you are ready." }),
       Collaboration.configure({ document: ydoc }),
@@ -188,6 +190,13 @@ export function SceneEditor({
       proofreading.extension,
     ],
     editorProps: {
+      handlePaste: (_view, event) => takePictures(event.clipboardData),
+      handleDrop: (view, event, _slice, moved) =>
+        !moved &&
+        takePictures(
+          event.dataTransfer,
+          view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos,
+        ),
       attributes: { class: "manuscript", "aria-label": "Manuscript", spellcheck: "false" },
     },
     onSelectionUpdate: ({ editor: current }) => {

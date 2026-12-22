@@ -29,6 +29,7 @@ const plotTemplates = new Map<string, BeatTemplate[]>();
 const continuityMemory = new Map<string, ContinuityState>();
 const historyMemory = new Map<string, WritingHistory>();
 const compileMemory = new Map<string, CompileFile>();
+const assetMemory = new Map<string, string>();
 /** Filled by end-to-end tests. */
 const elsewhere: string[] = [];
 const revisionMemory = new Map<string, RevisionFile>();
@@ -878,8 +879,14 @@ export const memoryApi: ProjectApi = {
   async writeSuggestions(path: string, file: SuggestionFile) {
     suggestionMemory.set(path, structuredClone(file));
   },
+  async readAsset(path, name) {
+    return assetMemory.get(`${path}/${name}`) ?? null;
+  },
   async writeAsset(path: string, fileName: string, bytesBase64: string) {
-    const stored = `${fileName.replace(/[^\w.]+/g, "-")}-${bytesBase64.length}`;
+    const dot = fileName.lastIndexOf(".");
+    const stem = fileName.slice(0, dot).replace(/[^A-Za-z0-9]/g, "-");
+    const stored = `${stem}-${crypto.randomUUID().slice(0, 8)}${fileName.slice(dot).toLowerCase()}`;
+    assetMemory.set(`${path}/${stored}`, bytesBase64);
     const current = continuityMemory.get(path) ?? emptyContinuity();
     continuityMemory.set(path, current);
     return stored;

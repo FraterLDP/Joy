@@ -38,6 +38,13 @@ pub struct BookCompile {
     pub about: String,
     #[serde(default)]
     pub also_by: String,
+    /// What the writer sends out to sell the book. Never printed in it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub blurb: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub synopsis: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub query: String,
     #[serde(default)]
     pub trim: String,
     #[serde(default)]
@@ -143,6 +150,9 @@ fn normalize(file: CompileFile) -> CompileFile {
             acknowledgments: clip(&book.acknowledgments),
             about: clip(&book.about),
             also_by: clip(&book.also_by),
+            blurb: clip(&book.blurb),
+            synopsis: clip(&book.synopsis),
+            query: clip(&book.query),
             trim: match book.trim.as_str() {
                 "5x8" | "5.25x8" | "5.5x8.5" | "6x9" | "custom" => book.trim,
                 _ => String::new(),
@@ -159,7 +169,7 @@ fn normalize(file: CompileFile) -> CompileFile {
                 0.0
             },
             interior: match book.interior.as_str() {
-                "plain" | "novel" | "compact" => book.interior,
+                "plain" | "novel" | "compact" | "large" => book.interior,
                 _ => String::new(),
             },
             body_font: book_font(&book.body_font),
@@ -181,6 +191,9 @@ fn normalize(file: CompileFile) -> CompileFile {
             && next.acknowledgments.trim().is_empty()
             && next.about.trim().is_empty()
             && next.also_by.trim().is_empty()
+            && next.blurb.trim().is_empty()
+            && next.synopsis.trim().is_empty()
+            && next.query.trim().is_empty()
             && next.trim.is_empty()
             && !next.bleed
             && (next.interior.is_empty() || next.interior == "plain")
@@ -223,6 +236,9 @@ mod tests {
                 acknowledgments: String::new(),
                 about: "Lives by the harbor.".into(),
                 also_by: String::new(),
+                blurb: "A harbor. A theft.".into(),
+                synopsis: String::new(),
+                query: String::new(),
                 trim: String::new(),
                 bleed: false,
                 custom_width: 0.0,
@@ -243,6 +259,7 @@ mod tests {
         assert_eq!(book.preset, "");
         assert_eq!(book.pen_name, "A. Writer");
         assert_eq!(book.dedication, "For Ada.");
+        assert_eq!(book.blurb, "A harbor. A theft.");
         assert_eq!(book.body_font, "alegreya");
         assert_eq!(book.heading_font, "");
         assert!(root.join(".joy").join("compile.json").is_file());

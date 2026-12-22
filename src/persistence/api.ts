@@ -166,6 +166,8 @@ export interface ProjectApi {
   writeReview(path: string, kind: ReviewKind, file: ReviewFile): Promise<void>;
   loadSuggestions(path: string): Promise<SuggestionFile>;
   writeSuggestions(path: string, file: SuggestionFile): Promise<void>;
+  /** A picture from the project, or null when it is not there. */
+  readAsset(path: string, name: string): Promise<string | null>;
   writeAsset(path: string, fileName: string, bytesBase64: string): Promise<string>;
   listLibrary(path: string): Promise<LibraryDoc[]>;
   readLibraryDoc(path: string, id: string): Promise<LibraryDoc>;

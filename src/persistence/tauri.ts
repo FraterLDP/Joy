@@ -295,6 +295,7 @@ export const tauriApi: ProjectApi = {
     invoke("write_review", { path, kind, file }),
   loadSuggestions: (path) => invoke<SuggestionFile>("load_suggestions", { path }),
   writeSuggestions: (path, file: SuggestionFile) => invoke("write_suggestions", { path, file }),
+  readAsset: (path, name) => invoke<string | null>("read_asset", { path, name }),
   writeAsset: (path, fileName, bytesBase64) =>
     invoke<string>("write_asset", { path, fileName, bytesBase64 }),
   listLibrary: (path) => invoke<LibraryDoc[]>("list_library", { path }),

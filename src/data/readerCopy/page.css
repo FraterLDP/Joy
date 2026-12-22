@@ -104,6 +104,10 @@ nav a {
   margin: 1.6em 0;
   text-align: center;
 }
+img {
+  max-width: 100%;
+  height: auto;
+}
 blockquote {
   margin: 0 0 1em;
   border-left: 2px solid var(--line);

@@ -141,6 +141,7 @@ pub fn run() {
             commands::load_collections,
             commands::write_collections,
             commands::write_asset,
+            commands::read_asset,
             commands::keychain_set,
             commands::keychain_get,
             commands::start_mcp,
