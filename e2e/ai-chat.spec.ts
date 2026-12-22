@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { createServer } from "node:http";
 import path from "node:path";
 
 const local = "http://127.0.0.1:11434/api/chat";
@@ -30,7 +31,7 @@ async function openSettings(page: Page) {
 
 async function configureVault(page: Page) {
   await openSettings(page);
-  await page.getByLabel("AI privacy").selectOption("vault");
+  await page.getByLabel("Where AI runs").selectOption("vault");
   await page.getByLabel("Model host").selectOption("ollama");
   await page.getByLabel("Model name").fill("story");
   await expect(page.getByLabel("Model name")).toHaveValue("story");
@@ -44,27 +45,27 @@ async function writing(page: Page) {
   await page.getByRole("button", { name: "Composition", exact: true }).click();
 }
 
-test("blocks Off and Sanctuary before any request and links to AI settings", async ({ page }) => {
+test("asks before AI is used, and Never use AI blocks every request", async ({ page }) => {
   const requests: string[] = [];
   page.on("request", (request) => {
     if (request.url() === local) requests.push(request.url());
   });
   await openDesk(page);
   await brainstorm(page);
-  await expect(page.getByText(/AI is off for this project/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "AI is off for this book" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Send message" })).toHaveCount(0);
   await screenshot(page, "off");
-  await page.getByRole("link", { name: "AI settings" }).click();
-  await expect(page.getByLabel("AI privacy")).toBeVisible();
-  await page.getByRole("switch", { name: "Sanctuary", exact: true }).click();
+  await page.getByRole("button", { name: /Use a model on this computer/ }).click();
+  await expect(page.getByLabel("Where AI runs")).toHaveValue("vault");
+  await page.getByRole("switch", { name: "Never use AI on this book" }).click();
   await brainstorm(page);
-  await expect(page.getByText(/Sanctuary seals this project/)).toBeVisible();
+  await expect(page.getByText(/set to Never use AI/)).toBeVisible();
   await expect(page.getByLabel("Message", { exact: true })).toHaveCount(0);
-  await screenshot(page, "sanctuary");
+  await screenshot(page, "never");
   await writing(page);
   await page.keyboard.press("Control+Shift+L");
   await expect(page.getByRole("complementary", { name: "Writing chat" })).toContainText(
-    "Sanctuary",
+    "Never use AI",
   );
   expect(requests).toEqual([]);
 });
@@ -152,9 +153,7 @@ test("previews and cancels, then sends the thread and manages conversation histo
   );
 });
 
-test("selection, scope, canon and locally summarized context appear in the send preview", async ({
-  page,
-}) => {
+test("selection, scope, canon and chapter context appear in the send preview", async ({ page }) => {
   await openDesk(page);
   await configureVault(page);
   await writing(page);
@@ -167,14 +166,14 @@ test("selection, scope, canon and locally summarized context appear in the send 
   await expect(drawer).toContainText("Selected passage");
   await expect(drawer).toContainText("Ada kept the lantern burning.");
   await drawer.getByLabel("Manuscript scope").selectOption("series");
-  await expect(drawer).toContainText("Local chapter summaries");
+  await expect(drawer).toContainText("Something from every chapter");
   await drawer.getByLabel("Include canon").uncheck();
   await drawer.getByLabel("Message", { exact: true }).fill("What does the lantern signal?");
   await screenshot(page, "scope-picker");
   await drawer.getByRole("button", { name: "Send message" }).click();
   const preview = page.getByRole("dialog", { name: "Send preview" });
   await expect(preview).toContainText("Selected passage");
-  await expect(preview).toContainText("local summary");
+  await expect(preview).toContainText("Includes a summary or extract of each chapter");
   await preview.getByRole("button", { name: "Cancel" }).click();
 });
 
@@ -263,7 +262,7 @@ test("Connected uses the chosen provider and explains a rejected API key", async
   });
   await openDesk(page);
   await openSettings(page);
-  await page.getByLabel("AI privacy").selectOption("connected");
+  await page.getByLabel("Where AI runs").selectOption("connected");
   await page.getByLabel("Model host").selectOption("openai");
   await page.getByLabel("Model name").fill("story");
   await page.getByLabel("API key", { exact: true }).fill("test-key");
@@ -271,7 +270,7 @@ test("Connected uses the chosen provider and explains a rejected API key", async
   await brainstorm(page);
   await page.getByRole("button", { name: "Plot", exact: true }).last().click();
   const preview = page.getByRole("dialog", { name: "Send preview" });
-  await expect(preview).toContainText("Connected · OpenAI API · story");
+  await expect(preview).toContainText("Your own account · OpenAI API · story");
   expect(key).toBe("");
   await preview.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Check your API key");
@@ -302,7 +301,7 @@ test("Pioneer imports into a new book and previews canon fill before saving a ca
   await page.getByLabel("Add to book").selectOption({ label: "New book" });
   await page.getByRole("button", { name: "Add to this book" }).click();
   await expect(page.getByText("Added the chapters to this book.")).toBeVisible();
-  await page.getByLabel("AI privacy").selectOption("vault");
+  await page.getByLabel("Where AI runs").selectOption("vault");
   await page.getByLabel("Model host").selectOption("ollama");
   await page.getByLabel("Model name").fill("story");
   await page.getByRole("button", { name: "World", exact: true }).click();
@@ -429,7 +428,7 @@ test("Writing chat lists Claude and ChatGPT and sends only to the selected appro
 }) => {
   await openDesk(page);
   await openSettings(page);
-  await page.getByLabel("AI privacy").selectOption("connected");
+  await page.getByLabel("Where AI runs").selectOption("connected");
   await page.getByLabel("Model host").selectOption("anthropic");
   await page.getByLabel("Model name").fill("claude-story");
   await page.getByLabel("API key", { exact: true }).fill("fake-claude-key");
@@ -515,7 +514,7 @@ test("Connected sends to Google Gemini with the saved key and maps conversation 
     };
   }[] = [];
   await page.route(
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse",
     async (route) => {
       const headers = {
         "access-control-allow-origin": "*",
@@ -532,9 +531,8 @@ test("Connected sends to Google Gemini with the saved key and maps conversation 
         body: route.request().postDataJSON(),
       });
       await route.fulfill({
-        status: 200,
-        headers,
-        json: {
+        headers: { ...headers, "content-type": "text/event-stream" },
+        body: `data: ${JSON.stringify({
           candidates: [
             {
               content: {
@@ -543,13 +541,13 @@ test("Connected sends to Google Gemini with the saved key and maps conversation 
               },
             },
           ],
-        },
+        })}\r\n\r\n`,
       });
     },
   );
   await openDesk(page);
   await openSettings(page);
-  await page.getByLabel("AI privacy").selectOption("connected");
+  await page.getByLabel("Where AI runs").selectOption("connected");
   await page.getByLabel("Model host").selectOption("gemini");
   await page.getByLabel("Model name").fill("gemini-2.5-flash");
   await page.getByLabel("API key", { exact: true }).fill("gemini-test-key");
@@ -560,7 +558,7 @@ test("Connected sends to Google Gemini with the saved key and maps conversation 
   await page.getByLabel("Message", { exact: true }).fill("How should the harbor scene end?");
   await page.getByRole("button", { name: "Send message" }).click();
   const preview = page.getByRole("dialog", { name: "Send preview" });
-  await expect(preview).toContainText("Connected · Gemini · gemini-2.5-flash");
+  await expect(preview).toContainText("Your own account · Gemini · gemini-2.5-flash");
   expect(calls).toHaveLength(0);
   await preview.getByRole("button", { name: "Send", exact: true }).click();
   const thread = page.getByRole("log");
@@ -592,7 +590,7 @@ test("Library imports a markdown guide, surfaces it in search as Library, and fe
 
   const sentBodies: string[] = [];
   await page.route(
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse",
     async (route) => {
       const headers = {
         "access-control-allow-origin": "*",
@@ -605,9 +603,8 @@ test("Library imports a markdown guide, surfaces it in search as Library, and fe
       }
       sentBodies.push(route.request().postData() ?? "");
       await route.fulfill({
-        status: 200,
-        headers,
-        json: {
+        headers: { ...headers, "content-type": "text/event-stream" },
+        body: `data: ${JSON.stringify({
           candidates: [
             {
               content: {
@@ -620,14 +617,14 @@ test("Library imports a markdown guide, surfaces it in search as Library, and fe
               },
             },
           ],
-        },
+        })}\r\n\r\n`,
       });
     },
   );
 
   await openDesk(page);
   await openSettings(page);
-  await page.getByLabel("AI privacy").selectOption("connected");
+  await page.getByLabel("Where AI runs").selectOption("connected");
   await page.getByLabel("Model host").selectOption("gemini");
   await page.getByLabel("Model name").fill("gemini-2.5-flash");
   await page.getByLabel("API key", { exact: true }).fill("gemini-library-key");
@@ -710,8 +707,7 @@ test("Pioneer drafts plot cards from chapters behind a preview and adds only acc
   await expect(page.getByText("Saved")).toBeVisible();
 
   await page.getByRole("button", { name: "Plot", exact: true }).click();
-  await page.getByRole("button", { name: "Draft cards from chapters" }).click();
-  await expect(page.getByText(/AI is off for this project/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Draft cards from chapters" })).toHaveCount(0);
   expect(packets).toHaveLength(0);
 
   await configureVault(page);
@@ -735,4 +731,230 @@ test("Pioneer drafts plot cards from chapters behind a preview and adds only acc
   await expect(drafts).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Rename plot line Arabella" })).toHaveCount(0);
   expect(packets).toHaveLength(1);
+});
+
+/** A stand-in for Ollama that writes a little, then waits until it is told to go on. */
+async function slowOllama(first: string, rest: string) {
+  const requests: { path: string; body: Record<string, unknown> }[] = [];
+  let release: () => void = () => undefined;
+  const server = createServer((request, response) => {
+    response.setHeader("access-control-allow-origin", "*");
+    response.setHeader("access-control-allow-headers", "*");
+    if (request.method === "OPTIONS") {
+      response.end();
+      return;
+    }
+    let raw = "";
+    request.on("data", (chunk) => (raw += chunk));
+    request.on("end", () => {
+      const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+      const at = request.url ?? "";
+      requests.push({ path: at, body });
+      const line = (value: unknown) => response.write(`${JSON.stringify(value)}\n`);
+      if (at === "/api/tags") {
+        response.setHeader("content-type", "application/json");
+        response.end(JSON.stringify({ models: [{ name: "story:8b" }, { name: "tiny:1b" }] }));
+      } else if (at === "/api/show") {
+        response.setHeader("content-type", "application/json");
+        response.end(JSON.stringify({ model_info: { "llama.context_length": 131072 } }));
+      } else if (!body.stream) {
+        response.setHeader("content-type", "application/json");
+        response.end(JSON.stringify({ message: { content: "ready" }, done: true }));
+      } else {
+        response.setHeader("content-type", "application/x-ndjson");
+        line({ message: { content: first }, done: false });
+        release = () => {
+          line({ message: { content: rest }, done: false });
+          line({ message: { content: "" }, done: true, done_reason: "length" });
+          response.end();
+        };
+      }
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(11434, "127.0.0.1", resolve));
+  return {
+    requests,
+    release: () => release(),
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  };
+}
+
+test("a model is picked and tested, and its reply is shown as it is written", async ({ page }) => {
+  const ollama = await slowOllama("Ada would ", "keep the lamp, because");
+  try {
+    await openDesk(page);
+    await openSettings(page);
+    await expect(page.getByLabel("Model host")).toHaveCount(0);
+    await page.getByLabel("Where AI runs").selectOption("vault");
+    await expect(page.getByLabel("Model host").locator("option")).toHaveText([
+      "None",
+      /Ollama/,
+      /LM Studio/,
+    ]);
+    await page.getByLabel("Model host").selectOption("ollama");
+    await expect(page.getByRole("button", { name: "Test the model" })).toBeDisabled();
+    await page.getByRole("button", { name: "Look for models" }).click();
+    await expect(page.getByText("2 models found.")).toBeVisible();
+    await page.getByLabel("Model", { exact: true }).selectOption("story:8b");
+    await page.getByRole("button", { name: "Test the model" }).click();
+    await expect(page.getByText(/^story:8b answered in/)).toBeVisible();
+    expect(JSON.stringify(ollama.requests.at(-1))).not.toContain("Scene");
+    await page.getByRole("switch", { name: "Show what will be sent", exact: true }).click();
+
+    await brainstorm(page);
+    const thread = page.getByRole("log");
+    const message = page.getByLabel("Message", { exact: true });
+    await message.fill("What would Ada keep?");
+    await page.getByRole("button", { name: "Send message" }).click();
+    await expect(thread).toContainText("Ada would");
+    await expect(page.getByRole("status")).toHaveText("Writing…");
+    ollama.release();
+    await expect(thread).toContainText("Ada would keep the lamp, because");
+    await expect(thread).toContainText("This reply was cut short. The model ran out of room.");
+    const chat = ollama.requests.at(-1)?.body as { options: { num_ctx: number } };
+    expect(chat.options.num_ctx).toBe(8192);
+
+    await page.getByRole("button", { name: "Continue the reply" }).click();
+    await expect(thread.getByText("Ada would", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(thread).toContainText("You stopped this reply.");
+    const sent = ollama.requests.at(-1)?.body as { messages: { role: string }[] };
+    expect(sent.messages.map(({ role }) => role)).toEqual(["system", "user", "assistant", "user"]);
+
+    await openSettings(page);
+    await page.getByLabel("Where AI runs").selectOption("connected");
+    await expect(page.getByLabel("Model host")).toHaveValue("");
+    await expect(page.getByLabel("Model host").locator("option")).toHaveText([
+      "None",
+      "Anthropic",
+      "OpenAI",
+      "Google Gemini",
+    ]);
+  } finally {
+    await ollama.close();
+  }
+});
+
+test("a chapter is summarized once, after a preview, and the summary goes with a book question", async ({
+  page,
+}) => {
+  const sent: string[] = [];
+  await page.route(local, async (route) => {
+    sent.push(route.request().postData() ?? "");
+    await route.fulfill({ json: { message: { content: "Ada guards the lamp until dawn." } } });
+  });
+  await openDesk(page);
+  await configureVault(page);
+  await writing(page);
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.insertText("Ada kept the lantern burning against the wind. ".repeat(40));
+  await expect(page.getByText(/· Saved$/)).toBeVisible();
+  await brainstorm(page);
+  await page.getByLabel("Manuscript scope").selectOption("book");
+  await expect(page.getByText(/sees only the opening, middle, and end of 1 chapter/)).toBeVisible();
+  await page.getByRole("button", { name: "Write summaries (1)" }).click();
+  const preview = page.getByRole("dialog", { name: "Summary preview" });
+  await expect(preview).toContainText("The full text of 1 chapter to Ollama · story, in 1 request");
+  await expect(preview.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await screenshot(page, "summary-preview");
+  await preview.getByRole("button", { name: "Cancel" }).click();
+  await expect(preview).toHaveCount(0);
+  expect(sent).toHaveLength(0);
+
+  await page.getByRole("button", { name: "Write summaries (1)" }).click();
+  await preview.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByText("1 summary written.")).toBeVisible();
+  await expect(page.getByText("Every chapter in scope has a summary.")).toBeVisible();
+  expect(sent).toHaveLength(1);
+
+  await page.getByLabel("Message", { exact: true }).fill("What does Ada do?");
+  await page.getByRole("button", { name: "Send message" }).click();
+  const send = page.getByRole("dialog", { name: "Send preview" });
+  await expect(send).toContainText("Chapter 1 (summary)");
+  await expect(send).toContainText("Ada guards the lamp until dawn.");
+  await send.getByRole("button", { name: "Cancel" }).click();
+
+  await writing(page);
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.insertText("Then the lamp went out.");
+  await expect(page.getByText(/· Saved$/)).toBeVisible();
+  await brainstorm(page);
+  await page.getByLabel("Manuscript scope").selectOption("book");
+  await expect(page.getByRole("button", { name: "Update summaries (1)" })).toBeVisible();
+  expect(sent).toHaveLength(1);
+});
+
+test("chat suggests edits that change the scene only when each one is accepted", async ({
+  page,
+}) => {
+  const sent: { system: string; user: string }[] = [];
+  const replies = [
+    {
+      note: "Tightened the opening.",
+      edits: [
+        { find: "came down the hill", replace: "stumbled down the hill" },
+        // Straight quotes, where the scene has curly ones.
+        { find: '"Wait," she said.', replace: '"Wait."' },
+        { find: "words that are not there", replace: "anything" },
+      ],
+    },
+    { note: "Shorter still.", edits: [{ find: "The rain was cold.", replace: "" }] },
+  ];
+  await page.route(local, async (route) => {
+    const { messages } = route.request().postDataJSON();
+    sent.push({ system: messages[0].content, user: messages.at(-1).content });
+    await route.fulfill({ json: { message: { content: JSON.stringify(replies.shift()) } } });
+  });
+  await openDesk(page);
+  await configureVault(page);
+  await writing(page);
+  const manuscript = page.getByRole("textbox", { name: "Manuscript" });
+  await manuscript.click();
+  await page.keyboard.insertText("Maeve came down the hill. “Wait,” she said. The rain was cold.");
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const drawer = page.getByRole("complementary", { name: "Writing chat" });
+  await drawer.getByLabel("Message", { exact: true }).fill("Tighten this.");
+  // Not saved yet: the last words typed must still reach the model.
+  await drawer.getByRole("button", { name: "Suggest edits" }).click();
+  const preview = page.getByRole("dialog", { name: "Send preview" });
+  await expect(preview).toContainText("The rain was cold.");
+  await preview.getByText("Instructions sent with it").click();
+  await expect(preview).toContainText("Make only the changes the writer asks for");
+  await screenshot(page, "edit-preview");
+  await preview.getByRole("button", { name: "Send", exact: true }).click();
+
+  const card = drawer.getByRole("article", { name: "Revision: Tighten this." });
+  await expect(card).toContainText("From Ollama · story");
+  // Not in the margin as well, while the chat is open.
+  await expect(page.getByRole("article", { name: /^Revision/ })).toHaveCount(1);
+  await expect(drawer).toContainText("Tightened the opening. 2 changes suggested for Scene 1.");
+  await expect(drawer).toContainText("1 change left out");
+  await expect(manuscript).toContainText("Maeve came down the hill.");
+  await screenshot(page, "edit-suggestions");
+
+  await card.getByRole("button", { name: "Accept change 1" }).click();
+  await expect(manuscript).toContainText("Maeve stumbled down the hill.");
+  await expect(manuscript).toContainText("“Wait,” she said.");
+  await expect(drawer).toContainText("A snapshot of the earlier text is in Versions.");
+
+  // A retry sets aside what was still open, and keeps what was accepted.
+  await drawer.getByRole("button", { name: "Retry last reply" }).click();
+  await expect(preview).toContainText("Maeve stumbled down the hill.");
+  await preview.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(drawer).toContainText("Shorter still. 1 change suggested");
+  await card.getByRole("button", { name: "Accept all" }).click();
+  await expect(manuscript).toHaveText("Maeve stumbled down the hill. “Wait,” she said. ");
+  await expect(card.getByRole("button")).toHaveCount(0);
+  expect(sent).toHaveLength(2);
+  expect(sent[0]?.user).toBe("Suggest edits\nTighten this.");
+
+  await drawer.getByRole("button", { name: "Close chat" }).click();
+  await expect(page.getByRole("article", { name: /^Revision/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Versions", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Before a suggested revision/ })).toHaveCount(2);
 });

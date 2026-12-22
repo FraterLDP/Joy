@@ -14,38 +14,12 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  emptyBookCompile,
-  emptyCompile,
-  matterFrom,
-  normalizeCompile,
-  type BookCompile,
-  type CompileFile,
-} from "@/data/compile";
-import {
-  applyPreset,
-  bookToPdf,
-  COMPILE_PRESETS,
-  presetById,
-  type ManuscriptOptions,
-} from "@/data/exportBook";
-import { BOOK_TYPEFACES } from "@/data/bookFonts";
-import {
-  COVER_PAPERS,
-  coverGuidePdf,
-  coverSize,
-  pdfPageCount,
-  type CoverPaper,
-} from "@/data/coverSize";
-import { INTERIOR_STYLES } from "@/data/interior";
-import { PRINT_TRIMS } from "@/data/printBook";
+import { useMemo, useRef, useState } from "react";
 import { childrenOf, planMove } from "@/data/tree";
 import type { NodeMeta } from "@/data/types";
-import { projectApi } from "@/persistence/api";
-import { usePreflightBook } from "@/state/preflight";
-import { useStyleReport } from "@/state/styleReport";
 import { useProject } from "@/state/project";
+import { usePublish } from "@/state/publish";
+import { useUi } from "@/state/ui";
 import { useVersionImport, VERSION_FILES } from "@/state/versionImport";
 
 const childKind: Record<string, string | undefined> = {
@@ -72,10 +46,7 @@ export function BinderTree() {
   const splitScene = useProject((state) => state.splitScene);
   const mergeScene = useProject((state) => state.mergeScene);
   const duplicateNode = useProject((state) => state.duplicateNode);
-  const exportBook = useProject((state) => state.exportBook);
   const editChapter = useProject((state) => state.editChapter);
-  const path = useProject((state) => state.opened?.path ?? "");
-  const [compile, setCompile] = useState<CompileFile>(emptyCompile());
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const open = useMemo(() => {
@@ -84,29 +55,6 @@ export function BinderTree() {
     );
     return ids;
   }, [nodes, closed]);
-
-  useEffect(() => {
-    if (!path) return;
-    let active = true;
-    void projectApi()
-      .then((api) => api.loadCompile(path))
-      .then((file) => {
-        if (active) setCompile(file);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [path]);
-
-  function saveCompile(bookId: string, book: BookCompile) {
-    const next = normalizeCompile({ books: { ...compile.books, [bookId]: book } });
-    setCompile(next);
-    if (!path) return;
-    void projectApi()
-      .then((api) => api.writeCompile(path, next))
-      .catch(() => undefined);
-  }
 
   const rows = useMemo(() => flatten(nodes, open), [nodes, open]);
   const sensors = useSensors(
@@ -176,9 +124,10 @@ export function BinderTree() {
                       : `Book ${count}`;
                 void createNode(node.id, kind, title);
               }}
-              bookCompile={compile.books[node.id] ?? emptyBookCompile()}
-              onCompile={(book) => saveCompile(node.id, book)}
-              onExport={(format, options) => void exportBook(node.id, format, options)}
+              onPublish={() => {
+                usePublish.setState({ bookId: node.id });
+                useUi.getState().setSection("publish");
+              }}
               onAskDelete={() => setConfirmId(node.id)}
               onDelete={() => {
                 setConfirmId(null);
@@ -216,9 +165,7 @@ function TreeRow({
   onSelect,
   onRename,
   onAdd,
-  bookCompile,
-  onCompile,
-  onExport,
+  onPublish,
   onAskDelete,
   onDelete,
   onSplit,
@@ -236,9 +183,7 @@ function TreeRow({
   onSelect: () => void;
   onRename: (title: string) => void;
   onAdd: () => void;
-  bookCompile: BookCompile;
-  onCompile: (book: BookCompile) => void;
-  onExport: (format: "md" | "docx" | "epub" | "pdf", options: ManuscriptOptions) => void;
+  onPublish: () => void;
   onAskDelete: () => void;
   onDelete: () => void;
   onSplit: () => void;
@@ -339,36 +284,9 @@ function TreeRow({
               </button>
             ) : null}
             {node.kind === "book" ? (
-              <BookCompileFields
-                bookId={node.id}
-                book={bookCompile}
-                onChange={onCompile}
-                onExport={(format) =>
-                  onExport(format, {
-                    penName: bookCompile.penName,
-                    sceneBreaks: bookCompile.sceneBreaks,
-                    chapterHeadings: bookCompile.chapterHeadings,
-                    frontMatter: bookCompile.frontMatter,
-                    page: bookCompile.page,
-                    sceneBreakMark: bookCompile.sceneBreakMark,
-                    matter: matterFrom(bookCompile),
-                    interior:
-                      bookCompile.interior === "novel" || bookCompile.interior === "compact"
-                        ? bookCompile.interior
-                        : "plain",
-                    bodyFont: bookCompile.bodyFont,
-                    headingFont: bookCompile.headingFont,
-                    print: bookCompile.trim
-                      ? {
-                          trim: bookCompile.trim,
-                          widthIn: bookCompile.customWidth,
-                          heightIn: bookCompile.customHeight,
-                          bleed: bookCompile.bleed,
-                        }
-                      : undefined,
-                  })
-                }
-              />
+              <button type="button" onClick={(event) => closeMenu(event, onPublish)}>
+                Publish…
+              </button>
             ) : null}
             {node.kind === "scene" ? (
               <>
@@ -424,378 +342,6 @@ function TreeRow({
         ) : null}
       </div>
     </div>
-  );
-}
-
-function BookCompileFields({
-  bookId,
-  book,
-  onChange,
-  onExport,
-}: {
-  bookId: string;
-  book: BookCompile;
-  onChange: (book: BookCompile) => void;
-  onExport: (format: "md" | "docx" | "epub" | "pdf") => void;
-}) {
-  const [coverPages, setCoverPages] = useState("");
-  const [coverPaper, setCoverPaper] = useState<CoverPaper>("white");
-  const [coverBleed, setCoverBleed] = useState(true);
-  const [coverNote, setCoverNote] = useState("");
-  const trim =
-    book.trim && book.trim !== "custom"
-      ? PRINT_TRIMS[book.trim]
-      : book.trim === "custom"
-        ? { width: book.customWidth, height: book.customHeight }
-        : null;
-  const cover = trim
-    ? coverSize({
-        paper: coverPaper,
-        pageCount: Number(coverPages),
-        trimWidthIn: trim.width,
-        trimHeightIn: trim.height,
-        bleed: coverBleed,
-      })
-    : null;
-  const choosePreset = (id: string) => {
-    const preset = presetById(id);
-    if (!preset) {
-      onChange({ ...book, preset: "" });
-      return;
-    }
-    const applied = applyPreset(preset, {
-      penName: book.penName,
-      sceneBreaks: book.sceneBreaks,
-      chapterHeadings: book.chapterHeadings,
-      frontMatter: book.frontMatter,
-      matter: matterFrom(book),
-    });
-    onChange({
-      ...book,
-      preset: preset.id,
-      sceneBreaks: applied.sceneBreaks,
-      chapterHeadings: applied.chapterHeadings,
-      frontMatter: applied.frontMatter,
-      page: applied.page ?? "letter",
-      sceneBreakMark: applied.sceneBreakMark ?? "#",
-      trim: preset.id === "print" ? "6x9" : book.trim,
-    });
-  };
-  return (
-    <>
-      <label className="field">
-        Compile preset
-        <select
-          aria-label="Compile preset"
-          value={book.preset}
-          onChange={(event) => choosePreset(event.target.value)}
-        >
-          <option value="">Custom</option>
-          {COMPILE_PRESETS.map((preset) => (
-            <option key={preset.id} value={preset.id}>
-              {preset.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {book.preset ? (
-        <p className="quiet">
-          {COMPILE_PRESETS.find((preset) => preset.id === book.preset)?.detail}
-        </p>
-      ) : null}
-      <label className="field">
-        Pen name
-        <input
-          aria-label="Pen name"
-          value={book.penName}
-          onChange={(event) => onChange({ ...book, penName: event.target.value })}
-        />
-      </label>
-      <label className="quiet">
-        <input
-          type="checkbox"
-          checked={book.sceneBreaks}
-          onChange={(event) => onChange({ ...book, preset: "", sceneBreaks: event.target.checked })}
-        />{" "}
-        Scene breaks
-      </label>
-      <label className="quiet">
-        <input
-          type="checkbox"
-          checked={book.chapterHeadings}
-          onChange={(event) =>
-            onChange({ ...book, preset: "", chapterHeadings: event.target.checked })
-          }
-        />{" "}
-        Chapter headings
-      </label>
-      <label className="quiet">
-        <input
-          type="checkbox"
-          checked={book.frontMatter}
-          onChange={(event) => onChange({ ...book, preset: "", frontMatter: event.target.checked })}
-        />{" "}
-        Title page
-      </label>
-      <label className="field">
-        Interior
-        <select
-          aria-label="Interior"
-          value={book.interior || "plain"}
-          onChange={(event) =>
-            onChange({
-              ...book,
-              interior: event.target.value as BookCompile["interior"],
-            })
-          }
-        >
-          {INTERIOR_STYLES.map((style) => (
-            <option key={style.id} value={style.id}>
-              {style.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {INTERIOR_STYLES.find((style) => style.id === (book.interior || "plain"))?.detail ? (
-        <p className="quiet">
-          {INTERIOR_STYLES.find((style) => style.id === (book.interior || "plain"))?.detail}
-        </p>
-      ) : null}
-      <label className="field">
-        Body font
-        <select
-          aria-label="Body font"
-          value={book.bodyFont || "literata"}
-          onChange={(event) => onChange({ ...book, bodyFont: event.target.value })}
-        >
-          {BOOK_TYPEFACES.map((face) => (
-            <option key={face.id} value={face.id}>
-              {face.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="field">
-        Heading font
-        <select
-          aria-label="Heading font"
-          value={book.headingFont || "source-sans-3"}
-          onChange={(event) => onChange({ ...book, headingFont: event.target.value })}
-        >
-          {BOOK_TYPEFACES.map((face) => (
-            <option key={face.id} value={face.id}>
-              {face.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p className="quiet">Print PDF and EPUB. The manuscript page stays monospace.</p>
-      <label className="field">
-        Print trim
-        <select
-          aria-label="Print trim"
-          value={book.trim}
-          onChange={(event) =>
-            onChange({
-              ...book,
-              trim: event.target.value as BookCompile["trim"],
-            })
-          }
-        >
-          <option value="">Manuscript page</option>
-          {Object.entries(PRINT_TRIMS).map(([id, trim]) => (
-            <option key={id} value={id}>
-              {trim.label}
-            </option>
-          ))}
-          <option value="custom">Custom</option>
-        </select>
-      </label>
-      {book.trim === "custom" ? (
-        <>
-          <label className="field">
-            Width, inches
-            <input
-              aria-label="Trim width in inches"
-              type="number"
-              min={4}
-              max={8.5}
-              step={0.01}
-              value={book.customWidth || ""}
-              onChange={(event) => onChange({ ...book, customWidth: Number(event.target.value) })}
-            />
-          </label>
-          <label className="field">
-            Height, inches
-            <input
-              aria-label="Trim height in inches"
-              type="number"
-              min={6}
-              max={11.5}
-              step={0.01}
-              value={book.customHeight || ""}
-              onChange={(event) => onChange({ ...book, customHeight: Number(event.target.value) })}
-            />
-          </label>
-        </>
-      ) : null}
-      <button
-        type="button"
-        onClick={(event) => closeMenu(event, () => usePreflightBook.getState().open(bookId))}
-      >
-        Check before export
-      </button>
-      <button
-        type="button"
-        onClick={(event) => closeMenu(event, () => useStyleReport.getState().open(bookId))}
-      >
-        Style report
-      </button>
-      <label className="quiet">
-        <input
-          type="checkbox"
-          checked={book.bleed}
-          onChange={(event) => onChange({ ...book, bleed: event.target.checked })}
-        />{" "}
-        Bleed (0.125 in)
-      </label>
-      <details>
-        <summary>Front and back pages</summary>
-        {(
-          [
-            ["dedication", "Dedication"],
-            ["copyright", "Copyright"],
-            ["acknowledgments", "Acknowledgments"],
-            ["about", "About the author"],
-            ["alsoBy", "Also by"],
-          ] as const
-        ).map(([key, label]) => (
-          <label className="field" key={key}>
-            {label}
-            <textarea
-              aria-label={label}
-              rows={2}
-              value={book[key]}
-              onChange={(event) => onChange({ ...book, [key]: event.target.value })}
-            />
-          </label>
-        ))}
-      </details>
-      <details>
-        <summary>Cover size</summary>
-        <label className="field">
-          Paper
-          <select
-            aria-label="Cover paper"
-            value={coverPaper}
-            onChange={(event) => setCoverPaper(event.target.value as CoverPaper)}
-          >
-            {COVER_PAPERS.map((paper) => (
-              <option key={paper.id} value={paper.id}>
-                {paper.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          Page count
-          <input
-            aria-label="Cover page count"
-            type="number"
-            min={1}
-            value={coverPages}
-            onChange={(event) => setCoverPages(event.target.value)}
-          />
-        </label>
-        <label className="quiet">
-          <input
-            type="checkbox"
-            checked={coverBleed}
-            aria-label="Cover bleed"
-            onChange={(event) => setCoverBleed(event.target.checked)}
-          />{" "}
-          Cover bleed (0.125 in)
-        </label>
-        <button
-          type="button"
-          onClick={() => {
-            void (async () => {
-              const opened = useProject.getState().opened;
-              if (!opened || !book.trim) {
-                setCoverNote("Pick a print trim to count the print PDF.");
-                return;
-              }
-              setCoverNote("Counting pages…");
-              const exported = await (await projectApi()).readBook(opened.path, bookId);
-              const bytes = await bookToPdf(exported, {
-                penName: book.penName,
-                sceneBreaks: book.sceneBreaks,
-                chapterHeadings: book.chapterHeadings,
-                frontMatter: book.frontMatter,
-                page: book.page,
-                sceneBreakMark: book.sceneBreakMark,
-                matter: matterFrom(book),
-                interior:
-                  book.interior === "novel" || book.interior === "compact"
-                    ? book.interior
-                    : "plain",
-                bodyFont: book.bodyFont,
-                headingFont: book.headingFont,
-                print: {
-                  trim: book.trim,
-                  widthIn: book.customWidth,
-                  heightIn: book.customHeight,
-                  bleed: book.bleed,
-                },
-              });
-              const count = await pdfPageCount(bytes);
-              setCoverPages(String(count));
-              setCoverNote("");
-            })();
-          }}
-        >
-          Use the print page count
-        </button>
-        {cover ? (
-          <p className="quiet">
-            Spine {cover.spineIn.toFixed(3)} in ({cover.spineMm.toFixed(2)} mm, {cover.spinePx} px).
-            Full cover {cover.widthIn.toFixed(3)} × {cover.heightIn.toFixed(3)} in (
-            {cover.widthMm.toFixed(1)} × {cover.heightMm.toFixed(1)} mm, {cover.widthPx} ×{" "}
-            {cover.heightPx} px at 300 dpi).
-            {cover.spineText
-              ? " Spine text is allowed."
-              : " Fewer than 79 pages, so no spine text."}
-          </p>
-        ) : (
-          <p className="quiet">Pick a trim and a page count. KDP covers use 0.125 in of bleed.</p>
-        )}
-        {coverNote ? <p className="quiet">{coverNote}</p> : null}
-        <button
-          type="button"
-          disabled={!cover}
-          onClick={() => {
-            if (!cover) return;
-            void (async () => {
-              const bytes = await coverGuidePdf(cover);
-              const api = await projectApi();
-              const dest = await api.pickSave("cover-guide.pdf");
-              if (dest) await api.writeExportFile(dest, bytes);
-            })();
-          }}
-        >
-          Save cover guide
-        </button>
-      </details>
-      {(["md", "docx", "epub", "pdf"] as const).map((format) => (
-        <button
-          key={format}
-          type="button"
-          onClick={(event) => closeMenu(event, () => onExport(format))}
-        >
-          Export {format === "md" ? "Markdown" : format.toUpperCase()}
-        </button>
-      ))}
-    </>
   );
 }
 

@@ -211,7 +211,7 @@ describe("Claude Desktop connector", () => {
       method: "tools/call",
       params: { name: "get_binder" },
     }) as { result: { content: { text: string }[] } };
-    expect(reply.result.content[0].text).toContain("Sanctuary");
+    expect(reply.result.content[0].text).toContain("Never use AI");
   });
 
   it("reads Windows line endings and a byte order mark", () => {
@@ -233,7 +233,7 @@ describe("Claude Desktop connector", () => {
       manifest,
       JSON.stringify({ name: "Hallowed Veil", ai: { sealedChapters: ["c1"] } }),
     );
-    const sealed = "Sealed in Sanctuary";
+    const sealed = "Set to Never use AI";
     expect(textOf(call(root, true, "get_chapter", { id: "c1" }))).toContain(sealed);
     expect(textOf(call(root, true, "get_chapter", { id: "c1" }))).not.toContain("Maeve");
     expect(textOf(call(root, true, "get_scene", { id: "sc1" }))).not.toContain("Maeve");
@@ -251,6 +251,6 @@ describe("Claude Desktop connector", () => {
     writeFileSync(manifest, JSON.stringify({ name: "Hallowed Veil", ai: { sanctuary: true } }));
     const blocked = call(root, true, "get_binder");
     expect(blocked.result.isError).toBe(true);
-    expect(textOf(blocked)).toContain("Sanctuary");
+    expect(textOf(blocked)).toContain("Never use AI");
   });
 });

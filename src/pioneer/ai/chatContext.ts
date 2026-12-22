@@ -2,7 +2,7 @@ import { sceneAllowed, selectById, type PacketSource } from "@/data/aiPolicy";
 import type { LibraryDoc } from "@/data/library";
 import type { NodeMeta, OpenedProject, ProjectAi, SceneContent } from "@/data/types";
 import { projectApi } from "@/persistence/api";
-import { readSummary, saveSummary } from "./chatStorage";
+import { readSummary } from "./chatStorage";
 
 export const LIBRARY_CHUNK_MIN_WORDS = 300;
 export const LIBRARY_CHUNK_TARGET_WORDS = 380;
@@ -61,7 +61,20 @@ export function contextScenes(
       if (scope === "book") return book.id === activeBook?.id;
       return activeSeriesId !== null && book.parentId === activeSeriesId;
     })
-    .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
+    .sort((a, b) => {
+      // Story order: book, then chapter, then scene.
+      const [chapterA, chapterB] = [byId.get(a.parentId ?? ""), byId.get(b.parentId ?? "")];
+      const [bookA, bookB] = [
+        byId.get(chapterA?.parentId ?? ""),
+        byId.get(chapterB?.parentId ?? ""),
+      ];
+      return byOrder(bookA, bookB) || byOrder(chapterA, chapterB) || byOrder(a, b);
+    });
+}
+
+function byOrder(a: NodeMeta | undefined, b: NodeMeta | undefined): number {
+  if (!a || !b || a.id === b.id) return 0;
+  return a.order - b.order || a.title.localeCompare(b.title) || a.id.localeCompare(b.id);
 }
 
 export function contextPlan(
@@ -121,7 +134,8 @@ function keywords(text: string) {
   );
 }
 
-function summarize(body: string) {
+/** Stands in for a chapter that has no summary yet. */
+function extract(body: string) {
   const paragraphs = body
     .split(/\n\s*\n/)
     .map((line) => line.replace(/\s+/g, " ").trim())
@@ -138,6 +152,53 @@ function summarize(body: string) {
     .join(" … ");
 }
 
+export interface ChapterText {
+  id: string;
+  title: string;
+  body: string;
+  /** Changes when the chapter's text does. */
+  digest: string;
+}
+
+/** Shorter than a summary would be, so the chapter is sent as it is. */
+export function isShort(body: string): boolean {
+  return body.length <= 1200;
+}
+
+/** The text of each chapter in scope, in story order, without sealed or empty ones. */
+export async function chapterTexts(
+  project: OpenedProject,
+  live: SceneContent | null,
+  scenes: NodeMeta[],
+  signal: AbortSignal,
+  sealedChapterIds: string[] = [],
+): Promise<ChapterText[]> {
+  const api = await projectApi();
+  const sealed = new Set(sealedChapterIds);
+  const parts = new Map<string, string[]>();
+  for (const scene of scenes) {
+    signal.throwIfAborted();
+    if (!scene.parentId || sealed.has(scene.parentId)) continue;
+    const { body } = live?.id === scene.id ? live : await api.readScene(project.path, scene.id);
+    if (!body.trim()) continue;
+    const chapter = parts.get(scene.parentId) ?? [];
+    chapter.push(`${scene.title}\n${body}`);
+    parts.set(scene.parentId, chapter);
+  }
+  const chapters: ChapterText[] = [];
+  for (const [id, texts] of parts) {
+    signal.throwIfAborted();
+    const body = texts.join("\n\n");
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
+    const digest = Array.from(new Uint8Array(hash), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
+    const title = project.nodes.find((node) => node.id === id)?.title ?? "Chapter";
+    chapters.push({ id, title, body, digest });
+  }
+  return chapters;
+}
+
 export async function manuscriptContext(
   project: OpenedProject,
   live: SceneContent | null,
@@ -150,48 +211,47 @@ export async function manuscriptContext(
   const api = await projectApi();
   const sealed = new Set(sealedChapterIds);
   const documents: PacketSource["scenes"] = [];
-  const chapters = new Map<string, string[]>();
-  for (const scene of scenes) {
-    signal.throwIfAborted();
-    if (scene.parentId && sealed.has(scene.parentId)) continue;
-    const body = (live?.id === scene.id ? live : await api.readScene(project.path, scene.id)).body;
-    if (scope === "scene" || scope === "chapter") {
+  if (scope === "scene" || scope === "chapter") {
+    for (const scene of scenes) {
+      signal.throwIfAborted();
+      if (scene.parentId && sealed.has(scene.parentId)) continue;
+      const { body } = live?.id === scene.id ? live : await api.readScene(project.path, scene.id);
       documents.push({
         id: scene.id,
         title: scene.title,
         body,
         chapterId: scene.parentId ?? undefined,
       });
-    } else if (scene.parentId) {
-      const parts = chapters.get(scene.parentId) ?? [];
-      parts.push(`${scene.title}\n${body}`);
-      chapters.set(scene.parentId, parts);
     }
+    return documents;
   }
-  if (!chapters.size) return documents;
 
   const terms = keywords(question);
   const ranked: { id: string; title: string; body: string; score: number }[] = [];
-  for (const [id, parts] of chapters) {
+  for (const { id, title, body, digest } of await chapterTexts(
+    project,
+    live,
+    scenes,
+    signal,
+    sealedChapterIds,
+  )) {
     signal.throwIfAborted();
-    if (sealed.has(id)) continue;
-    const title = project.nodes.find((node) => node.id === id)?.title ?? "Chapter";
-    const body = parts.join("\n\n");
-    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
-    const digest = Array.from(new Uint8Array(hash), (byte) =>
-      byte.toString(16).padStart(2, "0"),
-    ).join("");
-    signal.throwIfAborted();
-    const existing = await readSummary(project.path, id);
-    const text = existing?.digest === digest ? existing.text : summarize(body);
-    if (existing?.digest !== digest) {
-      signal.throwIfAborted();
-      await saveSummary(project.path, id, { digest, text });
-    }
     const search = `${title} ${body}`.toLowerCase();
     const score = terms.filter((term) => search.includes(term)).length;
     ranked.push({ id, title, body, score });
-    documents.push({ id, title: `${title} (local summary)`, body: text, chapterId: id });
+    const summary = isShort(body) ? null : await readSummary(project.path, id);
+    documents.push({
+      id,
+      chapterId: id,
+      ...(isShort(body)
+        ? { title, body }
+        : summary?.model
+          ? {
+              title: `${title} (${summary.digest === digest ? "summary" : "summary from before its latest changes"})`,
+              body: summary.text,
+            }
+          : { title: `${title} (opening, middle, and end only)`, body: extract(body) }),
+    });
   }
 
   const currentChapter = scenes.find((scene) => scene.id === live?.id)?.parentId;
@@ -199,14 +259,18 @@ export async function manuscriptContext(
     (a, b) =>
       b.score - a.score || Number(b.id === currentChapter) - Number(a.id === currentChapter),
   );
-  const relevant = ranked.slice(0, 2).map(({ id, title, body }) => {
-    if (body.length <= 12_000) return { id, title, body };
-    const lower = body.toLowerCase();
-    const matches = terms.map((term) => lower.indexOf(term)).filter((index) => index >= 0);
-    const center = matches.length ? Math.min(...matches) : 0;
-    const start = Math.min(Math.max(0, center - 3000), body.length - 12_000);
-    return { id, title: `${title} (excerpt)`, body: body.slice(start, start + 12_000) };
-  });
+  // A short chapter is already there in full.
+  const relevant = ranked
+    .filter(({ body }) => !isShort(body))
+    .slice(0, 2)
+    .map(({ id, title, body }) => {
+      if (body.length <= 12_000) return { id, title, body };
+      const lower = body.toLowerCase();
+      const matches = terms.map((term) => lower.indexOf(term)).filter((index) => index >= 0);
+      const center = matches.length ? Math.min(...matches) : 0;
+      const start = Math.min(Math.max(0, center - 3000), body.length - 12_000);
+      return { id, title: `${title} (excerpt)`, body: body.slice(start, start + 12_000) };
+    });
   return [...documents, ...relevant];
 }
 

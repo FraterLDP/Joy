@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { focusComplete, lastLine, repeatedNewNames, type FocusSession } from "./focus";
+import { focusComplete, lastLine, type FocusSession } from "./focus";
 
 const session = (end: FocusSession["end"], target: number): FocusSession => ({
   mode: "drafting",
@@ -18,11 +18,7 @@ describe("focus", () => {
     expect(focusComplete(session("manual", 1), 9999, 999999)).toBe(false);
   });
 
-  it("reads the last written line and offers a name only after it repeats", () => {
+  it("reads the last written line", () => {
     expect(lastLine("First.\n\nShe kept the lamp.")).toBe("She kept the lamp.");
-    expect(repeatedNewNames("Ada came. Ada left. Ada waited.", [])).toEqual(["Ada"]);
-    expect(
-      repeatedNewNames("Ada came. Ada left.", [{ id: "1", name: "Ada", aliases: [] }]),
-    ).toEqual([]);
   });
 });

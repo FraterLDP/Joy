@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { currentKey, prepareAsk, rememberKey, sendPacket, type AiPacket } from "@joy/ai";
-import { selectById } from "@/data/aiPolicy";
+import { cutNote, selectById, type AiReply } from "@/data/aiPolicy";
 import {
   FILL_SYSTEM,
   applyToEntry,
@@ -243,7 +243,7 @@ export const useCanonFill = create<FillState>((set, get) => {
         );
         if (allowed.length > 0 && chapters.length === 0) {
           set({
-            message: `Sanctuary seals ${allowed[0]?.chapterTitle ?? "that chapter"}. That chapter is not sent.`,
+            message: `${allowed[0]?.chapterTitle ?? "That chapter"} is set to Never use AI. It is not sent.`,
           });
           return;
         }
@@ -379,9 +379,9 @@ export const useCanonFill = create<FillState>((set, get) => {
           json: true,
           contextTokens: local ? 16_384 : undefined,
         };
-        let answer = "";
+        let reply: AiReply;
         try {
-          answer = await sendPacket(packet, {
+          reply = await sendPacket(packet, {
             host: now.host,
             model: now.model,
             apiKey,
@@ -401,11 +401,14 @@ export const useCanonFill = create<FillState>((set, get) => {
         if (get().controller !== controller) return;
         if (stale()) return;
         const parsed = parseProposals(
-          answer,
+          reply.text,
           useWorld.getState().bundle.templates,
           chunk.chapterTitle,
         );
-        if (parsed.problem) set({ problems: [...get().problems, `${label}: ${parsed.problem}`] });
+        const problem = reply.cut
+          ? `${cutNote(reply.cut)} Some cards may be missing.`
+          : parsed.problem;
+        if (problem) set({ problems: [...get().problems, `${label}: ${problem}`] });
         done += 1;
         await commit(tidy(mergeProposals(get().proposals, parsed.proposals), get().dismissed), {
           progress: { done, total: plan.chunks.length, label },

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { currentKey, prepareAsk, rememberKey, sendPacket, type AiPacket } from "@joy/ai";
-import { selectById } from "@/data/aiPolicy";
+import { cutNote, selectById, type AiReply } from "@/data/aiPolicy";
 import { chaptersInOrder, chunkChapters, chunkLabel, type ChapterText } from "@/data/canonFill";
 import type { Plotline } from "@/data/plot";
 import {
@@ -81,9 +81,10 @@ async function loadChapters(bookId: string): Promise<ChapterText[]> {
 
 /** Say why drafting is off in the words of the plot desk, and where to change it. */
 export function blockedReason(ai: ProjectAi, reason: string): string {
-  if (ai.sanctuary) return "Sanctuary seals this project, so drafting cards with AI is off.";
+  if (ai.sanctuary)
+    return "This book is set to Never use AI, so cards can't be drafted from chapters.";
   if (ai.privacy === "off")
-    return "AI is off for this project. Turn on Vault or Connected in Settings, under AI, to draft cards from chapters.";
+    return "AI is off for this book. Turn it on in Settings, under AI, to draft cards from chapters.";
   return reason;
 }
 
@@ -159,7 +160,7 @@ export const usePlotFill = create<PlotFillState>((set, get) => {
         );
         if (allowed.length > 0 && chapters.length === 0) {
           set({
-            message: `Sanctuary seals ${allowed[0]?.chapterTitle ?? "that chapter"}. That chapter is not sent.`,
+            message: `${allowed[0]?.chapterTitle ?? "That chapter"} is set to Never use AI. It is not sent.`,
           });
           return;
         }
@@ -273,9 +274,9 @@ export const usePlotFill = create<PlotFillState>((set, get) => {
           json: true,
           contextTokens: local ? 16_384 : undefined,
         };
-        let answer = "";
+        let reply: AiReply;
         try {
-          answer = await sendPacket(packet, {
+          reply = await sendPacket(packet, {
             host: now.host,
             model: now.model,
             apiKey,
@@ -294,8 +295,11 @@ export const usePlotFill = create<PlotFillState>((set, get) => {
         }
         if (get().controller !== controller) return;
         if (stale()) return;
-        const parsed = parsePlotProposals(answer, chunk, plan.fallbackLine);
-        if (parsed.problem) set({ problems: [...get().problems, `${label}: ${parsed.problem}`] });
+        const parsed = parsePlotProposals(reply.text, chunk, plan.fallbackLine);
+        const problem = reply.cut
+          ? `${cutNote(reply.cut)} Some cards may be missing.`
+          : parsed.problem;
+        if (problem) set({ problems: [...get().problems, `${label}: ${problem}`] });
         done += 1;
         await commit(mergePlotProposals(get().proposals, parsed.proposals), {
           progress: { done, total: plan.chunks.length, label },

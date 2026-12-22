@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractCandidates, readManuscript } from "./extract";
+import { extractCandidates, repeatedNewNames, readManuscript } from "./extract";
 
 const names = (text: string) => extractCandidates(text).map((candidate) => candidate.name);
 
@@ -123,4 +123,35 @@ it("leaves Hope, God and Sunday out, and any word the writer has set aside", () 
     ["Fortune"],
   );
   expect(reading.characters.map((candidate) => candidate.name)).toEqual(["Ada"]);
+});
+
+describe("names that keep returning", () => {
+  const text = [
+    "“You're late,” she said. You're always late. You're never sorry.",
+    "The boats came in. The boats went out. The tide turned. They waited. They slept. They woke.",
+    "Eleven boats. Eleven ropes. Eleven lamps. Rope burned her hands. Rope is cruel. Rope and the rope again.",
+    "Maeve came to Lugh's Quay. Maeve left Lugh's Quay. Maeve missed Lugh's Quay.",
+    "Who cared? Who would? Who could? Your turn. Your boat. Your fault.",
+  ].join("\n\n");
+
+  it("offers people and places, and never ordinary words", () => {
+    expect(repeatedNewNames(text, [])).toEqual([
+      { name: "Lugh's Quay", entryType: "place" },
+      { name: "Maeve", entryType: "character" },
+    ]);
+  });
+
+  it("waits for a third mention, and skips known or set-aside names", () => {
+    expect(repeatedNewNames("Ada came. Ada left.", [])).toEqual([]);
+    expect(repeatedNewNames("Ada came. Ada left. Ada waited.", [])).toEqual([
+      { name: "Ada", entryType: "character" },
+    ]);
+    const known = [{ id: "1", name: "Maeve Doyle", aliases: [] }];
+    expect(repeatedNewNames(text, known, ["Lugh's Quay"])).toEqual([]);
+  });
+
+  it("quotes a whole sentence as the sample", () => {
+    const maeve = extractCandidates(text).find((item) => item.name === "Maeve");
+    expect(maeve?.sample).toBe("Maeve came to Lugh's Quay.");
+  });
 });

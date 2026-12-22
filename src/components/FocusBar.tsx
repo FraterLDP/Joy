@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { focusComplete, repeatedNewNames, type FocusEnd, type FocusMode } from "@/data/focus";
+import { repeatedNewNames } from "@/data/extract";
+import { focusComplete, type FocusEnd, type FocusMode } from "@/data/focus";
 import { IconFocus } from "./Icons";
 import { PopoverPanel } from "./Popover";
 import { usePopover } from "./usePopover";
 import { sessionWords, useProject } from "@/state/project";
+import { useCanonFill } from "@/state/canonFill";
 import { useUi } from "@/state/ui";
 import { useWorld } from "@/state/world";
 
@@ -72,6 +74,7 @@ export function FocusBar() {
     const names = repeatedNewNames(
       scene?.body ?? "",
       entries.map((entry) => ({ id: entry.id, name: entry.title, aliases: entry.aliases })),
+      useCanonFill.getState().dismissed,
     );
     endFocus({ words: Math.max(0, words - focus.startedWords), names });
     stopAmbience?.();

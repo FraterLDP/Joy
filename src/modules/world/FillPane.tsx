@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { aiAvailable } from "@joy/ai";
 import { changesFor, chunkLabel, estimateTokens, retype, type Proposal } from "@/data/canonFill";
 import { templatesFor } from "@/data/templates";
 import { useCanonFill } from "@/state/canonFill";
+import { useAiOn } from "@/state/aiOn";
 import { useProject } from "@/state/project";
 import { useWorld } from "@/state/world";
 
@@ -23,6 +23,7 @@ export function FillPane() {
     void state.load(path);
   }, [path]);
 
+  const aiOn = useAiOn();
   const allTemplates = templatesFor(templates);
   const typeName = (slug: string) =>
     allTemplates.find((template) => template.slug === slug)?.name ?? slug;
@@ -37,7 +38,7 @@ export function FillPane() {
   if (!opened) return null;
   const books = opened.nodes.filter((node) => node.kind === "book");
   const ai = opened.manifest.ai;
-  const showAi = aiAvailable();
+  const showAi = aiOn;
   const running = fill.phase === "running";
   const bookId = book === ALL ? null : book;
 
@@ -92,14 +93,8 @@ export function FillPane() {
             ) : null}
           </div>
         </div>
-        {showAi && ai && (ai.sanctuary || ai.privacy === "off" || !ai.model) ? (
-          <p className="quiet">
-            {ai.sanctuary
-              ? "Sanctuary seals this project, so AI fill is off. Find names still works."
-              : ai.privacy === "off"
-                ? "AI is off for this project. Turn on Vault or Connected in Settings, under AI."
-                : "Choose a model in Settings, under AI, before filling cards."}
-          </p>
+        {showAi && !ai?.model ? (
+          <p className="quiet">Choose a model in Settings, under AI, before filling cards.</p>
         ) : null}
         {running ? (
           <div className="fill-progress" role="status" aria-live="polite">

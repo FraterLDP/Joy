@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { currentKey, prepareAsk, rememberKey, sendPacket, type AiPacket } from "@joy/ai";
+import { cutNote, type AiReply } from "@/data/aiPolicy";
 import {
   PULL_APART_PURPOSE,
   PULL_APART_SYSTEM,
@@ -144,9 +145,9 @@ export function partsFor(text: string, maxChars: number): string[] {
 
 /** Say why pulling apart is off, and where to change it. */
 export function pullBlockedReason(ai: ProjectAi, reason: string): string {
-  if (ai.sanctuary) return "Sanctuary seals this project, so Pull it apart is off.";
+  if (ai.sanctuary) return "This book is set to Never use AI, so Pull it apart is off.";
   if (ai.privacy === "off")
-    return "AI is off for this project. Turn on Vault or Connected in Settings, under AI, to pull a session apart.";
+    return "AI is off for this book. Turn it on in Settings, under AI, to pull a session apart.";
   return reason;
 }
 
@@ -625,9 +626,9 @@ export const useSlate = create<SlateState>((set, get) => {
           json: true,
           contextTokens: local ? 16_384 : undefined,
         };
-        let answer = "";
+        let reply: AiReply;
         try {
-          answer = await sendPacket(packet, {
+          reply = await sendPacket(packet, {
             host: now_.host,
             model: now_.model,
             apiKey,
@@ -643,8 +644,10 @@ export const useSlate = create<SlateState>((set, get) => {
           return;
         }
         if (get().controller !== controller) return;
-        const parsed = parsePulledIdeas(answer);
-        if (parsed.problem) problems.push(parsed.problem);
+        const parsed = parsePulledIdeas(reply.text);
+        if (reply.cut)
+          problems.push(`Part ${index + 1}: ${cutNote(reply.cut)} Some ideas may be missing.`);
+        else if (parsed.problem) problems.push(parsed.problem);
         const stamp = now();
         const ideas = parsed.ideas.map((item) =>
           makeIdea(

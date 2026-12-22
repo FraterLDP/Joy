@@ -208,3 +208,97 @@
     padding-inline: 14px;
   }
 }
+
+.model-actions {
+  margin: 10px 0 6px;
+}
+
+.chat-summaries {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.summary-preview {
+  display: grid;
+  gap: 10px;
+}
+
+.summary-preview > :is(h2, p) {
+  margin: 0;
+}
+
+.chat-summaries p,
+.chat-summaries ul {
+  margin: 0;
+}
+
+.ai-choice {
+  display: grid;
+  max-width: 34rem;
+  gap: 8px;
+  padding: 16px;
+}
+
+.ai-choice h2,
+.ai-choice p {
+  margin: 0;
+}
+
+.ai-choice-option {
+  display: grid;
+  gap: 2px;
+  height: auto;
+  border: 1px solid var(--field-line);
+  border-radius: 10px;
+  background: var(--paper);
+  padding: 10px 12px;
+  color: var(--ink);
+  text-align: left;
+  white-space: normal;
+}
+
+.ai-choice-option:hover {
+  background: var(--rail);
+}
+
+.ai-choice-option span {
+  color: var(--ink-soft);
+  font-size: 12.5px;
+}
+
+.ai-access table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ai-access th,
+.ai-access td {
+  border-bottom: 1px solid var(--line);
+  padding: 6px 8px;
+  font-weight: 400;
+  text-align: center;
+}
+
+.ai-access thead th {
+  color: var(--ink-soft);
+  font-size: 12.5px;
+}
+
+.ai-access th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.ai-access tbody tr:not(.ai-access-book) th {
+  padding-left: 16px;
+}
+
+.ai-access-book th {
+  font-weight: 600;
+}
+
+.toggle .quiet {
+  display: block;
+}

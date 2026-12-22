@@ -6,9 +6,20 @@ import { useEffect, useRef, useState } from "react";
 import { joinChapter, splitChapter, type ChapterPiece } from "@/data/chapterDraft";
 import type { MarginNote, NodeMeta } from "@/data/types";
 import { countWords } from "@/data/words";
+import { errorMessage } from "@/lib/message";
 import { projectApi } from "@/persistence/api";
+import { useProofreading, type ProofreadingOptions } from "@/modules/proofread/useProofreading";
 import { registerEditor } from "@/state/editorBridge";
 import { useProject } from "@/state/project";
+
+/** Puts the chapter on the page. Undo must stop here, not go back to an empty page. */
+function showDraft(editor: Editor, draft: string) {
+  editor
+    .chain()
+    .setMeta("addToHistory", false)
+    .setContent(draft, { contentType: "markdown", emitUpdate: false })
+    .run();
+}
 
 /**
  * One chapter as a single page. Each scene starts with a boundary line.
@@ -18,10 +29,12 @@ export function ChapterEditor({
   path,
   chapterId,
   sceneNodes,
+  proofreading: proofreadingOptions,
 }: {
   path: string;
   chapterId: string;
   sceneNodes: NodeMeta[];
+  proofreading: ProofreadingOptions;
 }) {
   const saveScene = useProject((state) => state.saveScene);
   const renameNode = useProject((state) => state.renameNode);
@@ -32,6 +45,8 @@ export function ChapterEditor({
   const snapshotted = useRef(new Set<string>());
   const heldRef = useRef(false);
   const readyRef = useRef(false);
+  const dirtyRef = useRef(false);
+  const savingRef = useRef<Promise<void>>(Promise.resolve());
   const timer = useRef(0);
   const saveRef = useRef<(current: Editor | null) => Promise<void>>(async () => undefined);
   const editorRef = useRef<Editor | null>(null);
@@ -50,23 +65,29 @@ export function ChapterEditor({
     return joinChapter(pieces);
   };
 
+  const columnRef = useRef<HTMLDivElement>(null);
+  const proofreading = useProofreading(proofreadingOptions);
   const editor = useEditor({
     immediatelyRender: true,
     shouldRerenderOnTransaction: false,
     extensions: [
-      StarterKit.configure({ undoRedo: false, link: false }),
+      StarterKit.configure({ link: false }),
       Markdown,
       Placeholder.configure({ placeholder: "This chapter has no scenes yet." }),
+      proofreading.extension,
     ],
     editorProps: {
       attributes: { class: "manuscript", "aria-label": "Chapter", spellcheck: "false" },
     },
     onUpdate: () => {
       markDirty();
+      dirtyRef.current = true;
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => void saveRef.current(null), 700);
     },
   });
+
+  proofreading.useEditorMarks(editor, columnRef);
 
   useEffect(() => {
     editorRef.current = editor;
@@ -78,7 +99,7 @@ export function ChapterEditor({
     readyRef.current = false;
     void load().then((draft) => {
       if (!active) return;
-      editor.commands.setContent(draft, { contentType: "markdown" });
+      showDraft(editor, draft);
       readyRef.current = true;
     });
     return () => {
@@ -88,20 +109,40 @@ export function ChapterEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, chapterId, path]);
 
-  const save = async (current: Editor | null = editor) => {
+  const save = (current: Editor | null = editor): Promise<void> => {
     const target = current ?? editorRef.current;
+    if (!target || heldRef.current || !readyRef.current || !dirtyRef.current)
+      return savingRef.current;
+    const draft = target.getMarkdown();
+    dirtyRef.current = false;
+    // One save at a time, so each one compares against what the last one wrote.
+    savingRef.current = savingRef.current.then(async () => {
+      try {
+        if (!(await write(draft))) dirtyRef.current = true;
+      } catch (error) {
+        dirtyRef.current = true;
+        useProject.setState({ error: errorMessage(error) });
+      }
+      useProject.setState({ saveState: dirtyRef.current ? "dirty" : "saved" });
+    });
+    return savingRef.current;
+  };
+
+  /** Writes each scene that changed. False when some of the page did not reach the disk. */
+  const write = async (draft: string): Promise<boolean> => {
     const pieces = piecesRef.current;
-    if (!target || heldRef.current || !readyRef.current || pieces.length === 0) return;
+    if (pieces.length === 0) return true;
     const split = splitChapter(
-      target.getMarkdown(),
+      draft,
       pieces.map((piece) => piece.id),
     );
     if (!split.ok) {
       setNotice(split.reason);
-      return;
+      return false;
     }
     setNotice("");
     const client = await projectApi();
+    let complete = true;
     for (const piece of split.scenes) {
       const previous = pieces.find((item) => item.id === piece.id);
       const node = sceneNodes.find((item) => item.id === piece.id);
@@ -126,7 +167,11 @@ export function ChapterEditor({
           snapshotted.current.add(piece.id);
           notesRef.current.set(piece.id, replaced.notes);
         } else {
-          await saveScene(piece.id, piece.body, words, null, notes);
+          const saved = await saveScene(piece.id, piece.body, words, null, notes, [previous.body]);
+          if (!saved) {
+            complete = false;
+            continue;
+          }
         }
         previous.body = piece.body;
       }
@@ -135,6 +180,7 @@ export function ChapterEditor({
         previous.title = title;
       }
     }
+    return complete;
   };
 
   useEffect(() => {
@@ -156,7 +202,7 @@ export function ChapterEditor({
         heldRef.current = true;
         void load()
           .then((draft) => {
-            editor.commands.setContent(draft, { contentType: "markdown" });
+            showDraft(editor, draft);
             snapshotted.current.clear();
           })
           .finally(() => {
@@ -184,7 +230,7 @@ export function ChapterEditor({
   }, []);
 
   return (
-    <div className="page-column">
+    <div className="page-column" ref={columnRef}>
       <p className="quiet">
         Each scene starts with a line that begins <span className="kind">::: joy-scene</span>. Leave
         those lines in place. The text under a line is that scene.
@@ -195,6 +241,7 @@ export function ChapterEditor({
         </p>
       ) : null}
       <EditorContent editor={editor} />
+      {proofreading.popover(editor)}
     </div>
   );
 }

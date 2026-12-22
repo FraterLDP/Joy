@@ -1,3 +1,5 @@
+import { isSceneBreak } from "./sceneBreaks";
+
 export interface ImportedChapter {
   title: string;
   body: string;
@@ -58,6 +60,8 @@ const SECTION_LINE = new RegExp(
 const MAX_HEADING = 90;
 
 export function headingTitle(line: string): string | null {
+  // "# # #" parts two scenes; it does not name a chapter.
+  if (isSceneBreak(line, "text")) return null;
   const markdown = /^(#{1,2})\s+(.+?)\s*#*\s*$/.exec(line);
   if (markdown?.[2]) return stripEmphasis(markdown[2]).trim() || null;
   const plain = stripEmphasis(line).replace(/\s+/g, " ").trim();
@@ -100,6 +104,19 @@ function numberLabel(number: string): string {
 
 function capitalize(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+}
+
+/** Files a manuscript can come from. */
+export const MANUSCRIPT_FILES = ".docx,.pdf,.txt,.md,.markdown";
+
+/** Reads a manuscript file on this computer and splits it into chapters. */
+export async function readManuscriptFile(file: File): Promise<ImportedChapter[]> {
+  const name = file.name.toLowerCase();
+  if (name.endsWith(".docx")) {
+    return splitManuscript(await docxToMarkdown(await file.arrayBuffer()));
+  }
+  if (name.endsWith(".pdf")) return splitManuscript(await pdfToText(await file.arrayBuffer()));
+  return splitManuscript(await file.text());
 }
 
 export async function docxToMarkdown(data: ArrayBuffer): Promise<string> {
@@ -154,14 +171,8 @@ function decodeEntities(text: string): string {
 }
 
 export async function pdfToText(data: ArrayBuffer): Promise<string> {
-  const pdfjs = await import("pdfjs-dist");
-  if (!pdfjs.GlobalWorkerOptions.workerSrc) {
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-      "pdfjs-dist/build/pdf.worker.min.mjs",
-      import.meta.url,
-    ).toString();
-  }
-  const document = await pdfjs.getDocument({ data: new Uint8Array(data) }).promise;
+  const { openPdf } = await import("@/lib/pdf");
+  const document = await openPdf(new Uint8Array(data));
   const pages: string[] = [];
   for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
     const page = await document.getPage(pageNumber);

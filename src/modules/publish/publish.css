@@ -1,0 +1,145 @@
+.publish-columns {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: minmax(300px, 420px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.publish-choices {
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  padding: 22px 26px 40px;
+}
+
+.publish-choices h1 {
+  font-family: var(--font-serif);
+  font-size: 28px;
+  font-weight: 500;
+}
+
+.publish-choices section {
+  margin-top: 22px;
+}
+
+.publish-choices h2 {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.publish-choices .field {
+  margin-top: 12px;
+}
+
+.publish-choices .quiet {
+  margin: 6px 0 0;
+}
+
+.publish-goals {
+  display: grid;
+  gap: 8px;
+}
+
+.publish-goals button {
+  display: grid;
+  gap: 1px;
+  border: 1px solid var(--field-line);
+  border-radius: 10px;
+  background: var(--paper);
+  padding: 9px 12px;
+  color: var(--ink);
+  text-align: left;
+}
+
+.publish-goals button span {
+  color: var(--ink-soft);
+  font-size: 12.5px;
+}
+
+.publish-goals button:hover {
+  background: var(--rail);
+}
+
+.publish-goals button[aria-pressed="true"] {
+  border-color: var(--ember);
+  background: var(--wash);
+}
+
+.publish-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.publish-check {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 8px;
+}
+
+.publish-more {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+
+.publish-more summary {
+  min-height: 32px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.publish-result {
+  overflow-y: auto;
+  background: var(--chrome);
+  padding: 24px;
+}
+
+.publish-preview {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin: 0;
+}
+
+.publish-preview canvas {
+  width: auto;
+  max-width: 100%;
+  height: min(62vh, 760px);
+  border: 1px solid var(--line);
+  background: #fff;
+  box-shadow: var(--shadow-pop);
+}
+
+.publish-preview figcaption {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.publish-foot {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding: 10px 26px;
+}
+
+.publish-foot .spacer {
+  flex: 1;
+}
+
+.publish-panel {
+  width: min(46rem, 100%);
+  margin: 0 auto;
+  padding: 24px;
+}
+
+@media (max-width: 900px) {
+  .publish-columns {
+    grid-template-columns: minmax(260px, 1fr) minmax(0, 1fr);
+  }
+}

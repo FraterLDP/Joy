@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { IconPlus } from "@/components/Icons";
 import { TopBar } from "@/components/TopBar";
 import {
@@ -8,6 +8,7 @@ import {
   type LibraryDoc,
 } from "@/data/library";
 import { errorMessage } from "@/lib/message";
+import { registerPending } from "@/state/editorBridge";
 import { useLibrary } from "@/state/library";
 import "./library.css";
 
@@ -376,6 +377,12 @@ function LibraryDocumentEditor({
     const saved = await onSave({ body });
     if (saved) setStatus("Saved");
   }
+
+  // The page saves when it loses focus. Closing the window must save it too.
+  useEffect(() => {
+    if (body === doc.body) return;
+    return registerPending(() => onSave({ body }));
+  }, [body, doc.body, onSave]);
 
   async function addTag() {
     const next = normalizeLibraryTags([...doc.tags, ...parseTagInput(tagDraft)]);

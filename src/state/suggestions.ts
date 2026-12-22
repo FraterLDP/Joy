@@ -20,6 +20,7 @@ import { useProject } from "@/state/project";
 import { useWorld } from "@/state/world";
 
 export const REVISION_SNAPSHOT = "Before Claude's revision";
+export const CHAT_REVISION_SNAPSHOT = "Before a suggested revision";
 
 interface SuggestionState {
   path: string | null;
@@ -29,6 +30,8 @@ interface SuggestionState {
   load: (path: string) => Promise<void>;
   /** Reads the file again; the connector adds to it while Joy is open. */
   refresh: () => Promise<void>;
+  /** Adds one made in Joy. What is still open in the one it replaces is set aside. */
+  add: (path: string, item: Suggestion, replaces?: string) => Promise<void>;
   accept: (item: Suggestion) => Promise<void>;
   reject: (item: Suggestion) => Promise<void>;
   /** Accepts or rejects some of a revision's edits. */
@@ -87,7 +90,7 @@ export const useSuggestions = create<SuggestionState>((set, get) => {
           words,
           current.notes,
           node,
-          REVISION_SNAPSHOT,
+          item.source ? CHAT_REVISION_SNAPSHOT : REVISION_SNAPSHOT,
         );
         useProject.getState().sceneChanged(scene, words);
         changed = true;
@@ -110,8 +113,8 @@ export const useSuggestions = create<SuggestionState>((set, get) => {
       set({
         note:
           result.conflicts.length === 1
-            ? "One change was left out: that passage changed since Claude suggested it."
-            : `${result.conflicts.length} changes were left out: those passages changed since Claude suggested them.`,
+            ? "One change was left out: that passage changed since it was suggested."
+            : `${result.conflicts.length} changes were left out: those passages changed since they were suggested.`,
       });
     } else {
       set({ note: `Revised ${node.title}. A snapshot of the earlier text is in Versions.` });
@@ -242,7 +245,7 @@ export const useSuggestions = create<SuggestionState>((set, get) => {
       custom: [],
       order: Math.max(-1, ...board.cards.map((entry) => entry.order)) + 1,
     };
-    await api.writeBoard(path, { plotlines, cards: [...board.cards, card] });
+    await api.writeBoard(path, { ...board, plotlines, cards: [...board.cards, card] });
     set({ note: `Added ${card.title} to the plot board.` });
   }
 
@@ -293,6 +296,18 @@ export const useSuggestions = create<SuggestionState>((set, get) => {
       } catch {
         // A file being written right now reads again on the next refresh.
       }
+    },
+    async add(path, item, replaces) {
+      if (get().path !== path) await get().load(path);
+      await update((file) => {
+        const old = file.items.find((entry) => entry.id === replaces && entry.status === "open");
+        const open = (old?.edits ?? []).flatMap((edit, index) =>
+          (edit.status ?? "open") === "open" ? [{ index, status: "rejected" as const }] : [],
+        );
+        const kept = old ? replaceSuggestion(file, settleEdits(old, open)) : file;
+        return { items: [...kept.items, item] };
+      });
+      set({ note: "" });
     },
     async accept(item) {
       if (get().busy) return;

@@ -7,7 +7,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Tauri 2 shell with a React, TypeScript, and Vite front end
 - [x] Zustand for UI and project state
 - [x] Tailwind and a small design system: warm paper palette, readable type, light and dark themes
-- [x] Left rail with Composition, Plot, World, and Brainstorm, able to hide completely
+- [x] Left rail with Write, Blank Slate, Plot, World, Library, and Publish (and Brainstorm in Pioneer), able to hide completely
 - [x] Create a project folder, open an existing one, and close it from Settings back to the welcome screen. Closing saves the open scene first. The folder stays on disk
 - [x] On-disk layout: series, books, chapters, and scenes as Markdown with YAML front matter
 - [x] Yjs state saved beside each scene's Markdown
@@ -18,6 +18,8 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Read aloud uses the computer's own speech. It speaks the selection, or the open page when nothing is selected. No network and no AI
 - [x] Typewriter scrolling is a setting on this computer. The caret stays near the middle of the writing pane
 - [x] A custom dictionary for the offline spell checker. Words are added in Settings and stored on the project, and the checker leaves them alone
+- [x] Offline grammar checking on the scene page and the one-page chapter: repeated words, mixed-up words such as "your" and "you're", and agreement. It is lenient inside quotation marks, and any finding can be ignored where it stands
+- [x] American spelling, British spelling, or either, chosen per project
 - [x] Binder tree for books, chapters, and scenes
 - [x] Delete a scene, chapter, or book into `.joy/trash/` and restore it, notes and snapshots included. Wiki entries, maps, and library documents use the same trash. The list in Settings is a plain placeholder.
 - [x] Split a scene at the cursor, merge it with the next scene (a snapshot is kept first, and margin notes stay with the text that still contains their quote), and duplicate a scene or chapter without its snapshots
@@ -34,6 +36,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Export a book as Markdown, DOCX, EPUB, or PDF, with local compile presets (standard manuscript, ebook, print trim) and optional dedication, copyright, acknowledgments, and about-the-author pages. Choices live in `.joy/compile.json`. The binder has no part level, so a chapter titled Part stays a chapter
 - [x] EPUB 3 for Kindle and other ebook stores: a title page, copyright, dedication, a contents document, one file per chapter, then acknowledgments, also by, and about the author when those pages have text. Scene breaks stay inside the chapter. No MOBI and no upload
 - [x] Print-ready PDF when a trim is chosen: 5×8, 5.25×8, 5.5×8.5, 6×9, or a custom size. Inside margin follows KDP's page-count table, with optional 0.125 in bleed. Chapters start on a right-hand page. Page numbers and running headers stay off chapter openings and blank pages. The chosen book font is embedded. Nothing is uploaded
+- [x] Publish desk: choose what the book is for (agent or editor, ebook, paperback), see the first pages as they will look, check, and export
 - [x] Check before export: straight quotes, double spaces, empty chapters and scenes, missing titles, a very long paragraph, images under 300 dpi or with an unknown size, and a missing copyright page. A plain checklist for KDP print, Kindle, and Apple, Kobo, and Google Play. Fix quotes and double spaces in one step, and undo it
 - [x] Three plain interiors for the EPUB and the print PDF: Plain, Novel (spaced scene break and a running header), and Compact (smaller type). They do not restyle the writing screen
 - [x] Body and heading fonts for the print PDF and the EPUB. The default body is Literata and the default headings are Source Sans 3. DejaVu Sans Mono stays available as a proof face. The manuscript page (no trim) stays monospace. Faces are stored in the app
@@ -42,7 +45,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] A style report for a book: often-used words, repeated phrases, -ly adverbs, filter words, very long sentences, the share of dialogue, and a Flesch-Kincaid score, for each chapter and for the whole book. It only counts. Nothing is rewritten, and nothing leaves the computer
 - [x] Export the project folder as a zip
 - [x] Automatic local zip backups when a project opens or closes, into a chosen folder or the folder beside the project, keeping the last few
-- [x] Classic and pioneer build targets, with the AI module and network permission only on pioneer
+- [x] Classic and pioneer build targets, with the AI module only on pioneer. Classic shows nothing about AI
 - [x] Vitest and `cargo test` for the data layer
 - [x] ESLint and Prettier
 
@@ -65,16 +68,16 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 
 ## Phase 3 — Plot
 
-- [x] Scene board with plotline rows and chapter or beat columns
+- [x] One set of plot cards in four views: Timeline (chapters across, plot lines down), Board (columns by chapter, status, or plot line), Mind map (bubbles anywhere, joined by labeled lines), and Outline. A Series table appears when there is more than one book
 - [x] Cards with POV, goal, conflict, status, and custom fields
-- [x] Drag-and-drop cards, color coding, filters by character, place, or tag
-- [x] Beat templates: Hero's Journey, Three Act, a save-the-cat style sheet, Seven Point, Five movements, Circle of change, Question and answer, Two people, Road out and back, A person changes, and user-defined templates, in original wording. The sheet lands on the plot line chosen beside it, which starts as the first line
+- [x] Drag-and-drop cards, color coding, a search across everything on a card, and a plot line filter
+- [x] Beat templates: Hero's Journey, Three Act, a save-the-cat style sheet, Seven Point, Five movements, Circle of change, Question and answer, Two people, Road out and back, A person changes, and user-defined templates, in original wording. The Beat sheets menu adds the beats to the plot line chosen in it, spread across the chapters, which starts as the first line
 - [x] A character page lists every scene that character appears in, in reading order, from name mentions and from progressions pinned to a scene
 - [x] Outline view generated from the board
 - [x] Series view across books
-- [x] Add a card from any square on the board with its + button, in any plot line and chapter or in Unplaced. The new card opens in the editor with its title selected. Delete a card from the editor, with a confirm
+- [x] Add a card with New card, from any square or column, by double-clicking the mind map, or by pulling the dot on a bubble into empty space. The card opens in a side panel with its title selected. Drag cards between places and into order, or use Move earlier, Move later, and the menus in the panel. Undo steps back through every change
 - [x] Plot lines: click a name to rename it; the ⋯ menu changes the color or deletes the line. A line with cards asks first and moves its cards to the first other line in the same chapters. The last line cannot be deleted
-- [x] An empty board says how to add cards or apply a beat sheet
+- [x] An empty plot says what a card is and how to start
 
 ## Phase 4 — Canon engine and continuity
 
@@ -102,8 +105,8 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Quick-capture margin note inside focus mode
 - [x] On exit, show what changed and offer to log new facts to the bible
 - [x] Optional ambience from original or properly licensed audio only
-- [x] First-run wizard: blank slate or import
-- [x] First-run choice of AI off, Vault, or Connected, and the choice can be skipped. Vault and Connected are written onto the new project: Vault only uses Ollama or LM Studio on this computer, and Connected only uses the writer's own provider keys
+- [x] First screen: start blank, import a manuscript (with its chapters shown before anything is made), or open a Joy project
+- [x] AI is never asked about at first run. The first time a writer opens chat, they choose a model on this computer, their own account, or never using AI on this book
 - [x] Opening screen for an existing project: the map, key characters, and the last line written
 - [x] Gentle unlocks: offer a character card when a new name repeats, offer to pin a place when it is mentioned
 
@@ -111,9 +114,13 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 
 - [x] Classic build has no AI client. Pioneer keeps AI off until the writer turns it on for that project
 - [x] A preview of the text and canon that would be sent, with Send and Cancel. The preview can be turned off
-- [x] Sanctuary seals a project against AI, with no override. A chapter can be sealed on its own from Settings, under AI. Chat, fill, plot drafts, and any other send that would include that chapter are blocked in the request itself, not only in the button
+- [x] Never use AI seals a project against AI, with no override. A chapter can be sealed on its own from Settings, under AI. Chat, fill, plot drafts, and any other send that would include that chapter are blocked in the request itself, not only in the button
 - [x] API keys go to the operating system keychain, not the project, logs, or exports
-- [x] Privacy switch: Off, Vault (Ollama or LM Studio on this computer), Connected (the writer's own Anthropic or OpenAI key)
+- [x] Where AI runs: Off, On this computer (Ollama or LM Studio), My own AI account (the writer's own Anthropic, OpenAI, or Gemini key). Only hosts that fit the switch are offered
+- [x] Look for models lists what a host has, so a name need not be typed. Test the model sends one line with none of the project in it
+- [x] Chat replies appear as they are written, except on a ChatGPT plan. Stop keeps what was written. A reply that was cut short says so and can be continued
+- [x] Suggest edits, in the chat beside the page: the model proposes changes to the open scene, or to the selected passage. Each is shown as struck and added words and changes nothing until it is accepted. Accepting keeps a snapshot. Changes whose passage cannot be found exactly once are left out and counted
+- [x] Chapter summaries for questions about a whole book or series. The chosen model writes one per chapter on request, after a preview, with progress and Stop. A summary is kept until its chapter changes, and then the writer is offered an update. Chapters without one are sent as their opening, middle, and end, and labelled that way. Sealed chapters are never read
 - [x] Local connector on 127.0.0.1 with a token. Read tools for chapters, canon, timelines, the beat sheet, and continuity notes. Writes are suggestions, off until allowed
 - [x] Ask the bible, continuity questions, brainstorm prompts, margin notes, and a focus wrap-up. None of them edit the manuscript
 - [x] The writer can limit which books and chapters the model sees
@@ -129,7 +136,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Every session is kept as a dated page under `slate/sessions/`, searchable from the session list, with stars on good passages. Empty sessions are not saved. Delete asks first
 - [x] Idea bank: bank a piece or a starred passage by hand, add an idea from scratch, edit, drop, search, and filter by not placed or sent
 - [x] Send to a book in one click: as a draft scene (in a chosen chapter, or a new chapter called From Blank Slate), a plot card, or a canon card. The idea is copied; the session is never changed
-- [x] Pull it apart (Pioneer): the model splits a session into ideas, which land in the idea bank. Same send preview, Stop, and gates as the other AI desks: Sanctuary and AI off block it, and the model never edits the session or a book. Classic has no button and no AI
+- [x] Pull it apart (Pioneer): the model splits a session into ideas, which land in the idea bank. Same send preview, Stop, and gates as the other AI desks: Never use AI and AI off block it, and the model never edits the session or a book. Classic has no button and no AI
 
 ## Explicitly out of scope
 

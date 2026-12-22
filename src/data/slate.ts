@@ -516,7 +516,7 @@ export function plotCardFor(
     custom: [],
     order: inCell.reduce((max, item) => Math.max(max, item.order + 1), 0),
   };
-  return { board: { plotlines, cards: [...board.cards, card] }, card };
+  return { board: { ...board, plotlines, cards: [...board.cards, card] }, card };
 }
 
 /** The canon entry type an idea most likely belongs to. */

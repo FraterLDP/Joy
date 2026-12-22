@@ -1,8 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import { buildPacket, gateAi, type AiPacket } from "@/data/aiPolicy";
+import {
+  buildPacket,
+  cutNote,
+  gateAi,
+  type AiPacket,
+  type AiReply,
+  type PacketSource,
+} from "@/data/aiPolicy";
+import { EDIT_SYSTEM, readSceneEdits, type ReadEdits } from "@/data/sceneEdits";
 import { defaultProjectAi, type OpenedProject } from "@/data/types";
+import { SuggestionCard } from "@/components/SuggestionCards";
+import { projectApi } from "@/persistence/api";
+import { flushEditor } from "@/state/editorBridge";
 import { useLibrary } from "@/state/library";
 import { useProject } from "@/state/project";
+import { useSuggestions } from "@/state/suggestions";
 import { useUi } from "@/state/ui";
 import { useWorld } from "@/state/world";
 import { currentKey, rememberKey, sendPacket } from "./index";
@@ -24,10 +36,16 @@ import {
   type Conversation,
   type Turn,
 } from "./chatStorage";
+import { AiChoice, openAiSettings } from "./AiChoice";
+import { ChapterSummaries } from "./ChapterSummaries";
 import { checkModel } from "./providers";
 import { completeWithChatGpt, useChatGpt, useLoadChatGpt } from "./chatgpt";
 import { chatTargets, type ChatTarget } from "./chatTargets";
 import "./chat.css";
+
+/** Given to abort() by the Stop button, so text already written is kept. */
+const STOPPED = "stopped by the writer";
+const CONTINUE = "Continue from where you stopped.";
 
 const lastModelByProject = new Map<string, string>();
 
@@ -152,21 +170,6 @@ export function AskSelection({ onAsk }: { onAsk: () => void }) {
   );
 }
 
-function SettingsLink() {
-  return (
-    <a
-      href="#ai-settings"
-      onClick={(event) => {
-        event.preventDefault();
-        useUi.getState().setSection("settings");
-        requestAnimationFrame(() => document.getElementById("ai-settings")?.focus());
-      }}
-    >
-      AI settings
-    </a>
-  );
-}
-
 function ProjectChat({
   brainstorm,
   selection,
@@ -178,13 +181,16 @@ function ProjectChat({
   const ai = opened?.manifest.ai ?? defaultProjectAi();
   if (!opened) return null;
   if (ai.sanctuary)
-    return <p className="chat-state">Sanctuary seals this project. Chat is unavailable.</p>;
-  if (ai.privacy !== "vault" && ai.privacy !== "connected") {
     return (
       <p className="chat-state">
-        AI is off for this project. Enable Vault or Connected in <SettingsLink />.
+        This book is set to Never use AI, so chat is off. You can change that in{" "}
+        <button className="texty" type="button" onClick={openAiSettings}>
+          AI settings
+        </button>
       </p>
     );
+  if (ai.privacy !== "vault" && ai.privacy !== "connected") {
+    return <AiChoice ai={ai} />;
   }
   return (
     <ConversationPanel
@@ -196,10 +202,47 @@ function ProjectChat({
   );
 }
 
+/** The changes a turn asked for, reviewed here or in the margin of the scene. */
+function TurnEdits({ id, latest }: { id: string; latest: boolean }) {
+  const note = useSuggestions((state) => state.note);
+  const item = useSuggestions((state) => state.file.items.find((entry) => entry.id === id));
+  const scene = useProject((state) => state.scene);
+  if (!item) return null;
+  const here = scene?.id === item.sceneId;
+  return (
+    <>
+      <SuggestionCard item={item} sceneBody={here ? scene?.body : undefined} inScene={here} />
+      {latest && note ? (
+        <p className="quiet" role="status">
+          {note}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function editSummary({ edits, note, skipped }: ReadEdits, title: string, cut: boolean) {
+  const count = (value: number) => `${value} ${value === 1 ? "change" : "changes"}`;
+  return [
+    note,
+    edits.length ? `${count(edits.length)} suggested for ${title}.` : `No changes for ${title}.`,
+    skipped
+      ? `${count(skipped)} left out, because Joy could not tell where in the text ${skipped === 1 ? "it belongs" : "they belong"}.`
+      : "",
+    cut ? "The reply was cut short, so there may be more to change." : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 interface Pending {
   packet: AiPacket;
   turn: Turn;
   base: Turn[];
+  /** The scene text the model is given, which its edits must match. */
+  editing?: { sceneId: string; title: string; body: string };
+  /** The suggestion a retry takes the place of. */
+  replaces?: string;
   target: ChatTarget;
   policy: string;
 }
@@ -242,6 +285,8 @@ function ConversationPanel({
   const [includeLibrary, setIncludeLibrary] = useState(false);
   const [preview, setPreview] = useState<Pending | null>(null);
   const [running, setRunning] = useState<"preparing" | "answering" | null>(null);
+  /** The reply so far, while it is being written. */
+  const [live, setLive] = useState("");
   const [note, setNote] = useState("");
   const [copied, setCopied] = useState<number | null>(null);
   const [rename, setRename] = useState<string | null>(null);
@@ -277,7 +322,7 @@ function ConversationPanel({
         )
       : 0;
   const estimatedChars =
-    (summaryScope ? Math.min(wordEstimate * 6, 24_000) + chapterCount * 620 : wordEstimate * 6) +
+    (summaryScope ? Math.min(wordEstimate * 6, 24_000) + chapterCount * 900 : wordEstimate * 6) +
     plan.entries.reduce((sum, entry) => sum + entry.title.length + entry.body.length, 0) +
     libraryEstimate +
     history.reduce((sum, message) => sum + message.content.length, 0) +
@@ -310,6 +355,13 @@ function ConversationPanel({
   useEffect(() => {
     if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
   }, [chat, running]);
+
+  // Follows the reply down the page, unless the writer has scrolled up to read.
+  useEffect(() => {
+    const box = thread.current;
+    if (live && box && box.scrollHeight - box.scrollTop - box.clientHeight < 120)
+      box.scrollTop = box.scrollHeight;
+  }, [live]);
 
   useEffect(() => {
     if (preview && !dialog.current?.open) dialog.current?.showModal();
@@ -398,15 +450,74 @@ function ConversationPanel({
     if (!stillAllowed(pending.policy, pending.turn.context))
       throw new Error("The available context changed. Review your message again.");
 
-    const answer =
-      model.kind === "chatgpt"
-        ? await completeWithChatGpt(pending.packet, model, project.path, signal)
-        : await sendPacket(pending.packet, { host: ai.host, model: ai.model, apiKey, signal });
-    signal.throwIfAborted();
+    const { editing } = pending;
+    let written = "";
+    let reply: AiReply;
+    try {
+      reply =
+        model.kind === "chatgpt"
+          ? { text: await completeWithChatGpt(pending.packet, model, project.path, signal) }
+          : await sendPacket(pending.packet, {
+              host: ai.host,
+              model: ai.model,
+              apiKey,
+              signal,
+              // Edits arrive as data, which is no use to read half written.
+              onText: editing
+                ? undefined
+                : (text) => {
+                    if (signal.aborted) return;
+                    written = text;
+                    setLive(text);
+                  },
+            });
+      signal.throwIfAborted();
+    } catch (error) {
+      if (signal.reason !== STOPPED || !written.trim()) throw error;
+      reply = { text: written, cut: "stopped" };
+    }
     if (!stillAllowed(pending.policy, pending.turn.context)) return;
-    if (!answer.trim())
+    if (!reply.text.trim())
       throw new Error("The model returned an empty reply. Check the model and retry.");
-    await persist({ ...next, turns: [...base, { ...turn, answer }] });
+    if (editing) {
+      const read = readSceneEdits(reply.text, editing.body, turn.selection);
+      const suggestionId = read.edits.length ? crypto.randomUUID() : undefined;
+      if (suggestionId) {
+        await useSuggestions.getState().add(
+          project.path,
+          {
+            id: suggestionId,
+            kind: "scene-edit",
+            // The question is chat, so it is not written down when chats are not kept.
+            title: memory ? "Suggested edits" : turn.question.slice(0, 80),
+            body: read.note,
+            status: "open",
+            created: new Date().toISOString(),
+            source: model.label,
+            sceneId: editing.sceneId,
+            sceneTitle: editing.title,
+            edits: read.edits,
+          },
+          pending.replaces,
+        );
+      }
+      await persist({
+        ...next,
+        turns: [
+          ...base,
+          {
+            ...turn,
+            answer: editSummary(read, editing.title, Boolean(reply.cut)),
+            edits: { sceneId: editing.sceneId, suggestionId },
+          },
+        ],
+      });
+      return;
+    }
+    await persist({
+      ...next,
+      turns: [...base, { ...turn, answer: reply.text, ...(reply.cut ? { cut: reply.cut } : {}) }],
+    });
   }
 
   async function run(work: (controller: AbortController) => Promise<void>) {
@@ -414,6 +525,7 @@ function ConversationPanel({
     const controller = new AbortController();
     active.current = controller;
     setRunning("preparing");
+    setLive("");
     setNote("");
     try {
       await work(controller);
@@ -432,6 +544,7 @@ function ConversationPanel({
       if (active.current === controller) {
         active.current = null;
         setRunning(null);
+        setLive("");
       }
     }
   }
@@ -440,8 +553,9 @@ function ConversationPanel({
     text: string,
     attachment: Selection | null | undefined = attached,
     retry = false,
+    edit = false,
   ) {
-    if (disabled || !text.trim()) return;
+    if (disabled || !text.trim() || (edit && !canEdit)) return;
     if (!target) {
       setNote("Choose a chat model or connect one in AI settings.");
       return;
@@ -458,15 +572,33 @@ function ConversationPanel({
     };
     const base = retry ? turns.slice(0, -1) : turns;
     void run(async (controller) => {
-      const sources = await manuscriptContext(
-        project,
-        scene,
-        plan.scenes,
-        scope,
-        focusedQuestion(turn),
-        controller.signal,
-        project.manifest.ai?.sealedChapters ?? [],
-      );
+      let editing: Pending["editing"];
+      if (edit && scene) {
+        // The last words typed must be on disk, or the edits would not match them.
+        await flushEditor();
+        const { body } = await (await projectApi()).readScene(project.path, scene.id);
+        if (!body.trim()) throw new Error("This scene is empty, so there is nothing to edit.");
+        const node = project.nodes.find((item) => item.id === scene.id);
+        editing = { sceneId: scene.id, title: node?.title ?? "Scene", body };
+      }
+      const sources: PacketSource["scenes"] = editing
+        ? [
+            {
+              id: editing.sceneId,
+              title: editing.title,
+              body: editing.body,
+              chapterId: project.nodes.find((item) => item.id === scene?.id)?.parentId ?? undefined,
+            },
+          ]
+        : await manuscriptContext(
+            project,
+            scene,
+            plan.scenes,
+            scope,
+            focusedQuestion(turn),
+            controller.signal,
+            project.manifest.ai?.sealedChapters ?? [],
+          );
       controller.signal.throwIfAborted();
       if (!stillAllowed(snapshot, plan.key))
         throw new Error("The available context changed. Review your message again.");
@@ -479,11 +611,13 @@ function ConversationPanel({
         },
         { ai },
       );
-      const turnWithSources: Turn = selectedLibrary.sources.length
-        ? { ...turn, librarySources: selectedLibrary.sources }
-        : turn;
+      const turnWithSources: Turn = {
+        ...turn,
+        ...(editing ? { edits: { sceneId: editing.sceneId } } : {}),
+        ...(selectedLibrary.sources.length ? { librarySources: selectedLibrary.sources } : {}),
+      };
       const packet = buildPacket({
-        purpose: brainstorm ? "Brainstorm" : "Writing chat",
+        purpose: editing ? "Suggest edits" : brainstorm ? "Brainstorm" : "Writing chat",
         question: focusedQuestion(turn),
         entries: plan.entries,
         scenes: sources,
@@ -494,14 +628,41 @@ function ConversationPanel({
         })),
       });
       packet.history = historyFor(base, plan.key);
-      const pending = { packet, turn: turnWithSources, base, policy: snapshot, target };
-      const gate = gateAi({ edition: "pioneer", ...ai, confirmed: false });
+      if (editing) {
+        packet.system = EDIT_SYSTEM;
+        packet.json = true;
+      }
+      const pending: Pending = {
+        packet,
+        turn: turnWithSources,
+        base,
+        policy: snapshot,
+        target,
+        editing,
+        replaces: retry ? turns.at(-1)?.edits?.suggestionId : undefined,
+      };
+      const gate = gateAi({
+        edition: "pioneer",
+        ...ai,
+        confirmed: false,
+        scenes: editing ? sources : [],
+        sealedChapterIds: ai.sealedChapters,
+      });
+      if (gate.action === "block") throw new Error(gate.reason);
       if (gate.action === "preview") setPreview(pending);
       else if (gate.action === "send") await send(pending, controller);
     });
   }
 
   const last = turns.at(-1);
+  // Edits are for the page beside the chat, so they are not offered on the Brainstorm desk.
+  const sceneChapter = project.nodes.find((node) => node.id === scene?.id)?.parentId;
+  const canEdit =
+    !brainstorm &&
+    plan.scenes.some((node) => node.id === scene?.id) &&
+    !(ai.sealedChapters ?? []).includes(sceneChapter ?? "");
+  // Changes asked of one scene are not asked again of another.
+  const canRetry = !last?.edits || (canEdit && last.edits.sceneId === scene?.id);
   const canAttach = attached && plan.scenes.some((node) => node.id === attached.sceneId);
 
   return (
@@ -624,6 +785,10 @@ function ConversationPanel({
               <>
                 <h3>Reply</h3>
                 <p>{turn.answer}</p>
+                {turn.cut ? <p className="quiet chat-cut">{cutNote(turn.cut)}</p> : null}
+                {turn.edits?.suggestionId ? (
+                  <TurnEdits id={turn.edits.suggestionId} latest={index === turns.length - 1} />
+                ) : null}
                 {turn.librarySources?.length ? (
                   <p className="quiet chat-sources">
                     Library sources: {turn.librarySources.map((source) => source.title).join(", ")}
@@ -645,26 +810,43 @@ function ConversationPanel({
                   {copied === index ? "Copied" : "Copy"}
                 </button>
               </>
+            ) : live && running === "answering" && index === turns.length - 1 ? (
+              <>
+                <h3>Reply</h3>
+                <p>{live}</p>
+              </>
             ) : null}
           </div>
         ))}
       </div>
       {last && !running ? (
-        <button
-          className="texty chat-retry"
-          type="button"
-          disabled={disabled}
-          onClick={() => {
-            // Only restore a stored selection when its original scope is still permitted.
-            const retrySelection =
-              last.selection && last.context === plan.key && last.selectionSceneId
-                ? { sceneId: last.selectionSceneId, text: last.selection }
-                : null;
-            prepare(last.question, retrySelection, true);
-          }}
-        >
-          Retry last reply
-        </button>
+        <div className="actions">
+          <button
+            className="texty chat-retry"
+            type="button"
+            disabled={disabled || !canRetry}
+            onClick={() => {
+              // Only restore a stored selection when its original scope is still permitted.
+              const retrySelection =
+                last.selection && last.context === plan.key && last.selectionSceneId
+                  ? { sceneId: last.selectionSceneId, text: last.selection }
+                  : null;
+              prepare(last.question, retrySelection, true, Boolean(last.edits));
+            }}
+          >
+            Retry last reply
+          </button>
+          {last.cut && last.cut !== "declined" && last.context === plan.key ? (
+            <button
+              className="texty chat-retry"
+              type="button"
+              disabled={disabled}
+              onClick={() => prepare(CONTINUE, null)}
+            >
+              Continue the reply
+            </button>
+          ) : null}
+        </div>
       ) : null}
       {brainstorm && !turns.length ? (
         <div className="actions">
@@ -715,7 +897,11 @@ function ConversationPanel({
           {target?.kind === "chatgpt" ? <p className="quiet">Using ChatGPT plan</p> : null}
           {targets.length === 0 ? (
             <p className="quiet">
-              Connect a model in <SettingsLink />.
+              Connect a model in{" "}
+              <button className="texty" type="button" onClick={openAiSettings}>
+                AI settings
+              </button>
+              .
             </p>
           ) : null}
         </div>
@@ -756,12 +942,22 @@ function ConversationPanel({
         <p className="quiet chat-estimate">
           About {estimatedChars.toLocaleString()} characters
           {summaryScope
-            ? " · Local chapter summaries and up to two relevant chapters or excerpts"
+            ? " · Something from every chapter, and up to two relevant chapters or excerpts"
             : ""}
           {turns.some((turn) => turn.answer && turn.context !== plan.key)
             ? " · Earlier turns from a different AI scope or host stay out of this send"
             : ""}
         </p>
+        {summaryScope ? (
+          <ChapterSummaries
+            project={project}
+            scene={scene}
+            scenes={plan.scenes}
+            scopeKey={plan.key}
+            target={target}
+            disabled={disabled}
+          />
+        ) : null}
         <label className="field">
           <span>Message</span>
           <textarea
@@ -794,13 +990,17 @@ function ConversationPanel({
         {running ? (
           <div className="actions">
             <span role="status">
-              {running === "answering" ? "Waiting for a reply…" : "Preparing context…"}
+              {running !== "answering"
+                ? "Preparing context…"
+                : live
+                  ? "Writing…"
+                  : "Waiting for a reply…"}
             </span>
             <button
               className="ghost"
               type="button"
               onClick={() => {
-                active.current?.abort();
+                active.current?.abort(STOPPED);
                 setNote("Stopped. You can retry or send another message.");
               }}
             >
@@ -808,9 +1008,22 @@ function ConversationPanel({
             </button>
           </div>
         ) : (
-          <button type="submit" className="primary" disabled={disabled || !question.trim()}>
-            Send message
-          </button>
+          <div className="actions">
+            <button type="submit" className="primary" disabled={disabled || !question.trim()}>
+              Send message
+            </button>
+            {canEdit ? (
+              <button
+                type="button"
+                className="ghost"
+                title="Ask for changes to this scene. You accept or reject each one."
+                disabled={disabled || !question.trim()}
+                onClick={() => prepare(question, attached, false, true)}
+              >
+                Suggest edits
+              </button>
+            ) : null}
+          </div>
         )}
       </form>
       {preview ? (
@@ -826,12 +1039,21 @@ function ConversationPanel({
           <div className="welcome-card chat-preview">
             <h2>This will be sent</h2>
             <p className="quiet">
-              {ai.privacy === "vault" ? "Vault" : "Connected"} · {preview.target.label}
+              {ai.privacy === "vault" ? "On this computer" : "Your own account"} ·{" "}
+              {preview.target.label}
               {preview.target.kind === "chatgpt" ? " · Using ChatGPT plan" : ""}
-              {summaryScope && plan.scenes.length ? " · Includes local chapter summaries" : ""}
+              {summaryScope && plan.scenes.length
+                ? " · Includes a summary or extract of each chapter"
+                : ""}
             </p>
             <h3>Message</h3>
             <pre>{preview.packet.prompt}</pre>
+            {preview.packet.system ? (
+              <details>
+                <summary>Instructions sent with it</summary>
+                <pre>{preview.packet.system}</pre>
+              </details>
+            ) : null}
             {preview.packet.history?.length ? (
               <>
                 <h3>Conversation history</h3>

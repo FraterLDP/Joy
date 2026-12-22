@@ -11,8 +11,15 @@ export interface ProofreadPopoverProps {
   spellchecker: Spellchecker | null;
   onApply: (replacement: string) => void;
   onIgnore: (word: string) => void;
+  onDismissOnce: () => void;
   onClose: (returnFocus: boolean) => void;
 }
+
+const LABELS = {
+  spelling: { badge: "Spelling", dialog: "Spelling suggestions" },
+  punctuation: { badge: "Punctuation", dialog: "Punctuation suggestion" },
+  grammar: { badge: "Grammar", dialog: "Grammar suggestions" },
+} as const;
 
 export function ProofreadPopover({
   editor,
@@ -22,6 +29,7 @@ export function ProofreadPopover({
   spellchecker,
   onApply,
   onIgnore,
+  onDismissOnce,
   onClose,
 }: ProofreadPopoverProps) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -30,6 +38,7 @@ export function ProofreadPopover({
     if (issue.kind === "punctuation") {
       return issue.replacement !== undefined ? [issue.replacement] : [];
     }
+    if (issue.kind === "grammar") return issue.replacements ?? [];
     return spellchecker ? spellchecker.suggest(issue.word, 5) : [];
   }, [issue, spellchecker]);
 
@@ -85,14 +94,12 @@ export function ProofreadPopover({
       ref={panelRef}
       className="proofread-popover"
       role="dialog"
-      aria-label={issue.kind === "spelling" ? "Spelling suggestions" : "Punctuation suggestion"}
+      aria-label={LABELS[issue.kind].dialog}
       style={{ left: position.left, top: position.top }}
       onKeyDown={onKeyDown}
     >
       <div className="proofread-head">
-        <span className={`proofread-badge ${issue.kind}`}>
-          {issue.kind === "spelling" ? "Spelling" : "Punctuation"}
-        </span>
+        <span className={`proofread-badge ${issue.kind}`}>{LABELS[issue.kind].badge}</span>
         <span className="quiet">{issue.reason}</span>
       </div>
 
@@ -125,13 +132,25 @@ export function ProofreadPopover({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => onApply(word)}
               >
-                <span>{word}</span>
+                <span>{word || `Remove “${issue.word}”`}</span>
               </button>
             ))
           ) : (
-            <p className="quiet proofread-none">No spelling suggestions</p>
+            <p className="quiet proofread-none">No suggestions</p>
           )}
-          <div className="menu-sep" />
+        </div>
+      )}
+      <div className="menu-sep" />
+      <div className="proofread-actions">
+        <button
+          type="button"
+          className="menu-item"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={onDismissOnce}
+        >
+          Ignore here
+        </button>
+        {issue.kind === "spelling" ? (
           <button
             type="button"
             className="menu-item"
@@ -140,8 +159,8 @@ export function ProofreadPopover({
           >
             Ignore “{issue.word}” in project
           </button>
-        </div>
-      )}
+        ) : null}
+      </div>
 
       <div className="proofread-foot">
         <span className="quiet">Alt+. open · Esc close</span>

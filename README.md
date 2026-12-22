@@ -82,7 +82,7 @@ npm run check:classic
 
 Create a project from the welcome screen, or open a folder that already contains `joy.project.json`. Scenes are Markdown with YAML front matter. A `.yjs` file next to a scene holds editor state for a later sync design. `.joy/index.sqlite` is a search index and can be rebuilt from Settings.
 
-Export a book as Markdown, DOCX, EPUB, or PDF from the book menu in the binder. Back up the whole folder as a zip from Settings.
+Export a book as Markdown, DOCX, EPUB, or PDF from the Publish desk, which shows the first pages as they will look. Back up the whole folder as a zip from Settings.
 
 ## Scripts
 

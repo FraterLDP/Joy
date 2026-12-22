@@ -1,0 +1,610 @@
+.plot-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 18px;
+}
+
+.plot-tools select,
+.plot-tools input[type="search"] {
+  width: 11rem;
+}
+
+.plot-tools .spacer {
+  flex: 1;
+}
+
+.plot-hint {
+  max-width: 44rem;
+  margin: 14px 18px 0;
+  color: var(--ink-soft);
+}
+
+.plot-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+
+.plot-view {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+}
+
+.beat-sheets {
+  width: 20rem;
+}
+
+.beat-sheets > * + * {
+  margin-top: 10px;
+}
+
+.beat-list {
+  max-height: 15rem;
+  overflow-y: auto;
+}
+
+.beat-list .menu-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* A card, the same in every view. */
+.plot-slot {
+  position: relative;
+}
+
+.plot-slot.landing::before {
+  position: absolute;
+  top: -5px;
+  right: 0;
+  left: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ember);
+  content: "";
+}
+
+.plot-slot.lifted {
+  opacity: 0.35;
+}
+
+.plot-card,
+.map-bubble {
+  display: grid;
+  width: 100%;
+  height: auto;
+  gap: 3px;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--prose);
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+}
+
+.plot-card {
+  border-left: 3px solid var(--card);
+  padding: 8px 10px;
+  touch-action: none;
+}
+
+.plot-card strong,
+.map-bubble strong {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.plot-card:hover,
+.map-bubble:hover {
+  background: var(--chrome);
+}
+
+.plot-card[aria-pressed="true"],
+.map-bubble[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--ember);
+}
+
+.plot-card.overlay {
+  box-shadow: var(--shadow-pop);
+  cursor: grabbing;
+}
+
+.plot-card-goal {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.plot-card.wide .plot-card-goal {
+  -webkit-line-clamp: 6;
+}
+
+.plot-card-facts {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.cell-add {
+  width: 100%;
+  min-height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.cell-add:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+/* Timeline */
+.timeline {
+  flex: 1;
+  overflow: auto;
+}
+
+.timeline-grid {
+  display: grid;
+  width: max-content;
+  padding: 0 18px 24px 0;
+}
+
+.timeline-row {
+  display: contents;
+}
+
+.timeline-corner,
+.timeline-chapter {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  border-bottom: 1px solid var(--field-line);
+  background: var(--paper);
+}
+
+.timeline-corner {
+  z-index: 4;
+  left: 0;
+}
+
+.timeline-chapter {
+  overflow: hidden;
+  padding: 12px 10px 10px;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timeline-row > .plot-label {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+  padding: 12px 6px 12px 12px;
+}
+
+/* The open menu has to clear the plot line names below it. */
+.timeline-row > .plot-label:has([aria-expanded="true"]) {
+  z-index: 5;
+}
+
+.timeline-cell {
+  display: flex;
+  min-height: 96px;
+  flex-direction: column;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  padding: 8px;
+}
+
+.timeline-cell .cell-add {
+  opacity: 0;
+}
+
+.timeline-cell:hover .cell-add,
+.timeline-cell .cell-add:focus-visible,
+.timeline-cell > .cell-add:only-child {
+  opacity: 1;
+}
+
+.timeline-cell.over,
+.plot-column-body.over,
+.plot-outline-body.over {
+  background: var(--wash);
+}
+
+/* Board */
+.plot-columns {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 12px;
+  overflow: auto;
+  padding: 14px 18px 24px;
+}
+
+.plot-column {
+  width: 264px;
+  flex: none;
+  border-radius: 10px;
+  background: var(--rail);
+}
+
+.plot-column h2 {
+  position: sticky;
+  z-index: 1;
+  top: -14px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  border-radius: 10px;
+  background: var(--rail);
+  padding: 11px 12px 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.plot-column h2 span:not(.quiet, .plot-dot) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plot-column h2 .quiet {
+  margin-left: auto;
+  font-weight: 400;
+}
+
+.plot-dot {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+}
+
+.plot-column-body {
+  display: flex;
+  min-height: 7rem;
+  flex-direction: column;
+  gap: 7px;
+  border-radius: 0 0 10px 10px;
+  padding: 2px 8px 8px;
+}
+
+/* Outline */
+.plot-outline {
+  flex: 1;
+  overflow: auto;
+  padding: 10px 34px 4rem;
+}
+
+.plot-outline > section {
+  max-width: 44rem;
+  margin: 18px auto 0;
+}
+
+.plot-outline h2 {
+  margin: 0 0 6px;
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.plot-outline-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-radius: 8px;
+}
+
+.plot-series {
+  flex: 1;
+  overflow: auto;
+  padding: 18px 34px;
+}
+
+.plot-series table {
+  width: 100%;
+  max-width: 44rem;
+  border-collapse: collapse;
+}
+
+.plot-series th,
+.plot-series td {
+  border-bottom: 1px solid var(--line);
+  padding: 8px 10px 8px 0;
+  text-align: left;
+}
+
+/* Mind map */
+.plot-map {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+}
+
+.plot-map .react-flow {
+  --xy-background-color-default: var(--chrome);
+  --xy-background-pattern-dots-color-default: var(--field-line);
+  --xy-edge-stroke-default: var(--ink-soft);
+  --xy-edge-stroke-selected-default: var(--ember);
+  --xy-edge-label-background-color-default: var(--paper);
+  --xy-edge-label-color-default: var(--ink);
+  --xy-connectionline-stroke-default: var(--ember);
+  --xy-controls-button-background-color-default: var(--paper);
+  --xy-controls-button-background-color-hover-default: var(--rail);
+  --xy-controls-button-color-default: var(--ink);
+  --xy-controls-button-color-hover-default: var(--ink);
+  --xy-controls-button-border-color-default: var(--field-line);
+}
+
+.map-link .react-flow__edge-path {
+  stroke-dasharray: 5 4;
+  stroke-width: 1.75;
+}
+
+.map-bubble {
+  width: 180px;
+  border: 1.5px solid var(--card);
+  border-radius: 18px;
+  padding: 10px 14px;
+  cursor: grab;
+  text-align: center;
+}
+
+.map-bubble .plot-card-goal {
+  -webkit-line-clamp: 1;
+}
+
+.map-line-name {
+  max-width: 200px;
+  border-radius: 999px;
+  padding: 10px 20px;
+  color: #ffffff;
+  cursor: grab;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.plot-map .map-middle {
+  top: 50%;
+  left: 50%;
+  width: 1px;
+  min-width: 0;
+  height: 1px;
+  min-height: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.plot-map .map-pull {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--paper);
+  background: var(--ember);
+  opacity: 0;
+  transition: opacity var(--ease);
+}
+
+.plot-map .react-flow__node:hover .map-pull,
+.plot-map .react-flow__node:focus-within .map-pull,
+.plot-map .map-pull.connectingfrom {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .plot-map .map-pull,
+  .timeline-cell .cell-add {
+    opacity: 1;
+  }
+}
+
+.map-hint {
+  position: absolute;
+  z-index: 5;
+  bottom: 14px;
+  left: 60px;
+  margin: 0;
+  border-radius: 8px;
+  background: var(--paper);
+  padding: 4px 10px;
+  font-size: 12.5px;
+  pointer-events: none;
+}
+
+/* One card's details */
+.plot-panel {
+  width: 320px;
+  flex: none;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+  background: var(--paper);
+  padding: 12px 18px 28px;
+}
+
+.plot-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.plot-panel h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.plot-panel h3 {
+  margin: 20px 0 0;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.plot-panel .field,
+.plot-panel .actions,
+.plot-panel > select,
+.plot-panel > .ghost,
+.plot-panel > .texty {
+  margin-top: 10px;
+}
+
+.plot-panel textarea {
+  width: 100%;
+  field-sizing: content;
+  resize: vertical;
+}
+
+.plot-panel .segmented button {
+  flex: 1;
+}
+
+.plot-panel .plot-swatches {
+  align-items: center;
+  padding: 0;
+}
+
+.plot-panel .plot-swatches .ghost[aria-pressed="true"] {
+  border-color: var(--ember);
+}
+
+.plot-panel footer {
+  margin-top: 22px;
+}
+
+.plot-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 10px;
+}
+
+.plot-link input {
+  grid-column: 1 / -1;
+}
+
+/* Plot line names */
+.plot-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  border-left: 3px solid var(--ember);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.plot-label-name {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 2px 4px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.plot-label-name:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.plot-label-input {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.plot-label-more {
+  min-height: 24px;
+  min-width: 24px;
+  color: var(--muted);
+  opacity: 0.5;
+  transition: opacity var(--ease);
+}
+
+.plot-label:hover .plot-label-more,
+.plot-label-more:focus-visible,
+.plot-label-more[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.plot-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 8px;
+}
+
+.plot-swatch {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  padding: 0;
+  box-shadow: 0 0 0 1px var(--field-line);
+}
+
+.plot-swatch[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.plot-confirm p {
+  margin: 0 0 8px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.plot-confirm.inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+/* Drafting cards with AI */
+.plot-fill {
+  max-height: 45%;
+  flex: none;
+  overflow-y: auto;
+  margin: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+
+.plot-fill h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.plot-proposal .fill-card-head input {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+}

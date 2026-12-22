@@ -23,6 +23,7 @@ Choices the product brief left open. The shortest option that keeps data on the 
 - Markdown is exported from the editor on each save with margin-note markup stripped. The `.yjs` file keeps the anchors. If `.yjs` is absent, Markdown seeds the editor.
 - Autosave waits about 700ms after the last edit and also runs on scene change and on Command/Ctrl+S.
 - A scene file, its `.yjs` sidecar, and its notes are written to a temporary file and renamed into place. A crash mid-save leaves the previous file. If the sidecar is unreadable, the editor opens the Markdown.
+- The Markdown file is the book. When it and the sidecar disagree, the Markdown wins and the other text becomes a snapshot. Joy does not try to merge the two.
 - Dragging reorders siblings, and it can move a scene to another chapter or a chapter to another book. A book stays inside its series. The drop updates `order` for the affected siblings and moves directories when the parent changes.
 - Snapshots are immutable Markdown files. Restore writes a snapshot of the current body first, then loads the chosen one into the editor. A chapter or project snapshot writes one file per scene and marks them with an optional `group` id. Older snapshots omit it. A version is removed only when the writer chooses Remove.
 - Session progress counts the change in word count across scenes touched since the app opened. It is not stored, and reaching the goal only fills the meter and changes the label. There is no streak, badge, or sound.
@@ -56,7 +57,7 @@ Choices the product brief left open. The shortest option that keeps data on the 
 - TipTap is the editor. dnd-kit is the binder drag implementation. Neither is wrapped in a second editor framework.
 - UI type is Literata for prose and Source Sans 3 for chrome, vendored through Fontsource so the app does not request fonts at runtime.
 - Icons in the rail are small original SVGs. The app icon is an original drawn mark, not a framework logo.
-- Plot and Brainstorm have real screens so the rail is honest. Plot says it is not built yet. Brainstorm shows the connection guide and, in classic, states that this build has no AI module.
+- Every desk in the rail does something. Brainstorm is the AI chat desk, so classic leaves it out.
 
 ## World desk
 
@@ -71,9 +72,12 @@ Choices the product brief left open. The shortest option that keeps data on the 
 
 ## Plot board
 
-- Rows are plot lines. Columns are the chapters of the selected book, plus an Unplaced column for beats that do not have a chapter yet.
-- Applying a beat sheet adds cards to the first plot line and fills chapters from the left. Extra beats stay unplaced.
-- The four built-in sheets use original wording. A writer can save another sheet in `plot/templates.json`. The board itself is `plot/board.json`.
+- Every view shows the same cards, so nothing has to be kept in step. A new bubble on the mind map is an unplaced card everywhere else.
+- Cards have one running order across the whole board. Dropping a card on another puts it just before that one. Dropping it on empty space puts it last.
+- A card wears its plot line's color unless it was given its own. An empty `color` means it follows the line.
+- Mind map places (`x`, `y`) and links are optional fields in `plot/board.json`. A board without them opens as before, and the map lays itself out until the writer moves something. Tidy up forgets the places.
+- A beat sheet spreads from the first chapter to the last when the book has at least half as many chapters as the sheet has beats. In a shorter book each chapter takes one beat and the rest stay unplaced.
+- The built-in sheets use original wording. A writer can save another sheet in `plot/templates.json`. The board itself is `plot/board.json`.
 - Card status is "Not started", "On the page", or "Settled". Color is a short fixed palette. Filters match the point-of-view field and the tags.
 
 ## Canon and continuity
@@ -91,7 +95,8 @@ Choices the product brief left open. The shortest option that keeps data on the 
 - Quick capture adds a margin note whose quote is "A stray thought". It does not insert prose into the scene.
 - Ending focus reports the words gained and any new name that appears at least three times. Accepting adds character cards. Declining adds nothing.
 - Ambience is two quiet sine tones generated in the browser. There are no audio files and no network request.
-- The first-run wizard stores AI off, Vault, Connected, or skip in localStorage. It does not enable a provider and does not open a connection. Import only opens the existing import panel after the project is created.
+- The first screen asks one thing: start blank, import a manuscript, or open a Joy project. It never asks about AI. Import reads the file first, shows its chapters, and puts chapter one in place of the empty starter chapter.
+- AI is offered where the writer first reaches for it, as three choices: a model on this computer, the writer's own account, or never use AI on this book. In files and code these are still `vault`, `connected` and `sanctuary`, so older projects open unchanged.
 - The opening screen appears when a recent project is opened. It shows the first map title, up to three characters, and the last non-empty line of the current scene.
 - A repeated unknown name offers a character card. A known place with no pin offers one pin on the first map, or a new map named Places if none exists. Not now dismisses that offer for the session.
 
@@ -99,9 +104,21 @@ Choices the product brief left open. The shortest option that keeps data on the 
 
 - AI settings live in `joy.project.json` under `ai`. Missing `ai` means off, preview on, and not a sanctuary. The format version stays 1. A key never has a field there.
 - Classic does not include the pioneer module. The `@joy/ai` import is the stub, and the classic bundle check rejects provider host names.
-- Vault calls `127.0.0.1:11434` (Ollama) or `127.0.0.1:1234` (LM Studio). Connected calls the writer's own Anthropic or OpenAI account. Tests pass a fake fetch and do not open a socket to those companies.
+- A model on this computer (`vault`) calls `127.0.0.1:11434` (Ollama) or `127.0.0.1:1234` (LM Studio). My own AI account (`connected`) calls the writer's own Anthropic, OpenAI, or Gemini account. Tests pass a fake fetch and do not open a socket to those companies.
+- Joy sets Ollama's context window for each request, from the length of the text and the limit the model reports. Ollama drops the start of a longer request without saying so, so Joy refuses to send one that does not fit. A larger window uses more memory.
+- A reply is only treated as whole when the provider says it finished. Card fills name each part whose reply was cut short.
+- Edits from chat use the same suggestions file, cards, and checks as those from the connector. `source` names the model, and is missing on those from the connector. The model answers with find-and-replace passages, never with a whole rewritten scene, so what it does not mention cannot change.
+- Chapter summaries live in `.joy/chapter-summaries` with a digest of the chapter they describe and the model that wrote them. Joy never writes one unasked, because it sends the full chapter. An outdated summary is still used, and the model is told it is outdated. A summary that was cut short is not kept. Chapters of up to 1,200 characters are sent whole.
 - The connector is a small local MCP server, not a hosted service. It binds to 127.0.0.1 and requires a bearer token. Write tools append `.joy/suggestions.json`. They do not change the scene file.
 - The system keychain is used when the desktop pioneer build is running. The browser preview keeps a key in memory for the session only.
+
+## Proofreading
+
+- Grammar is Harper, compiled to WebAssembly, running in a worker on this computer. It adds about 20 MB to the app. The content policy allows `wasm-unsafe-eval` for it, which permits WebAssembly and not JavaScript `eval`.
+- Harper's style rules are off, along with the rules that misread fiction. Joy adds a few strict rules for slips Harper misses. `src/data/grammar.ts` holds both lists.
+- Inside quotation marks, only slips of the keyboard are marked. A character may say "she don't".
+- A capitalised word used three times in a scene, at least once in the middle of a sentence, counts as a name.
+- "Ignore here" keeps a number made from the words around the finding, on this computer. It never keeps the text.
 
 ## Not chosen
 

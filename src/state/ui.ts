@@ -1,10 +1,11 @@
 import { create } from "zustand";
+import type { NewName } from "@/data/extract";
 import type { FocusEnd, FocusMode, FocusSession } from "@/data/focus";
 import { writingFontId, writingFontSize } from "@/data/writingFont";
 
 export type ThemeChoice = "system" | "light" | "dark";
 export type Section =
-  "composition" | "slate" | "plot" | "world" | "library" | "brainstorm" | "settings";
+  "composition" | "slate" | "plot" | "world" | "library" | "publish" | "brainstorm" | "settings";
 
 /** The focus choices made before pressing Begin. Kept for the session, not saved. */
 export interface FocusDraft {
@@ -25,7 +26,7 @@ interface UiState {
   section: Section;
   focus: FocusSession | null;
   opening: boolean;
-  report: { words: number; names: string[] } | null;
+  report: { words: number; names: NewName[] } | null;
   capture: string | null;
   focusDraft: FocusDraft;
   hydrate: () => void;
@@ -36,7 +37,7 @@ interface UiState {
   toggleRail: () => void;
   setSection: (section: Section) => void;
   startFocus: (session: FocusSession) => void;
-  endFocus: (report: { words: number; names: string[] }) => void;
+  endFocus: (report: { words: number; names: NewName[] }) => void;
   dismissReport: () => void;
   showOpening: () => void;
   dismissOpening: () => void;

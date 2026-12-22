@@ -106,7 +106,7 @@ export function openProject(directory) {
         throw new ProjectAccessError("The selected Joy project changed. Restart the connector.");
       }
       if (current.ai?.sanctuary) {
-        throw new ProjectAccessError("This Joy project is sealed by Sanctuary.");
+        throw new ProjectAccessError("This Joy project is set to Never use AI.");
       }
       for (const candidate of candidates(root, current.ai?.context ?? {})) {
         if (kind && kind !== candidate.kind) continue;

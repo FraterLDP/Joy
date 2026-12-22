@@ -1,16 +1,10 @@
 import { useState } from "react";
-import { countWords } from "@/data/words";
+import { ChapterList } from "@/components/ChapterList";
 import { readManuscript, type Candidate } from "@/data/extract";
 import { proposalsFromReading } from "@/data/canonFill";
 import { useCanonFill } from "@/state/canonFill";
+import { MANUSCRIPT_FILES, readManuscriptFile, type ImportedChapter } from "@/data/importText";
 import {
-  docxToMarkdown,
-  pdfToText,
-  splitManuscript,
-  type ImportedChapter,
-} from "@/data/importText";
-import {
-  addImportedChapters,
   bookChoices,
   bookTitleFromFile,
   defaultBookId,
@@ -20,7 +14,9 @@ import { fieldsFor, templatesFor } from "@/data/templates";
 import type { CanonEntry } from "@/data/worldTypes";
 import { encodeBase64 } from "@/lib/base64";
 import { projectApi } from "@/persistence/api";
+import { errorMessage } from "@/lib/message";
 import { useProject } from "@/state/project";
+import { useUi } from "@/state/ui";
 import { useWorld } from "@/state/world";
 
 const NEW_BOOK = "new";
@@ -38,6 +34,7 @@ export function ImportReview() {
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [types, setTypes] = useState<Record<string, string>>({});
   const [note, setNote] = useState("");
+  const [added, setAdded] = useState(false);
   const [dismissed, setDismissed] = useState<string[]>([]);
   if (!opened) return null;
   const project = opened;
@@ -50,10 +47,13 @@ export function ImportReview() {
   const seriesId =
     newSeries && series.some((item) => item.id === newSeries) ? newSeries : (series[0]?.id ?? null);
   const entryTypes = templatesFor(customTemplates);
-  const front = chapters.find((chapter) => chapter.frontMatter);
-  const body = chapters.filter((chapter) => !chapter.frontMatter);
 
   async function onFile(file: File) {
+    // The last file's chapters go at once, so they can't be added in place of this one.
+    setChapters([]);
+    setCandidates([]);
+    setAdded(false);
+    setNote("Reading…");
     const path = project.path;
     const api = await projectApi();
     const state = await api.loadContinuity(path);
@@ -68,11 +68,13 @@ export function ImportReview() {
       setNote(`Saved ${stored} with the project images.`);
       return;
     }
-    let text = "";
-    if (lower.endsWith(".docx")) text = await docxToMarkdown(await file.arrayBuffer());
-    else if (lower.endsWith(".pdf")) text = await pdfToText(await file.arrayBuffer());
-    else text = await file.text();
-    const nextChapters = splitManuscript(text);
+    let nextChapters: ImportedChapter[];
+    try {
+      nextChapters = await readManuscriptFile(file);
+    } catch (error) {
+      setNote(`Joy could not read that file. ${errorMessage(error)}`);
+      return;
+    }
     setChapters(nextChapters);
     setKeepFront(true);
     setNewTitle(bookTitleFromFile(file.name));
@@ -93,13 +95,7 @@ export function ImportReview() {
     await useCanonFill
       .getState()
       .offer(proposalsFromReading(reading, useWorld.getState().bundle.templates), reading.links);
-    const count = nextChapters.filter((chapter) => !chapter.frontMatter).length;
-    const hasFront = nextChapters.some((chapter) => chapter.frontMatter);
-    setNote(
-      nextChapters.length
-        ? `Found ${count} ${count === 1 ? "chapter" : "chapters"}.${hasFront ? " The text before the first heading is front matter." : ""}`
-        : "Nothing to split.",
-    );
+    setNote(nextChapters.length ? "" : "There is no text in that file.");
   }
 
   async function addChapters() {
@@ -112,21 +108,18 @@ export function ImportReview() {
             seriesTitle: project.manifest.name,
           }
         : { kind: "book", bookId: chosen };
-    const api = await projectApi();
-    const created = await addImportedChapters(
-      api,
-      project.path,
+    const before = new Set(project.nodes.map((node) => node.id));
+    const done = await useProject.getState().importChapters(
       destination,
       chapters.filter((chapter) => !chapter.frontMatter || keepFront),
     );
-    useProject.setState((state) =>
-      state.opened
-        ? { opened: { ...state.opened, nodes: [...state.opened.nodes, ...created] } }
-        : {},
-    );
-    const book = created.find((node) => node.kind === "book");
+    if (!done) return;
+    const book = useProject
+      .getState()
+      .opened?.nodes.find((node) => node.kind === "book" && !before.has(node.id));
     if (book) setTarget(book.id);
     setNote("Added the chapters to this book.");
+    setAdded(true);
     setChapters([]);
   }
 
@@ -173,44 +166,31 @@ export function ImportReview() {
     <section className="import-panel">
       <h2>Import</h2>
       <p className="quiet">
-        Bring in a manuscript or an image. Text is split on headings. Nothing is sent off this
-        computer.
+        Bring in a manuscript or an image. Headings become chapters, and breaks such as * * * become
+        scenes. Nothing is sent off this computer.
       </p>
       <input
         type="file"
         aria-label="Import a file"
-        accept=".docx,.pdf,.txt,.md,.markdown,.png,.jpg,.jpeg,.gif,.webp,.svg"
+        accept={`${MANUSCRIPT_FILES},.png,.jpg,.jpeg,.gif,.webp,.svg`}
         onChange={(event) => {
           const file = event.target.files?.[0];
           if (file) void onFile(file);
         }}
       />
-      {note ? <p>{note}</p> : null}
+      {note ? <p role="status">{note}</p> : null}
+      {added ? (
+        <button
+          className="primary"
+          type="button"
+          onClick={() => useUi.getState().setSection("composition")}
+        >
+          Open the first page
+        </button>
+      ) : null}
       {chapters.length > 0 ? (
         <>
-          {front ? (
-            <label className="import-front">
-              <input
-                type="checkbox"
-                checked={keepFront}
-                onChange={(event) => setKeepFront(event.target.checked)}
-              />
-              <span>
-                {front.title}{" "}
-                <span className="quiet">
-                  {countWords(front.body)} words · title page, copyright and anything else before
-                  the first chapter
-                </span>
-              </span>
-            </label>
-          ) : null}
-          <ul className="recent">
-            {body.map((chapter, index) => (
-              <li key={`${index}-${chapter.title}`}>
-                {chapter.title} <span className="quiet">{countWords(chapter.body)} words</span>
-              </li>
-            ))}
-          </ul>
+          <ChapterList chapters={chapters} keepFront={keepFront} onKeepFront={setKeepFront} />
           <div className="import-target">
             <label className="field">
               <span>Add to book</span>

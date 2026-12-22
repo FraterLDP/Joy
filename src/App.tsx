@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { AiBackground } from "@joy/ai";
+import { AiBackground, aiAvailable } from "@joy/ai";
 import { FocusBar } from "@/components/FocusBar";
 import { FocusReport } from "@/components/FocusReport";
 import { OpeningScreen } from "@/components/OpeningScreen";
@@ -12,10 +12,11 @@ import { Welcome } from "@/components/Welcome";
 import { BrainstormPanel } from "@/modules/brainstorm/BrainstormPanel";
 import { LibraryView } from "@/modules/library/LibraryView";
 import { SlateView } from "@/modules/slate/SlateView";
+import { PublishView } from "@/modules/publish/PublishView";
 import { PlotView } from "@/modules/plot/PlotView";
 import { WorldView } from "@/modules/world/WorldView";
 import { useCanonFill } from "@/state/canonFill";
-import { projectApi } from "@/persistence/api";
+import { prepareToClose } from "@/state/closeWindow";
 import { useLibrary } from "@/state/library";
 import { usePlotFill } from "@/state/plotFill";
 import { useProject } from "@/state/project";
@@ -57,10 +58,8 @@ export function App() {
     void (async () => {
       try {
         const { getCurrentWindow } = await import("@tauri-apps/api/window");
-        const unlisten = await getCurrentWindow().onCloseRequested(async () => {
-          const opened = useProject.getState().opened;
-          if (!opened) return;
-          await (await projectApi()).runAutoBackup(opened.path, "close");
+        const unlisten = await getCurrentWindow().onCloseRequested(async (event) => {
+          if (!(await prepareToClose())) event.preventDefault();
         });
         if (cancelled) unlisten();
         else stop = unlisten;
@@ -74,11 +73,6 @@ export function App() {
     };
   }, [projectPath]);
   useSuggestionWatch();
-
-  useEffect(() => {
-    // The first-run wizard's Import choice opens the import panel, which lives in Settings.
-    if (projectPath && sessionStorage.getItem("joy-open-import") === "1") setSection("settings");
-  }, [projectPath, setSection]);
 
   useEffect(() => {
     hydrate();
@@ -131,7 +125,8 @@ export function App() {
     if (!features) return;
     if (section === "plot" && !features.plot) setSection("composition");
     if (section === "world" && !features.world) setSection("composition");
-    if (section === "brainstorm" && !features.brainstorm) setSection("composition");
+    if (section === "brainstorm" && !(aiAvailable() && features.brainstorm))
+      setSection("composition");
   }, [features, section, setSection]);
 
   if (!opened || !features) return <Welcome />;
@@ -172,6 +167,7 @@ export function App() {
         {section === "plot" ? <PlotView /> : null}
         {section === "world" ? <WorldView /> : null}
         {section === "library" ? <LibraryView /> : null}
+        {section === "publish" ? <PublishView /> : null}
         {section === "brainstorm" ? (
           <Desk title="Brainstorm">
             <BrainstormPanel />

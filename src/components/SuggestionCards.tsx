@@ -44,7 +44,7 @@ function RevisionEdits({ item, sceneBody }: { item: Suggestion; sceneBody?: stri
             ) : (
               <div className="actions">
                 {changed ? (
-                  <p className="quiet">This passage changed since Claude suggested it.</p>
+                  <p className="quiet">This passage changed since it was suggested.</p>
                 ) : (
                   <button
                     type="button"
@@ -77,7 +77,8 @@ function RevisionEdits({ item, sceneBody }: { item: Suggestion; sceneBody?: stri
 function detail(item: Suggestion): string {
   if (item.kind === "scene-edit") {
     const open = (item.edits ?? []).filter((edit) => (edit.status ?? "open") === "open").length;
-    return `${item.sceneTitle || "A scene"} · ${open} ${open === 1 ? "change" : "changes"}`;
+    const waiting = open ? `${open} ${open === 1 ? "change" : "changes"}` : "reviewed";
+    return `${item.sceneTitle || "A scene"} · ${waiting}`;
   }
   if (item.kind === "scene-new") return `In ${item.chapterTitle || "a chapter"}`;
   if (item.kind === "canon") return item.entryId ? "New text for an entry" : "New entry";
@@ -110,7 +111,9 @@ export function SuggestionCard({
   const label = item.title || "Untitled";
   return (
     <article className="suggestion-card" aria-label={`${kindLabel(item.kind)}: ${label}`}>
-      <p className="kind">From Claude · {kindLabel(item.kind)}</p>
+      <p className="kind">
+        From {item.source || "Claude"} · {kindLabel(item.kind)}
+      </p>
       <strong>{label}</strong>
       {detail(item) ? <p className="quiet">{detail(item)}</p> : null}
       {revision && inScene ? <RevisionEdits item={item} sceneBody={sceneBody} /> : null}
@@ -122,39 +125,42 @@ export function SuggestionCard({
       {item.kind === "plot-card" && item.conflict ? (
         <p className="quiet">In the way: {item.conflict}</p>
       ) : null}
-      <div className="actions">
-        {revision && !inScene ? (
-          <button type="button" className="primary" onClick={openScene}>
-            Review in the scene
+      {item.status === "open" ? (
+        <div className="actions">
+          {revision && !inScene ? (
+            <button type="button" className="primary" onClick={openScene}>
+              Review in the scene
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="primary"
+              disabled={busy}
+              onClick={() => void accept(item)}
+            >
+              {revision ? "Accept all" : "Accept"}
+            </button>
+          )}
+          <button type="button" className="ghost" disabled={busy} onClick={() => void reject(item)}>
+            {revision ? "Reject all" : "Reject"}
           </button>
-        ) : (
-          <button
-            type="button"
-            className="primary"
-            disabled={busy}
-            onClick={() => void accept(item)}
-          >
-            {revision ? "Accept all" : "Accept"}
-          </button>
-        )}
-        <button type="button" className="ghost" disabled={busy} onClick={() => void reject(item)}>
-          {revision ? "Reject all" : "Reject"}
-        </button>
-      </div>
+        </div>
+      ) : null}
     </article>
   );
 }
 
-/** Claude's revisions and notes for the open scene, shown in its margin. */
-export function SceneSuggestions() {
+/** Revisions and notes waiting for the open scene, shown in its margin. */
+export function SceneSuggestions({ chatOpen = false }: { chatOpen?: boolean }) {
   const scene = useProject((state) => state.scene);
   const file = useSuggestions((state) => state.file);
   const note = useSuggestions((state) => state.note);
   if (!scene) return null;
-  const items = suggestionsForScene(file, scene.id);
-  if (!items.length && !note) return null;
+  // Edits asked for in chat are shown there while it is open, so the same card is not on screen twice.
+  const items = suggestionsForScene(file, scene.id).filter((item) => !(chatOpen && item.source));
+  if (!items.length && (!note || chatOpen)) return null;
   return (
-    <section className="scene-suggestions" aria-label="Suggestions from Claude">
+    <section className="scene-suggestions" aria-label="Suggestions">
       {items.map((item) => (
         <SuggestionCard key={item.id} item={item} sceneBody={scene.body} inScene />
       ))}

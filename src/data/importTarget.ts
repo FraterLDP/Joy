@@ -1,5 +1,6 @@
 import type { ProjectApi } from "@/persistence/api";
 import type { ImportedChapter } from "./importText";
+import { splitScenes } from "./sceneBreaks";
 import type { NodeMeta } from "./types";
 import { countWords } from "./words";
 
@@ -8,18 +9,27 @@ export type ImportTarget =
   | { kind: "book"; bookId: string }
   | { kind: "new"; seriesId: string | null; title: string; seriesTitle?: string };
 
+export interface ImportResult {
+  /** Every node made or reused, in book order. */
+  nodes: NodeMeta[];
+  /** Where to start reading: the first chapter that is not front matter. */
+  firstSceneId: string | null;
+}
+
 /**
- * Adds each chapter, with one scene holding its text, to the chosen book. A new
- * book is made first; with no series to put it in, a series is made too.
- * Returns every node created, in order, for the project store.
+ * Adds each chapter to the chosen book, with one scene for each part between scene
+ * breaks. A new book is made first; with no series to put it in, a series is made too.
+ * The empty Chapter 1 that a new book starts with becomes the first imported chapter.
  */
 export async function addImportedChapters(
-  api: Pick<ProjectApi, "createNode" | "writeScene">,
+  api: Pick<ProjectApi, "createNode" | "readScene" | "renameNode" | "writeScene">,
   path: string,
   target: ImportTarget,
   chapters: ImportedChapter[],
-): Promise<NodeMeta[]> {
-  const created: NodeMeta[] = [];
+  existing: NodeMeta[] = [],
+): Promise<ImportResult> {
+  const nodes: NodeMeta[] = [];
+  let firstSceneId: string | null = null;
   let bookId: string;
   if (target.kind === "book") {
     bookId = target.bookId;
@@ -27,24 +37,68 @@ export async function addImportedChapters(
     let seriesId = target.seriesId;
     if (!seriesId) {
       const series = await api.createNode(path, null, "series", target.seriesTitle || "Series");
-      created.push(series);
+      nodes.push(series);
       seriesId = series.id;
     }
     const book = await api.createNode(path, seriesId, "book", target.title);
-    created.push(book);
+    nodes.push(book);
     bookId = book.id;
   }
+  let starter = await emptyStarter(api, path, existing, bookId);
   for (const chapter of chapters) {
-    const chapterNode = await api.createNode(path, bookId, "chapter", chapter.title);
-    const sceneNode = await api.createNode(path, chapterNode.id, "scene", chapter.title);
-    const words = countWords(chapter.body);
-    await api.writeScene(path, sceneNode.id, chapter.body, words, null, [], {
-      ...sceneNode,
-      wordCount: words,
-    });
-    created.push(chapterNode, { ...sceneNode, wordCount: words });
+    const chapterNode = starter
+      ? await api.renameNode(path, starter.chapter.id, chapter.title)
+      : await api.createNode(path, bookId, "chapter", chapter.title);
+    nodes.push(chapterNode);
+    const scenes = scenesIn(chapter);
+    for (const [index, body] of scenes.entries()) {
+      const sceneNode: NodeMeta = starter
+        ? starter.scene
+        : await api.createNode(path, chapterNode.id, "scene", `Scene ${index + 1}`);
+      starter = null;
+      const words = countWords(body);
+      const written = { ...sceneNode, wordCount: words };
+      await api.writeScene(path, sceneNode.id, body, words, null, [], written);
+      nodes.push(written);
+      if (!chapter.frontMatter) firstSceneId ??= sceneNode.id;
+    }
   }
-  return created;
+  return {
+    nodes,
+    firstSceneId: firstSceneId ?? nodes.find((node) => node.kind === "scene")?.id ?? null,
+  };
+}
+
+/** A title page can hold lines of stars, so front matter always stays whole. */
+export function scenesIn(chapter: ImportedChapter): string[] {
+  return chapter.frontMatter ? [chapter.body] : splitScenes(chapter.body);
+}
+
+/** The untouched Chapter 1 and Scene 1 of a new book. Anything written or renamed is kept. */
+async function emptyStarter(
+  api: Pick<ProjectApi, "readScene">,
+  path: string,
+  nodes: NodeMeta[],
+  bookId: string,
+): Promise<{ chapter: NodeMeta; scene: NodeMeta } | null> {
+  const chapters = nodes.filter((node) => node.kind === "chapter" && node.parentId === bookId);
+  const chapter = chapters[0];
+  if (chapters.length !== 1 || !chapter || chapter.title !== "Chapter 1") return null;
+  const scenes = nodes.filter((node) => node.kind === "scene" && node.parentId === chapter.id);
+  const scene = scenes[0];
+  if (scenes.length !== 1 || !scene || scene.title !== "Scene 1") return null;
+  const { body, notes, snapshots } = await api.readScene(path, scene.id);
+  return body.trim() || notes.length || snapshots.length ? null : { chapter, scene };
+}
+
+/** Puts changed nodes in place of their old copies and adds the new ones. */
+export function mergeNodes(nodes: NodeMeta[], changed: NodeMeta[]): NodeMeta[] {
+  const byId = new Map(changed.map((node) => [node.id, node]));
+  const known = new Set(nodes.map((node) => node.id));
+  return [
+    ...nodes.map((node) => byId.get(node.id) ?? node),
+    ...changed.filter((node) => !known.has(node.id)),
+  ];
 }
 
 export interface BookChoice {

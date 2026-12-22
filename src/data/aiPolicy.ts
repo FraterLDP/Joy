@@ -35,6 +35,25 @@ export interface SendOptions {
   model: string;
   apiKey: string | null;
   signal?: AbortSignal;
+  /** Asks for the reply as it is written. Called with all the text so far. */
+  onText?: (text: string) => void;
+}
+
+/** Why a reply is not whole: out of room, lost connection, declined partway, or stopped by the writer. */
+export type ReplyCut = "length" | "dropped" | "declined" | "stopped";
+
+export interface AiReply {
+  text: string;
+  cut?: ReplyCut;
+}
+
+export function cutNote(cut: ReplyCut): string {
+  return {
+    length: "This reply was cut short. The model ran out of room.",
+    dropped: "This reply was cut short. The connection was lost.",
+    declined: "The provider ended this reply early under its own rules.",
+    stopped: "You stopped this reply.",
+  }[cut];
 }
 
 export interface AiGateInput {
@@ -69,13 +88,13 @@ export function gateAi(input: AiGateInput): AiGate {
     return { action: "block", reason: "This build has no AI. Nothing is sent." };
   }
   if (input.sanctuary) {
-    return { action: "block", reason: "Sanctuary seals this project. AI stays off." };
+    return { action: "block", reason: "This book is set to Never use AI. Nothing is sent." };
   }
   const sealedChapter = sealedScene(input.scenes ?? [], input.sealedChapterIds);
   if (sealedChapter) {
     return {
       action: "block",
-      reason: `Sanctuary seals ${sealedChapter}. That chapter is not sent.`,
+      reason: `${sealedChapter} is set to Never use AI. That chapter is not sent.`,
     };
   }
   if (input.privacy === "off") {

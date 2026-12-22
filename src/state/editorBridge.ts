@@ -40,6 +40,22 @@ export async function flushEditor(): Promise<void> {
   await current?.flush();
 }
 
+const pendingSaves = new Set<() => Promise<unknown>>();
+
+/** Lists a change that is typed but not saved yet, so closing the window can save it. */
+export function registerPending(save: () => Promise<unknown>): () => void {
+  pendingSaves.add(save);
+  return () => {
+    pendingSaves.delete(save);
+  };
+}
+
+export async function flushPending(): Promise<void> {
+  const saves = [...pendingSaves];
+  pendingSaves.clear();
+  await Promise.all(saves.map((save) => save()));
+}
+
 interface SceneSplit {
   sceneId: string;
   head: string;

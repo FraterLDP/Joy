@@ -3,6 +3,7 @@ import { PDFDocument, type PDFFont, type PDFPage } from "pdf-lib";
 import manuscriptFont from "@/assets/DejaVuSansMono.woff?inline";
 import { Document, HeadingLevel, Packer, PageBreak, Paragraph, TextRun } from "docx";
 import { bookFontData, bookFontPackage, type BookFontFace } from "./bookFonts";
+import { matterFrom, type BookCompile } from "./compile";
 import { interiorStyle } from "./interior";
 import { layoutPrint, type PrintBox, type PrintLine } from "./printBook";
 import { emphasisRuns, type EmphasisRun } from "./emphasis";
@@ -116,6 +117,48 @@ export function applyPreset(preset: CompilePreset, current: ManuscriptOptions): 
     page: preset.page,
     sceneBreakMark: preset.sceneBreakMark,
   };
+}
+
+/** What a book's saved choices mean for every export format. */
+export function optionsFor(book: BookCompile): ManuscriptOptions {
+  return {
+    penName: book.penName,
+    sceneBreaks: book.sceneBreaks,
+    chapterHeadings: book.chapterHeadings,
+    frontMatter: book.frontMatter,
+    page: book.page,
+    sceneBreakMark: book.sceneBreakMark,
+    matter: matterFrom(book),
+    interior: book.interior || "plain",
+    bodyFont: book.bodyFont,
+    headingFont: book.headingFont,
+    print: book.trim
+      ? {
+          trim: book.trim,
+          widthIn: book.customWidth,
+          heightIn: book.customHeight,
+          bleed: book.bleed,
+        }
+      : undefined,
+  };
+}
+
+/** The first pages of a book: whole scenes until the words run out. Keeps a preview quick. */
+export function openingOf(book: BookExport, limit = 3000): BookExport {
+  let left = limit;
+  const chapters: BookExport["chapters"] = [];
+  for (const chapter of book.chapters) {
+    if (left <= 0) break;
+    const scenes = [];
+    for (const scene of chapter.scenes) {
+      if (left <= 0) break;
+      const words = scene.body.split(/(\s+)/);
+      scenes.push({ ...scene, body: words.slice(0, left * 2).join("") });
+      left -= Math.ceil(words.length / 2);
+    }
+    chapters.push({ ...chapter, scenes });
+  }
+  return { ...book, chapters };
 }
 
 export function exportFileName(title: string, format: "md" | "docx" | "epub" | "pdf"): string {

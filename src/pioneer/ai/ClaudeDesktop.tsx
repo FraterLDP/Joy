@@ -75,7 +75,9 @@ export function ClaudeDesktopSettings({ sealed }: { sealed: boolean }) {
         changes until you accept it here.
       </p>
       {sealed ? (
-        <p className="quiet">This project is in Sanctuary, so Claude Desktop can&apos;t read it.</p>
+        <p className="quiet">
+          This book is set to Never use AI, so Claude Desktop can&apos;t read it.
+        </p>
       ) : null}
       <label className="toggle">
         <span>Let Claude send suggestions</span>

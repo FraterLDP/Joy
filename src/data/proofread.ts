@@ -1,8 +1,9 @@
 import type { MentionEntry } from "./mentions";
+import type { GrammarIssue } from "./grammar";
 import { punctuationSuggestions } from "./punctuation";
 import type { Spellchecker } from "./spellcheck";
 
-export type ProofreadKind = "spelling" | "punctuation";
+export type ProofreadKind = "spelling" | "punctuation" | "grammar";
 
 export interface ProofreadIssue {
   kind: ProofreadKind;
@@ -16,6 +17,8 @@ export interface ProofreadIssue {
   reason: string;
   /** Present for punctuation fixes; spelling suggestions are computed lazily on demand. */
   replacement?: string;
+  /** Present for grammar: every fix on offer, best first. */
+  replacements?: string[];
 }
 
 const WORD_RE = /[\p{L}]+(?:['’-][\p{L}]+)*/gu;
@@ -59,6 +62,77 @@ export function buildIgnoredSet(
     for (const alias of entry.aliases) addPhrase(alias);
   }
   return ignored;
+}
+
+export interface CapitalisedWord {
+  key: string;
+  /** It stands where an ordinary word would be lower case. */
+  midSentence: boolean;
+}
+
+export function capitalisedWords(text: string): CapitalisedWord[] {
+  const words: CapitalisedWord[] = [];
+  for (const match of text.matchAll(/(?<![\p{L}'’-])\p{Lu}\p{Ll}+(?:['’-]\p{L}+)*/gu)) {
+    words.push({
+      key: match[0]
+        .replace(/['’]s$/u, "")
+        .replace(/['’]/g, "'")
+        .toLowerCase(),
+      midSentence: /[\p{Ll},;][ \t]+$/u.test(text.slice(Math.max(0, match.index - 4), match.index)),
+    });
+  }
+  return words;
+}
+
+/**
+ * A capitalised word used three times, at least once in the middle of a sentence, is a name
+ * the writer made up and not a slip.
+ */
+export function likelyNames(blocks: Iterable<readonly CapitalisedWord[]>): Set<string> {
+  const counts = new Map<string, { total: number; mid: boolean }>();
+  for (const block of blocks) {
+    for (const word of block) {
+      const seen = counts.get(word.key) ?? { total: 0, mid: false };
+      seen.total += 1;
+      seen.mid ||= word.midSentence;
+      counts.set(word.key, seen);
+    }
+  }
+  return new Set([...counts].filter(([, seen]) => seen.total >= 3 && seen.mid).map(([key]) => key));
+}
+
+/** Spacing first, then grammar, then spelling. Two marks never share a word. */
+export function withGrammar(
+  issues: readonly ProofreadIssue[],
+  grammar: readonly GrammarIssue[],
+  text: string,
+  ignored?: ReadonlySet<string>,
+): ProofreadIssue[] {
+  if (grammar.length === 0) return [...issues];
+  const overlaps = (a: { from: number; to: number }, b: { from: number; to: number }) =>
+    a.from < b.to && a.to > b.from;
+  const spacing = issues.filter((item) => item.kind === "punctuation");
+  const kept = grammar.filter(
+    (item) =>
+      !spacing.some((other) => overlaps(item, other)) &&
+      !ignored?.has(text.slice(item.from, item.to).replace(/['’]/g, "'").toLowerCase()),
+  );
+  const rest = issues.filter(
+    (item) => item.kind === "punctuation" || !kept.some((other) => overlaps(item, other)),
+  );
+  return [
+    ...rest,
+    ...kept.map((item) => ({
+      kind: "grammar" as const,
+      from: item.from,
+      to: item.to,
+      replaceFrom: item.from,
+      replaceTo: item.to,
+      word: text.slice(item.from, item.to),
+      reason: item.reason,
+      replacements: item.replacements,
+    })),
+  ].sort((a, b) => a.from - b.from || a.to - b.to);
 }
 
 export function proofreadText(

@@ -159,13 +159,13 @@ function handle(project, write, message) {
     if (!project) {
       return text(
         sealedProject
-          ? "The project open in Joy is in Sanctuary, so Joy doesn't share it."
+          ? "The project open in Joy is set to Never use AI, so Joy doesn't share it."
           : "No project is open in Joy. Open your project in Joy Pioneer, then ask again.",
         true,
       );
     }
     if (projectInSanctuary(project)) {
-      return text("The project open in Joy is in Sanctuary, so Joy doesn't share it.", true);
+      return text("The project open in Joy is set to Never use AI, so Joy doesn't share it.", true);
     }
     try {
       return callTool(project, write, name, args);
@@ -319,7 +319,7 @@ function callTool(project, write, name, args) {
     if (!chapter) return text(`No chapter with id ${args.id}.`, true);
     if (chapter.sealed)
       return text(
-        `# ${chapter.title} (${chapter.id})\n\n(Sealed in Sanctuary. Joy doesn't share this chapter.)`,
+        `# ${chapter.title} (${chapter.id})\n\n(Set to Never use AI. Joy doesn't share this chapter.)`,
       );
     const scenes = childrenOf(nodes, chapter.id);
     return text(
@@ -408,7 +408,7 @@ function proposal(project, name, args) {
     const scene = nodes.find((node) => node.id === args.scene_id && node.kind === "scene");
     if (!scene) return `No scene with id ${args.scene_id}. Use get_binder for ids.`;
     if (scene.sealed)
-      return "That scene is in a chapter sealed in Sanctuary. Joy doesn't share it.";
+      return "That scene is in a chapter set to Never use AI. Joy doesn't share it.";
     const edits = Array.isArray(args.edits) ? args.edits : [];
     if (!edits.length) return "Give at least one edit.";
     const clean = [];
@@ -535,7 +535,7 @@ function excerpt(body, query) {
 
 function sceneText(scene) {
   if (scene.sealed)
-    return `## ${scene.title} (${scene.id})\n\n(Sealed in Sanctuary. Joy doesn't share this chapter.)`;
+    return `## ${scene.title} (${scene.id})\n\n(Set to Never use AI. Joy doesn't share this chapter.)`;
   return `## ${scene.title} (${scene.id})\n\n${scene.body || "(empty)"}`;
 }
 

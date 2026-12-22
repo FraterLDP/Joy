@@ -105,14 +105,16 @@ pub fn write_scene(
     words: u32,
     yjs_base64: Option<String>,
     notes: Vec<MarginNote>,
-) -> Result<(), String> {
-    project::write_scene(
+    known: Option<Vec<String>>,
+) -> Result<Option<SnapshotMeta>, String> {
+    project::save_scene(
         Path::new(&path),
         &id,
         &body,
         words,
         yjs_base64.as_deref(),
         &notes,
+        known.as_deref(),
     )
     .map_err(|error| error.to_string())
 }
@@ -203,6 +205,17 @@ pub fn take_snapshot(
     label: String,
 ) -> Result<SnapshotMeta, String> {
     project::take_snapshot(Path::new(&path), &scene_id, &label).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn snapshot_text(
+    path: String,
+    scene_id: String,
+    body: String,
+    label: String,
+) -> Result<SnapshotMeta, String> {
+    project::snapshot_text(Path::new(&path), &scene_id, &body, &label)
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]

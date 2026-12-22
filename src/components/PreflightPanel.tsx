@@ -158,7 +158,7 @@ export function PreflightPanel({ bookId, onClose }: { bookId: string; onClose: (
     <section aria-label="Preflight">
       <header className="compare-head">
         <button className="ghost" type="button" onClick={onClose}>
-          Back to the page
+          Back to Publish
         </button>
         <span>Check before export</span>
       </header>

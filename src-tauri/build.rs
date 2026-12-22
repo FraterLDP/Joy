@@ -1,5 +1,7 @@
 fn main() {
     println!("cargo:rerun-if-env-changed=JOY_EDITION");
+    // Without this, an incremental build keeps the permissions of an earlier one.
+    println!("cargo:rerun-if-changed=capabilities");
     let edition = std::env::var("JOY_EDITION").unwrap_or_else(|_| "classic".into());
     let pattern = if edition == "pioneer" {
         "./capabilities/pioneer/*.json"

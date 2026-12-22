@@ -5,6 +5,7 @@ import { defaultProjectAi, type ProjectAi } from "@/data/types";
 
 const sent: AiPacket[] = [];
 let answers: string[] = [];
+const cuts: ("length" | undefined)[] = [];
 let onSend: (() => void) | null = null;
 
 vi.mock("@joy/ai", async () => {
@@ -18,7 +19,7 @@ vi.mock("@joy/ai", async () => {
       if (options.signal?.aborted) throw new Error("aborted");
       sent.push(packet);
       onSend?.();
-      return answers.shift() ?? '{"cards":[]}';
+      return { text: answers.shift() ?? '{"cards":[]}', cut: cuts.shift() };
     },
   };
 });
@@ -68,6 +69,17 @@ beforeEach(() => {
 });
 
 describe("plot fill desk", () => {
+  it("says when a part was cut short, so missing cards are not taken for none", async () => {
+    const { book } = await setup();
+    answers = ['{"cards":[{"title":"The cou'];
+    cuts.push("length");
+    await usePlotFill.getState().planAi(book.id, lines);
+    await usePlotFill.getState().runAi();
+    const { problems } = usePlotFill.getState();
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/cut short.*Some cards may be missing/);
+  });
+
   it("stops at the preview, then sends one chapter at a time and only proposes cards", async () => {
     const { path, book, chapter, second } = await setup();
     answers = [
@@ -111,7 +123,7 @@ describe("plot fill desk", () => {
     const first = await setup({ sanctuary: true });
     await usePlotFill.getState().planAi(first.book.id, lines);
     expect(usePlotFill.getState().plan).toBeNull();
-    expect(usePlotFill.getState().message).toMatch(/Sanctuary/);
+    expect(usePlotFill.getState().message).toMatch(/Never use AI/);
     const second = await setup({ privacy: "off" });
     await usePlotFill.getState().planAi(second.book.id, lines);
     expect(usePlotFill.getState().message).toMatch(/AI is off/);

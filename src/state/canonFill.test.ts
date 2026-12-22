@@ -4,6 +4,7 @@ import { defaultProjectAi, type ProjectAi } from "@/data/types";
 
 const sent: AiPacket[] = [];
 let answers: string[] = [];
+const cuts: ("length" | undefined)[] = [];
 let onSend: (() => void) | null = null;
 
 vi.mock("@joy/ai", async () => {
@@ -17,7 +18,7 @@ vi.mock("@joy/ai", async () => {
       if (options.signal?.aborted) throw new Error("aborted");
       sent.push(packet);
       onSend?.();
-      return answers.shift() ?? '{"entries":[]}';
+      return { text: answers.shift() ?? '{"entries":[]}', cut: cuts.shift() };
     },
   };
 });
@@ -150,7 +151,7 @@ describe("canon fill desk", () => {
     await setup({ sanctuary: true });
     await useCanonFill.getState().planAi(null);
     expect(useCanonFill.getState().plan).toBeNull();
-    expect(useCanonFill.getState().message).toMatch(/Sanctuary/);
+    expect(useCanonFill.getState().message).toMatch(/Never use AI/);
     await setup({ privacy: "off" });
     await useCanonFill.getState().planAi(null);
     expect(useCanonFill.getState().message).toMatch(/off/);

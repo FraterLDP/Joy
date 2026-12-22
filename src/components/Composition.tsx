@@ -1,11 +1,9 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { aiAvailable, AskSelection, WritingChat, WritingChatButton } from "@joy/ai";
+import { AskSelection, WritingChat, WritingChatButton } from "@joy/ai";
 import { AskBox } from "@/components/AskBox";
-import { repeatedNewNames } from "@/data/focus";
+import { repeatedNewNames } from "@/data/extract";
 import { pinPlace } from "@/data/mapPins";
 import { fieldsFor } from "@/data/templates";
-import { usePreflightBook } from "@/state/preflight";
-import { useStyleReport } from "@/state/styleReport";
 import { sessionWords, useProject } from "@/state/project";
 import { bookWordCount } from "@/data/history";
 import { useUi } from "@/state/ui";
@@ -20,16 +18,16 @@ import { CompareView } from "./CompareView";
 import { IconClock } from "./Icons";
 import { PopoverPanel } from "./Popover";
 import { usePopover } from "./usePopover";
-import { PreflightPanel } from "./PreflightPanel";
-import { StyleReportPanel } from "./StyleReportPanel";
 import { ReadAloudButton } from "./ReadAloudButton";
 import { SceneEditor } from "./SceneEditor";
 import { SceneSynopsis } from "./SceneSynopsis";
 import { ManuscriptOutline } from "./ManuscriptOutline";
 import { VersionReview } from "./VersionReview";
+import { useAiOn } from "@/state/aiOn";
+import { useCanonFill } from "@/state/canonFill";
 import { useVersionImport } from "@/state/versionImport";
 import { SceneSuggestions } from "./SuggestionCards";
-import { openSuggestions, suggestionsForScene } from "@/data/suggestions";
+import { openSuggestions, waitingLabel, suggestionsForScene } from "@/data/suggestions";
 import { useSuggestions } from "@/state/suggestions";
 import { TopBar } from "./TopBar";
 
@@ -45,6 +43,7 @@ export function Composition() {
   const liveWords = useProject((state) => state.liveWords);
   const renameNode = useProject((state) => state.renameNode);
   const saveScene = useProject((state) => state.saveScene);
+  const keepVersion = useProject((state) => state.keepVersion);
   const markDirty = useProject((state) => state.markDirty);
   const setLiveWords = useProject((state) => state.setLiveWords);
   const takeSnapshot = useProject((state) => state.takeSnapshot);
@@ -71,15 +70,13 @@ export function Composition() {
   const [chatSelection, setChatSelection] = useState<{ sceneId: string; text: string } | null>(
     null,
   );
+  const aiOn = useAiOn();
+  const setAside = useCanonFill((state) => state.dismissed);
   const [passed, setPassed] = useState<string[]>([]);
   const [outline, setOutline] = useState(false);
   const editingChapterId = useProject((state) => state.editingChapterId);
   const editChapter = useProject((state) => state.editChapter);
   const [beside, setBeside] = useState("");
-  const preflightBook = usePreflightBook((state) => state.bookId);
-  const closePreflight = usePreflightBook((state) => state.close);
-  const styleBook = useStyleReport((state) => state.bookId);
-  const closeStyle = useStyleReport((state) => state.close);
   const reviewingVersion = useVersionImport((state) => state.target !== null);
   const offer = useMemo(() => {
     if (!scene) return null;
@@ -88,10 +85,10 @@ export function Composition() {
       name: entry.title,
       aliases: entry.aliases,
     }));
-    const name = repeatedNewNames(scene.body, known).find(
-      (candidate) => !passed.includes(candidate),
+    const found = repeatedNewNames(scene.body, known, setAside).find(
+      (candidate) => !passed.includes(candidate.name),
     );
-    if (name) return { kind: "name" as const, name };
+    if (found) return { kind: "name" as const, ...found };
     const place = entries.find(
       (entry) =>
         entry.entryType === "place" &&
@@ -100,7 +97,7 @@ export function Composition() {
         !maps.some((map) => map.pins.some((pin) => pin.entryId === entry.id)),
     );
     return place ? { kind: "place" as const, place } : null;
-  }, [entries, maps, passed, scene]);
+  }, [entries, maps, passed, scene, setAside]);
 
   if (!opened || !features) return null;
 
@@ -129,7 +126,7 @@ export function Composition() {
     <div className="offer">
       <p>
         {offer.kind === "name"
-          ? `${offer.name} keeps returning. A character card?`
+          ? `${offer.name} keeps returning. Add a ${offer.entryType} card?`
           : `${offer.place.title} is on the page. Pin it to a map?`}
       </p>
       <button
@@ -140,13 +137,13 @@ export function Composition() {
             const now = new Date().toISOString();
             void saveEntry({
               id: crypto.randomUUID(),
-              entryType: "character",
+              entryType: offer.entryType,
               title: offer.name,
               aliases: [],
               tags: [],
               secret: false,
               spoilerLevel: 0,
-              fields: fieldsFor("character", []),
+              fields: fieldsFor(offer.entryType, useWorld.getState().bundle.templates),
               progressions: [],
               links: [],
               body: "",
@@ -182,12 +179,20 @@ export function Composition() {
       >
         Not now
       </button>
+      {offer.kind === "name" ? (
+        <button
+          className="texty"
+          type="button"
+          onClick={() => void useCanonFill.getState().addStop(offer.name)}
+        >
+          Not a name
+        </button>
+      ) : null}
     </div>
   ) : null;
   const askMargin =
-    aiAvailable() && scene ? (
+    aiOn && scene ? (
       <div className="note-item ask">
-        <p className="quote">Pioneer</p>
         <AskBox
           label="Ask the margin"
           purpose="Margin note"
@@ -206,7 +211,7 @@ export function Composition() {
       </div>
     ) : null;
   const claudeHere = scene ? suggestionsForScene(suggestionFile, scene.id).length : 0;
-  const claudeWaiting = openSuggestions(suggestionFile).length;
+  const waiting = openSuggestions(suggestionFile);
   const hasMargin =
     features.marginNotes ||
     features.continuity ||
@@ -255,7 +260,7 @@ export function Composition() {
             }}
           />
         ) : null}
-        {claudeWaiting > claudeHere ? (
+        {waiting.length > claudeHere ? (
           <button
             type="button"
             className="ghost claude-waiting"
@@ -266,9 +271,7 @@ export function Composition() {
               );
             }}
           >
-            {claudeWaiting === 1
-              ? "1 suggestion from Claude"
-              : `${claudeWaiting} suggestions from Claude`}
+            {waitingLabel(waiting)}
           </button>
         ) : null}
         {opened ? (
@@ -316,21 +319,7 @@ export function Composition() {
           />
         ) : null}
       </TopBar>
-      {styleBook && opened ? (
-        <div className="work no-margin">
-          <div className="gutter" />
-          <div className="page-column compare-span">
-            <StyleReportPanel bookId={styleBook} onClose={closeStyle} />
-          </div>
-        </div>
-      ) : preflightBook && opened ? (
-        <div className="work no-margin">
-          <div className="gutter" />
-          <div className="page-column compare-span">
-            <PreflightPanel bookId={preflightBook} onClose={closePreflight} />
-          </div>
-        </div>
-      ) : reviewingVersion && opened ? (
+      {reviewingVersion && opened ? (
         <div className="work no-margin">
           <div className="gutter" />
           <div className="page-column compare-span">
@@ -359,6 +348,13 @@ export function Composition() {
               sceneNodes={nodes
                 .filter((node) => node.kind === "scene" && node.parentId === editingChapterId)
                 .sort((a, b) => a.order - b.order)}
+              proofreading={{
+                enabled: features.liveProofreading ?? true,
+                dictionary: opened.manifest.dictionary ?? [],
+                spelling: opened.manifest.spelling || "any",
+                mentions: mentionList,
+                onIgnoreWord: (word) => void ignoreWord(word),
+              }}
             />
           ) : scene ? (
             compare ? (
@@ -398,10 +394,12 @@ export function Composition() {
                   notesEnabled={features.marginNotes}
                   liveProofreading={features.liveProofreading ?? true}
                   dictionary={opened.manifest.dictionary ?? []}
+                  spelling={opened.manifest.spelling || "any"}
                   onIgnoreWord={(word) => void ignoreWord(word)}
                   onDirty={markDirty}
                   onWords={setLiveWords}
                   onSave={saveScene}
+                  onKeepVersion={keepVersion}
                   mentions={mentionList}
                   onOpenMention={(id) => {
                     useWorld.getState().openEntry(id);
@@ -439,7 +437,7 @@ export function Composition() {
                         scene={scene}
                         chapterId={sceneNode?.parentId ?? null}
                       />
-                      <SceneSuggestions />
+                      <SceneSuggestions chatOpen={chatOpen} />
                       <ContinuityPanel />
                     </>
                   }

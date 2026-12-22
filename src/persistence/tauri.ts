@@ -120,11 +120,20 @@ export const tauriApi: ProjectApi = {
   updateProject: (path, update: ProjectUpdate) =>
     invoke<Manifest>("update_project", { path, update }),
   readScene: (path, id) => invoke<SceneContent>("read_scene", { path, id }),
-  async writeScene(path, id, body, words, yjsBase64, notes, node) {
+  async writeScene(path, id, body, words, yjsBase64, notes, node, known) {
     return serializeIndexWrite(sqliteUrl(path), async () => {
-      await invoke("write_scene", { path, id, body, words, yjsBase64, notes });
+      const kept = await invoke<SnapshotMeta | null>("write_scene", {
+        path,
+        id,
+        body,
+        words,
+        yjsBase64,
+        notes,
+        known,
+      });
       const scene = await invoke<SceneContent>("read_scene", { path, id });
       await indexScene(path, id, searchableSceneText(body, scene), words, notes, node);
+      return kept;
     });
   },
   async writeSceneMeta(path, id, synopsis, status, labels) {
@@ -190,6 +199,8 @@ export const tauriApi: ProjectApi = {
   restoreAllTrash: (path) => invoke<NodeMeta[]>("restore_all_trash", { path }),
   takeSnapshot: (path, sceneId, label) =>
     invoke<SnapshotMeta>("take_snapshot", { path, sceneId, label }),
+  snapshotText: (path, sceneId, body, label) =>
+    invoke<SnapshotMeta>("snapshot_text", { path, sceneId, body, label }),
   snapshotChapter: (path, chapterId, label) =>
     invoke<SnapshotMeta[]>("snapshot_chapter", { path, chapterId, label }),
   snapshotProject: (path, label) => invoke<SnapshotMeta[]>("snapshot_project", { path, label }),

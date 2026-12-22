@@ -1,4 +1,4 @@
-import type { AiMessage } from "@/data/aiPolicy";
+import type { AiMessage, ReplyCut } from "@/data/aiPolicy";
 import { isTauri } from "@/persistence/api";
 
 export interface Turn {
@@ -6,6 +6,14 @@ export interface Turn {
   selection?: string;
   selectionSceneId?: string;
   answer?: string;
+  /** Set when the answer is not whole. */
+  cut?: ReplyCut;
+  /** Set when the writer asked for changes to a scene, not for an answer. */
+  edits?: {
+    sceneId: string;
+    /** Where the changes wait for review. Missing when there were none. */
+    suggestionId?: string;
+  };
   librarySources?: { id: string; title: string }[];
   context: string;
 }
@@ -34,9 +42,12 @@ export function focusedQuestion(turn: Pick<Turn, "question" | "selection">) {
     : turn.question;
 }
 
-interface Summary {
+/** Older projects may hold summaries with no model. Those were extracts, and are not used. */
+export interface Summary {
   digest: string;
   text: string;
+  /** The model that wrote it. */
+  model?: string;
 }
 
 // The browser preview has no project folder. Its storage lasts only for the app session.

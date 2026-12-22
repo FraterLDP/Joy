@@ -17,6 +17,8 @@ export interface Suggestion {
   body: string;
   status: SuggestionStatus;
   created?: string;
+  /** The model asked in Joy's chat. Missing when Claude sent it through the connector. */
+  source?: string;
   /** scene-edit and note: the scene it belongs to. */
   sceneId?: string | null;
   sceneTitle?: string;
@@ -80,6 +82,7 @@ export function normalizeSuggestions(value: unknown): SuggestionFile {
         status: status(row.status),
       };
       if (row.created) next.created = text(row.created);
+      if (row.source) next.source = text(row.source);
       if (kind === "scene-edit") {
         const edits = Array.isArray(row.edits) ? row.edits : [];
         next.edits = edits.flatMap((edit) => {
@@ -137,6 +140,12 @@ export function replaceSuggestion(file: SuggestionFile, next: Suggestion): Sugge
 
 export function openSuggestions(file: SuggestionFile): Suggestion[] {
   return file.items.filter((item) => item.status === "open");
+}
+
+/** "2 suggestions from Claude", or without the name when some came from chat. */
+export function waitingLabel(items: Suggestion[]): string {
+  const count = `${items.length} ${items.length === 1 ? "suggestion" : "suggestions"}`;
+  return items.some((item) => item.source) ? `${count} waiting` : `${count} from Claude`;
 }
 
 /** Open suggestions that belong on one scene: revisions and margin notes. */

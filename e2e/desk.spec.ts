@@ -1,5 +1,5 @@
 import { Document, HeadingLevel, Packer, Paragraph } from "docx";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 test.beforeEach(async ({ page }) => {
   const leaked: string[] = [];
@@ -36,26 +36,122 @@ async function openDesk(page: Page) {
   await page.getByLabel("Manuscript").waitFor();
 }
 
-test("first-run wizard can start blank or skip the AI choice", async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.removeItem("joy-wizard");
-    localStorage.removeItem("joy-ai-choice");
-  });
+async function publish(page: Page) {
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "What is it for?" })).toBeVisible();
+}
+
+async function firstRun(page: Page) {
+  await page.addInitScript(() => localStorage.removeItem("joy-wizard"));
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Start blank" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Import" })).toBeVisible();
+}
+
+test("first run starts blank without asking about AI", async ({ page }) => {
+  await firstRun(page);
+  await expect(page.getByRole("button", { name: "Import a manuscript" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open a Joy project" })).toBeVisible();
+  await expect(page.getByText(/\bAI\b|Vault|Connected/)).toHaveCount(0);
   await page.getByRole("button", { name: "Start blank" }).click();
-  await expect(page.getByText("Nothing connects now.")).toBeVisible();
-  await page.getByRole("button", { name: "Skip" }).click();
-  await expect(page.getByRole("button", { name: "Start a project" })).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem("joy-ai-choice"))).toBe("skip");
+  await page.getByRole("button", { name: "Start a project" }).click();
+  await expect(page.getByLabel("Scene title")).toHaveValue("Scene 1");
 });
 
-test("settings lists connector suggestions before any are accepted", async ({ page }) => {
+const NOVEL = [
+  "THE SALT ROAD\n\nCopyright 2026.",
+  ...Array.from(
+    { length: 14 },
+    (_, index) =>
+      `# Chapter ${index + 1}\n\nMaeve said nothing. You're late. You're always late. You're never sorry. ` +
+      "They waited. They slept. They woke. Maeve left. Maeve came back.\n\n* * *\n\nThe tide turned.",
+  ),
+].join("\n\n");
+
+async function importNovel(page: Page) {
+  await firstRun(page);
+  await page.getByRole("button", { name: "Import a manuscript" }).click();
+  await page.getByLabel("Choose a manuscript").setInputFiles({
+    name: "The Salt Road.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from(NOVEL),
+  });
+  await expect(page.getByText(/Found 14 chapters\. 28 scenes/)).toBeVisible();
+  await page.getByRole("button", { name: "Import and open" }).click();
+}
+
+test("first run imports a manuscript and opens it at chapter one", async ({ page }) => {
+  await importNovel(page);
+  const crumbs = page.getByRole("list", { name: "Where you are" });
+  await expect(crumbs).toContainText("The Salt Road");
+  await expect(crumbs).toContainText("Chapter 1");
+  await expect(page.getByLabel("Manuscript")).toContainText("Maeve said nothing.");
+  await expect(page.getByText("Scene 1 of 2")).toBeVisible();
+  // The empty starter chapter became the imported one, and the breaks became scenes.
+  const binder = page.locator(".binder-tree");
+  await expect(binder.getByTitle("Chapter 1", { exact: true })).toHaveCount(1);
+  await expect(binder.locator(".kind-chapter")).toHaveCount(15);
+  await expect(page.getByLabel("Manuscript")).not.toContainText("The tide turned.");
+  // Names wait in World, and none of them is an ordinary word.
+  await page.getByRole("button", { name: "World", exact: true }).click();
+  await page.getByRole("button", { name: "Fill from book" }).click();
+  const found = page.getByRole("region", { name: "Proposed cards" });
+  await expect(found).toContainText("Maeve");
+  await expect(found.getByText(/^(You're|They|The)$/)).toHaveCount(0);
+});
+
+test("a long binder scrolls inside the window and never moves the desk", async ({ page }) => {
+  await importNovel(page);
+  await expect(page.getByLabel("Scene title")).toBeVisible();
+  for (const [x, y] of [
+    [700, 20],
+    [100, 500],
+  ] as const) {
+    await page.mouse.move(x, y);
+    await page.mouse.wheel(0, 6000);
+  }
+  await expect
+    .poll(() => page.locator(".sidebar-scroll").evaluate((list) => list.scrollTop))
+    .toBeGreaterThan(100);
+  const moved = await page.evaluate(() => [
+    window.scrollY,
+    document.documentElement.scrollHeight - window.innerHeight,
+    document.querySelector(".app-shell")?.scrollTop,
+  ]);
+  expect(moved).toEqual([0, 0, 0]);
+});
+
+test("the end of a focus sitting adds only the names the writer ticks", async ({ page }) => {
+  await importNovel(page);
+  await openMenu(page, "Focus");
+  await page.getByRole("button", { name: "Begin" }).click();
+  await page.getByRole("button", { name: "End focus" }).click();
+  const report = page.getByRole("dialog");
+  await expect(report.getByRole("checkbox")).toHaveCount(1);
+  await expect(report.getByRole("button", { name: "Add cards" })).toBeDisabled();
+  await report.getByRole("checkbox", { name: "Maeve" }).check();
+  await report.getByRole("button", { name: "Add 1 card" }).click();
+  await expect(page.getByRole("button", { name: "World", exact: true })).toContainText("1");
+});
+
+test("the edition without AI never mentions it", async ({ page }) => {
   await openDesk(page);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Suggestions" })).toBeVisible();
-  await expect(page.getByText("No suggestions waiting.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Brainstorm" })).toHaveCount(0);
+  for (const desk of ["Composition", "Blank Slate", "Plot", "World", "Publish", "Settings"]) {
+    await page.getByRole("button", { name: desk, exact: true }).click();
+    await expect(page.locator("body"), desk).not.toContainText(/\bAI\b|Claude|Brainstorm/);
+  }
+});
+
+test("Publish draws the first pages, keeps its choices, and exports", async ({ page }) => {
+  await importNovel(page);
+  await publish(page);
+  await expect(page.getByRole("img", { name: "Preview of page 1" })).toBeVisible();
+  await page.getByRole("button", { name: /Print a paperback/ }).click();
+  await expect(page.getByLabel("Page size")).toHaveValue("6x9");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByRole("img", { name: "Preview of page 2" })).toBeVisible();
+  await page.getByRole("button", { name: /Publish an ebook/ }).click();
+  await page.getByRole("button", { name: "Export EPUB" }).click();
+  await expect(page.getByText("Saved the EPUB file.")).toBeVisible();
 });
 
 test("a scene snapshot stays until the writer removes it", async ({ page }) => {
@@ -120,7 +216,7 @@ test("adds a canon entry, a map pin, a timeline event, and a beat sheet", async 
   await expect(page.getByText("The lamp is lit")).toBeVisible();
 
   await page.getByRole("button", { name: "Plot", exact: true }).click();
-  await page.getByLabel("Beat template").selectOption({ label: "Three act" });
+  await beatSheet(page, "Three act");
   await expect(page.getByText("The world as it stands")).toBeVisible();
 });
 
@@ -132,12 +228,11 @@ test("a beat sheet lands on the plot line that is chosen", async ({ page }) => {
   const name = page.getByLabel("Plot line name");
   await name.fill("Harbor");
   await name.press("Enter");
-  await page.getByLabel("Plot line for the beat sheet").selectOption("Harbor");
-  await page.getByLabel("Beat template").selectOption({ label: "Three act" });
-  const harborRow = page.locator(".board-row").filter({
+  await beatSheet(page, "Three act", "Harbor");
+  const harborRow = page.locator(".timeline-row").filter({
     has: page.getByRole("button", { name: "Rename plot line Harbor" }),
   });
-  const mainRow = page.locator(".board-row").filter({
+  const mainRow = page.locator(".timeline-row").filter({
     has: page.getByRole("button", { name: "Rename plot line Main" }),
   });
   await expect(harborRow.getByText("The world as it stands")).toBeVisible();
@@ -149,7 +244,7 @@ test("plot board adds, edits and deletes cards, and renames and deletes plot lin
 }) => {
   await openDesk(page);
   await page.getByRole("button", { name: "Plot", exact: true }).click();
-  await expect(page.getByText(/Click \+ in any square to add a card/)).toBeVisible();
+  await expect(page.getByText(/Each card is something that happens/)).toBeVisible();
 
   await page.getByRole("button", { name: "Add a card to Main, Chapter 1" }).click();
   const editor = page.getByRole("form", { name: "Plot card" });
@@ -158,7 +253,7 @@ test("plot board adds, edits and deletes cards, and renames and deletes plot lin
   await expect(title).toHaveValue("New card");
   await title.fill("The lamp");
   await expect(page.getByRole("button", { name: /The lamp/ })).toBeVisible();
-  await expect(page.getByText(/Click \+ in any square to add a card/)).toHaveCount(0);
+  await expect(page.getByText(/Each card is something that happens/)).toHaveCount(0);
 
   await page.getByRole("button", { name: "Add a plot line" }).click();
   await page.getByRole("button", { name: "Rename plot line Plot line" }).click();
@@ -172,7 +267,7 @@ test("plot board adds, edits and deletes cards, and renames and deletes plot lin
   await editor.getByRole("button", { name: "Close" }).click();
 
   await page.getByRole("button", { name: "Plot line options for Harbor" }).click();
-  await page.getByRole("button", { name: "Color #3d5a73" }).click();
+  await page.getByRole("button", { name: "Blue" }).click();
   await page.getByRole("button", { name: "Delete plot line" }).click();
   await expect(page.getByText(/Its 1 card moves to Main/)).toBeVisible();
   await page.getByRole("button", { name: "Delete plot line" }).click();
@@ -185,6 +280,127 @@ test("plot board adds, edits and deletes cards, and renames and deletes plot lin
   await editor.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByRole("button", { name: /The lamp/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Draft cards from chapters" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("button", { name: /The lamp/ })).toBeVisible();
+});
+
+async function beatSheet(page: Page, name: string, line?: string) {
+  await page.getByRole("button", { name: "Beat sheets" }).click();
+  if (line) await page.getByLabel("Add them to").selectOption(line);
+  await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+}
+
+async function plotView(page: Page, name: string) {
+  await page
+    .getByRole("group", { name: "Plot view" })
+    .getByRole("button", { name, exact: true })
+    .click();
+}
+
+async function dragTo(page: Page, from: Locator, to: Locator, top = false) {
+  await to.scrollIntoViewIfNeeded();
+  const start = (await from.boundingBox())!;
+  await page.mouse.move(start.x + start.width / 2, start.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(start.x + start.width / 2 + 12, start.y + 24, { steps: 3 });
+  // The view scrolls by itself near an edge, so follow the target as a person would.
+  for (let turn = 0; turn < 5; turn += 1) {
+    const end = (await to.boundingBox())!;
+    await page.mouse.move(end.x + end.width / 2, end.y + (top ? 10 : end.height - 8), { steps: 4 });
+    await page.waitForTimeout(60);
+  }
+  await page.mouse.up();
+}
+
+test("plot cards drag between chapters and columns, and every view agrees", async ({ page }) => {
+  await page.setViewportSize({ width: 1720, height: 900 });
+  await importNovel(page);
+  await page.getByRole("button", { name: "Plot", exact: true }).click();
+  await beatSheet(page, "Two people");
+  const cell = (label: string) =>
+    page
+      .locator(".timeline-cell")
+      .filter({ has: page.getByRole("button", { name: `Add a card to Main, ${label}` }) });
+  const card = (name: RegExp) => page.locator("[data-card]").filter({ hasText: name });
+
+  // Dropping on empty space moves the card there. Dropping on a card lands before it.
+  await dragTo(page, card(/They notice/), cell("Chapter 2"));
+  await expect(cell("Chapter 2")).toContainText("They notice");
+  await dragTo(page, card(/They notice/), card(/They want different things/), true);
+  await expect(cell("Chapter 4").locator("strong")).toHaveText([
+    "They notice",
+    "They want different things",
+  ]);
+
+  await plotView(page, "Outline");
+  const four = page.getByRole("region", { name: "Chapter 4", exact: true });
+  await expect(four.locator("strong")).toHaveText(["They notice", "They want different things"]);
+  await four.getByRole("button", { name: /They notice/ }).click();
+  await page.getByRole("button", { name: "Move later" }).click();
+  await expect(four.locator("strong")).toHaveText(["They want different things", "They notice"]);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+
+  await plotView(page, "Board");
+  await page.getByLabel("Columns").selectOption({ label: "Columns by status" });
+  const done = page.getByRole("region", { name: "Done", exact: true });
+  await dragTo(page, card(/The break/), done.locator(".plot-column-body"));
+  await expect(done).toContainText("The break");
+  await page.getByLabel("Find cards").fill("notice");
+  await expect(page.locator("[data-card]")).toHaveCount(1);
+});
+
+test("the mind map adds, connects and moves cards, and keeps them where they were put", async ({
+  page,
+}) => {
+  await openDesk(page);
+  await page.getByRole("button", { name: "Plot", exact: true }).click();
+  await plotView(page, "Mind map");
+  const map = page.getByRole("region", { name: "Mind map" });
+  const box = (await map.boundingBox())!;
+  const bubble = (name: string) =>
+    map.locator(".react-flow__node").filter({ hasText: name }).first();
+  const title = page.getByRole("form", { name: "Plot card" }).getByLabel("Title");
+
+  await page.mouse.dblclick(box.x + 180, box.y + 160);
+  await expect(title).toBeFocused();
+  await title.fill("The lamp goes out");
+  await expect(bubble("The lamp goes out")).toBeVisible();
+
+  // Pull the dot into empty space: a new card, already connected.
+  await bubble("The lamp goes out").hover();
+  const dot = (await bubble("The lamp goes out").locator(".map-pull").boundingBox())!;
+  await page.mouse.move(dot.x + dot.width / 2, dot.y + dot.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(dot.x + 60, dot.y + 120, { steps: 5 });
+  await page.mouse.move(dot.x + 90, dot.y + 260, { steps: 5 });
+  await page.mouse.up();
+  await expect(title).toHaveValue("New card");
+  await title.fill("Maeve rows out");
+  await page.getByLabel("How it connects to The lamp goes out").fill("because");
+  await expect(map.getByText("because")).toBeVisible();
+
+  const before = (await bubble("Maeve rows out").boundingBox())!;
+  await page.mouse.move(before.x + 40, before.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(before.x + 100, before.y + 62, { steps: 6 });
+  await page.mouse.up();
+  const between = async () => {
+    const a = (await bubble("The lamp goes out").boundingBox())!;
+    const b = (await bubble("Maeve rows out").boundingBox())!;
+    return [Math.round((b.x - a.x) / a.width / 0.1), Math.round((b.y - a.y) / a.width / 0.1)];
+  };
+  const placed = await between();
+
+  await page.getByRole("button", { name: "Composition", exact: true }).click();
+  await page.getByRole("button", { name: "Plot", exact: true }).click();
+  await expect(map.getByText("because")).toBeVisible();
+  await expect.poll(between).toEqual(placed);
+  await plotView(page, "Timeline");
+  await expect(page.locator(".timeline-cell strong")).toHaveText([
+    "The lamp goes out",
+    "Maeve rows out",
+  ]);
 });
 
 test("continuity warning hides the suggestion and proactive shows it", async ({ page }) => {
@@ -217,7 +433,7 @@ test("imports a markdown file and a docx file", async ({ page }) => {
     mimeType: "text/markdown",
     buffer: Buffer.from("# Chapter 1\n\nAda Voss said nothing. Ada Voss waited.\n"),
   });
-  await expect(page.getByText("Found 1 chapter.")).toBeVisible();
+  await expect(page.getByText(/Found 1 chapter\. 1 scene, /)).toBeVisible();
   await expect(page.getByRole("button", { name: "Accept" }).first()).toBeVisible();
 
   const docx = await Packer.toBuffer(
@@ -240,6 +456,8 @@ test("imports a markdown file and a docx file", async ({ page }) => {
   await expect(page.getByText(/Found \d+ chapters?\./)).toBeVisible();
   await page.getByRole("button", { name: "Add to this book" }).click();
   await expect(page.getByText("Added the chapters to this book.")).toBeVisible();
+  await page.getByRole("button", { name: "Open the first page" }).click();
+  await expect(page.getByLabel("Manuscript")).toContainText("Bram said the road was closed.");
 });
 
 test("imports into a new book with front matter and a chosen entry type", async ({ page }) => {
@@ -261,12 +479,14 @@ test("imports into a new book with front matter and a chosen entry type", async 
       ].join("\n\n"),
     ),
   });
-  await expect(page.getByText("Found 2 chapters.")).toBeVisible();
+  await expect(page.getByText(/Found 2 chapters\./)).toBeVisible();
   const front = page.getByRole("checkbox", { name: /Front matter/ });
   await expect(front).toBeChecked();
   await front.uncheck();
   await expect(
-    page.locator(".import-panel li").filter({ hasText: /^Chapter Forty-Seven \d+ words$/ }),
+    page
+      .locator(".import-panel li")
+      .filter({ hasText: /^Chapter Forty-Seven \d+ words · 1 scene$/ }),
   ).toBeVisible();
   await expect(page.locator(".import-panel li").filter({ hasText: /^Prologue/ })).toBeVisible();
   for (const word of ["You", "If", "What", "There", "We"]) {
@@ -528,7 +748,7 @@ test("preflight fixes straight quotes and double spaces, and undo puts them back
   await page.keyboard.insertText('She said "hello"  there.');
   await page.keyboard.press("Control+s");
   await expect(page.getByText("Saved")).toBeVisible();
-  await page.locator('[aria-label="Actions for Book 1"]').click();
+  await publish(page);
   await page.getByRole("button", { name: "Check before export" }).click();
   const panel = page.getByRole("region", { name: "Preflight" });
   await expect(panel).toContainText("straight quotes");
@@ -536,7 +756,8 @@ test("preflight fixes straight quotes and double spaces, and undo puts them back
   await page.getByRole("button", { name: "Fix quotes and double spaces" }).click();
   await expect(panel.getByText("Fixed quotes and double spaces.")).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
-  await page.getByRole("button", { name: "Back to the page" }).click();
+  await page.getByRole("button", { name: "Back to Publish" }).click();
+  await page.getByRole("button", { name: "Composition", exact: true }).click();
   await expect(page.getByLabel("Manuscript")).toContainText('"hello"');
 });
 
@@ -578,41 +799,43 @@ test("a style report counts the book and does not change it", async ({ page }) =
   await page.keyboard.insertText("She walked quietly. She felt the cold.");
   await page.keyboard.press("Control+s");
   await expect(page.getByText("Saved")).toBeVisible();
-  await page.locator('[aria-label="Actions for Book 1"]').click();
+  await publish(page);
   await page.getByRole("button", { name: "Style report" }).click();
   const report = page.getByRole("region", { name: "Style report" });
   await expect(report).toBeVisible();
   await expect(report).toContainText("quietly");
   await expect(report).toContainText("felt");
   await expect(report).toContainText("Nothing here is changed");
-  await page.getByRole("button", { name: "Back to the page" }).click();
+  await page.getByRole("button", { name: "Back to Publish" }).click();
+  await page.getByRole("button", { name: "Composition", exact: true }).click();
   await expect(page.getByLabel("Manuscript")).toContainText("quietly");
 });
 
 test("a book font can be chosen for the export", async ({ page }) => {
   await openDesk(page);
-  await page.locator('[aria-label="Actions for Book 1"]').click();
+  await publish(page);
+  await page.getByLabel("Page size").selectOption("6x9");
   await expect(page.getByLabel("Body font")).toHaveValue("literata");
   await expect(page.getByLabel("Heading font")).toHaveValue("source-sans-3");
   await page.getByLabel("Body font").selectOption("eb-garamond");
   await expect(page.getByLabel("Body font")).toHaveValue("eb-garamond");
-  await expect(page.getByText("Print PDF and EPUB.")).toBeVisible();
 });
 
 test("an interior can be chosen for the exported book", async ({ page }) => {
   await openDesk(page);
-  await page.locator('[aria-label="Actions for Book 1"]').click();
-  await page.getByLabel("Interior").selectOption("novel");
+  await publish(page);
+  await page.getByRole("button", { name: "EPUB", exact: true }).click();
+  await page.getByLabel("Page style").selectOption("novel");
   await expect(page.getByText("spaced scene break")).toBeVisible();
 });
 
 test("a print trim can be chosen on the book", async ({ page }) => {
   await openDesk(page);
-  await page.locator('[aria-label="Actions for Book 1"]').click();
-  await page.getByLabel("Print trim").selectOption("6x9");
-  await expect(page.getByLabel("Print trim")).toHaveValue("6x9");
-  await page.getByLabel("Bleed (0.125 in)").check();
-  await expect(page.getByLabel("Bleed (0.125 in)")).toBeChecked();
+  await publish(page);
+  await page.getByLabel("Page size").selectOption("6x9");
+  await expect(page.getByLabel("Page size")).toHaveValue("6x9");
+  await page.getByLabel(/^Bleed/).check();
+  await expect(page.getByLabel(/^Bleed/)).toBeChecked();
 });
 
 test("read aloud, typewriter scrolling, and a custom dictionary stay on this computer", async ({
@@ -763,15 +986,15 @@ test("a character page lists the scenes they appear in", async ({ page }) => {
 
 test("a compile preset stores a dedication with the book", async ({ page }) => {
   await openDesk(page);
-  const menu = page.locator('[aria-label="Actions for Book 1"]');
-  await menu.click();
-  await page.getByLabel("Compile preset").selectOption("submission");
-  await expect(page.getByText("US Letter page")).toBeVisible();
+  await publish(page);
+  const agent = page.getByRole("button", { name: /Send to an agent/ });
+  await agent.click();
+  await expect(page.getByRole("button", { name: "Export Word" })).toBeVisible();
   await page.getByText("Front and back pages").click();
   await page.getByLabel("Dedication").fill("For Ada.");
-  await menu.click();
-  await menu.click();
+  await page.getByRole("button", { name: "Composition", exact: true }).click();
+  await publish(page);
   await page.getByText("Front and back pages").click();
   await expect(page.getByLabel("Dedication")).toHaveValue("For Ada.");
-  await expect(page.getByLabel("Compile preset")).toHaveValue("submission");
+  await expect(agent).toHaveAttribute("aria-pressed", "true");
 });

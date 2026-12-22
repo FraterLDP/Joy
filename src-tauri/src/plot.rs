@@ -12,6 +12,10 @@ pub struct Plotline {
     pub id: String,
     pub name: String,
     pub color: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -47,6 +51,10 @@ pub struct PlotCard {
     pub custom: Vec<PlotField>,
     #[serde(default)]
     pub order: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<f64>,
 }
 
 fn default_status() -> String {
@@ -58,6 +66,19 @@ fn default_status() -> String {
 pub struct PlotBoard {
     pub plotlines: Vec<Plotline>,
     pub cards: Vec<PlotCard>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<PlotLink>,
+}
+
+/// A line the writer drew between two cards on the mind map.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlotLink {
+    pub id: String,
+    pub from: String,
+    pub to: String,
+    #[serde(default)]
+    pub label: String,
 }
 
 impl Default for PlotBoard {
@@ -67,8 +88,11 @@ impl Default for PlotBoard {
                 id: "main".into(),
                 name: "Main".into(),
                 color: "#8d4e34".into(),
+                x: None,
+                y: None,
             }],
             cards: Vec::new(),
+            links: Vec::new(),
         }
     }
 }
@@ -155,6 +179,8 @@ mod tests {
             tags: vec!["harbor".into()],
             custom: vec![],
             order: 0,
+            x: None,
+            y: None,
         });
         write_board(&root, &board).unwrap();
         assert_eq!(load_board(&root).unwrap().cards[0].title, "The break");
@@ -171,5 +197,34 @@ mod tests {
         )
         .unwrap();
         assert_eq!(load_plot_templates(&root).unwrap()[0].name, "Mine");
+    }
+
+    #[test]
+    fn keeps_the_mind_map_and_reads_a_board_made_before_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = create_project(dir.path(), "Map").unwrap();
+        let root = PathBuf::from(&project.path);
+        fs::create_dir_all(root.join("plot")).unwrap();
+        let old = r##"{"plotlines":[{"id":"main","name":"Main","color":"#8d4e34"}],
+            "cards":[{"id":"a","plotlineId":"main","title":"A"},
+                     {"id":"b","plotlineId":"main","title":"B"}]}"##;
+        fs::write(root.join("plot/board.json"), old).unwrap();
+        let mut board = load_board(&root).unwrap();
+        assert!(board.links.is_empty() && board.cards[0].x.is_none());
+        write_board(&root, &board).unwrap();
+        let text = fs::read_to_string(root.join("plot/board.json")).unwrap();
+        assert!(!text.contains("links") && !text.contains("\"x\""));
+
+        board.cards[0].x = Some(-12.5);
+        board.cards[0].y = Some(40.0);
+        board.plotlines[0].x = Some(3.0);
+        board.links.push(PlotLink {
+            id: "l".into(),
+            from: "a".into(),
+            to: "b".into(),
+            label: "because".into(),
+        });
+        write_board(&root, &board).unwrap();
+        assert_eq!(load_board(&root).unwrap(), board);
     }
 }

@@ -16,6 +16,8 @@ import { emptyBoard, type BeatTemplate, type PlotBoard } from "@/data/plot";
 import { restoreParent, type TrashItem } from "@/data/trash";
 import { parseLabels, searchableSceneText } from "@/data/sceneMeta";
 import type { CanonEntry, StoryMap } from "@/data/worldTypes";
+import { sameText } from "@/data/sidecar";
+import { countWords } from "@/data/words";
 import { memoryWorldMethods } from "./memoryWorld";
 
 /** Matches the Rust side and the binder, which names the next book "Book 2". */
@@ -294,6 +296,7 @@ export const memoryApi: ProjectApi = {
       project.manifest.sessionGoalWords = Math.min(100000, Math.max(1, update.sessionGoalWords));
     }
     if (update.ai) project.manifest.ai = update.ai;
+    if (update.spelling) project.manifest.spelling = update.spelling;
     if (update.dictionary) project.manifest.dictionary = normalizeDictionary(update.dictionary);
     if (update.lastSceneId !== undefined) {
       project.lastSceneId = update.lastSceneId || null;
@@ -323,9 +326,14 @@ export const memoryApi: ProjectApi = {
       labels: body.labels ? parseLabels(body.labels.join(", ")) : [],
     };
   },
-  async writeScene(path, sceneId, body, words, yjsBase64, notes, meta) {
+  async writeScene(path, sceneId, body, words, yjsBase64, notes, meta, known) {
     const project = requireProject(path);
     const previous = project.bodies.get(sceneId);
+    const onDisk = previous?.body ?? "";
+    const kept =
+      known && onDisk.trim() && ![body, ...known].some((item) => sameText(item, onDisk))
+        ? await this.snapshotText(path, sceneId, onDisk, "Changed outside Joy")
+        : null;
     project.bodies.set(sceneId, {
       body,
       yjsBase64,
@@ -337,6 +345,7 @@ export const memoryApi: ProjectApi = {
     project.nodes = project.nodes.map((item) =>
       item.id === sceneId ? { ...item, wordCount: words, title: meta.title } : item,
     );
+    return kept;
   },
   async replaceSceneText(path, sceneId, body, words, notes, meta, label) {
     const project = requireProject(path);
@@ -553,6 +562,18 @@ export const memoryApi: ProjectApi = {
       sceneId,
       label: label.trim() || "Snapshot",
       wordCount: project.nodes.find((item) => item.id === sceneId)?.wordCount ?? 0,
+      created: stamp(),
+    };
+    project.snapshots.set(meta.id, { meta, body });
+    return meta;
+  },
+  async snapshotText(path, sceneId, body, label) {
+    const project = requireProject(path);
+    const meta: SnapshotMeta = {
+      id: id(),
+      sceneId,
+      label,
+      wordCount: countWords(body),
       created: stamp(),
     };
     project.snapshots.set(meta.id, { meta, body });
@@ -946,6 +967,17 @@ if (import.meta.env.DEV && typeof window !== "undefined") {
       if (!path) throw new Error("Open a project first.");
       const file = suggestionMemory.get(path) ?? emptySuggestions();
       suggestionMemory.set(path, { items: [...file.items, structuredClone(item)] });
+    },
+    /** Changes a scene's Markdown and leaves its sidecar, the way another program would. */
+    editOutside(sceneId: string, body: string) {
+      const path = [...projects.keys()].at(-1);
+      const current = path ? requireProject(path).bodies.get(sceneId) : undefined;
+      if (!path || !current) throw new Error("Write in the scene first.");
+      requireProject(path).bodies.set(sceneId, { ...current, body });
+    },
+    body(sceneId: string) {
+      const path = [...projects.keys()].at(-1);
+      return path ? (requireProject(path).bodies.get(sceneId)?.body ?? "") : "";
     },
     suggestions() {
       const path = [...projects.keys()].at(-1);

@@ -1,13 +1,14 @@
 import { useState } from "react";
-import { aiAvailable } from "@joy/ai";
 import { AskBox } from "@/components/AskBox";
 import type { ContinuityState } from "@/data/continuityState";
+import { useAiOn } from "@/state/aiOn";
 import { useProject } from "@/state/project";
 import { useWorld } from "@/state/world";
 import { useContinuity } from "./useContinuity";
 
 /** The expandable Continuity section in the right margin. Open while there are flags. */
 export function ContinuityPanel() {
+  const aiOn = useAiOn();
   const opened = useProject((state) => state.opened);
   const entries = useWorld((state) => state.bundle.entries);
   const prose = useWorld((state) => state.prose);
@@ -50,7 +51,7 @@ export function ContinuityPanel() {
         </select>
       </label>
       {open.length === 0 ? <p className="quiet">No open contradictions.</p> : null}
-      {aiAvailable() ? (
+      {aiOn ? (
         <AskBox
           label={state.mode === "proactive" ? "Ask for a fix" : "Ask about these"}
           purpose={state.mode === "proactive" ? "Suggest a fix" : "Flag a contradiction"}

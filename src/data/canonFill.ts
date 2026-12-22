@@ -96,7 +96,10 @@ export function chaptersInOrder(
 }
 
 /** Split each chapter on paragraph breaks so no part is longer than maxChars. */
-export function chunkChapters(chapters: ChapterText[], maxChars: number): FillChunk[] {
+export function chunkChapters(
+  chapters: (Partial<ChapterText> & Pick<ChapterText, "chapterId" | "chapterTitle" | "text">)[],
+  maxChars: number,
+): FillChunk[] {
   const limit = Math.max(500, maxChars);
   const chunks: FillChunk[] = [];
   for (const chapter of chapters) {

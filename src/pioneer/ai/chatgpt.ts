@@ -112,7 +112,7 @@ export async function completeWithChatGpt(
   if (
     packetTouchesSeal(opened?.nodes ?? [], packet.citations, opened?.manifest.ai?.sealedChapters)
   ) {
-    throw new Error("Sanctuary seals a chapter in this request. Nothing was sent.");
+    throw new Error("A chapter in this request is set to Never use AI. Nothing was sent.");
   }
   if (useChatGpt.getState().active?.clientId !== target.account) {
     throw new Error("The active ChatGPT account changed. Review your message again.");
