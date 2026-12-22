@@ -120,6 +120,16 @@ Choices the product brief left open. The shortest option that keeps data on the 
 - A capitalised word used three times in a scene, at least once in the middle of a sentence, counts as a name.
 - "Ignore here" keeps a number made from the words around the finding, on this computer. It never keeps the text.
 
+## Page design
+
+- Page Design changes the print PDF and the EPUB. A Word file stays in standard manuscript format, because that is what agents ask for.
+- The preview is drawn from the same code as the export, so what a writer sees is what prints.
+- Layout and drawing share one line grid from `layoutPrint`. They used to work the space out separately, and with a custom page height the last line of a chapter's first page could be lost.
+- A page never holds one stranded line of a paragraph at its top or foot, and a white-space scene break at a page edge prints as asterisks.
+- Ornaments are drawn paths and not characters, so they print in every typeface.
+- A designed ebook sets no fixed text size. The reader's own setting wins.
+- A book with no saved design keeps its older page style, read through `designFromInterior`.
+
 ## Google Drive
 
 - Joy syncs whole files, compared by SHA-256 against what the last sync saw. Text is never merged, because a wrong merge in prose is hard to notice. When both sides changed a scene, the page here stays and the other text goes to Versions.

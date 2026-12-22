@@ -153,6 +153,11 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Send to a book in one click: as a draft scene (in a chosen chapter, or a new chapter called From Blank Slate), a plot card, or a canon card. The idea is copied; the session is never changed
 - [x] Pull it apart (Pioneer): the model splits a session into ideas, which land in the idea bank. Same send preview, Stop, and gates as the other AI desks: Never use AI and AI off block it, and the model never edits the session or a book. Classic has no button and no AI
 
+## Page design
+
+- [x] Page Design, a step before Publish: six looks to start from, then the page size, margins, fonts, sizes, line spacing, chapter openings, drop caps, chapter numbers, scene breaks, headers, page numbers, a contents page, and front and back pages
+- [x] A live view of facing pages as they will print, with a jump to any chapter, and a view of the ebook
+
 ## Phone and Google Drive
 
 - [x] A phone app of the classic edition for Android and iPhone: Write, Book, World, Search and More. See [MOBILE.md](MOBILE.md)

@@ -48,6 +48,19 @@ export function IconWorld() {
   );
 }
 
+export function IconDesign() {
+  return (
+    <Icon>
+      <path
+        {...common}
+        d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5Z"
+      />
+      <path {...common} d="M12 6.5v13" />
+      <path {...common} d="M6.7 9.2c1 0 1.9.2 2.7.5M6.7 12.7c1 0 1.9.2 2.7.5" />
+    </Icon>
+  );
+}
+
 export function IconPublish() {
   return (
     <Icon>

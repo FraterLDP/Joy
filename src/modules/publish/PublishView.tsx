@@ -1,28 +1,21 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { PreflightPanel } from "@/components/PreflightPanel";
 import { StyleReportPanel } from "@/components/StyleReportPanel";
 import { TopBar } from "@/components/TopBar";
-import { BOOK_TYPEFACES } from "@/data/bookFonts";
-import {
-  emptyBookCompile,
-  emptyCompile,
-  matterFrom,
-  normalizeCompile,
-  type BookCompile,
-  type CompileFile,
-} from "@/data/compile";
+import { matchingLook } from "@/data/bookDesign";
+import { DEFAULT_BODY_FONT, DEFAULT_HEADING_FONT, resolveBookFont } from "@/data/bookFonts";
+import { matterFrom, type BookCompile } from "@/data/compile";
 import { applyPreset, optionsFor, presetById, type CompilePresetId } from "@/data/exportBook";
-import { defaultBookId } from "@/data/importTarget";
-import { INTERIOR_STYLES } from "@/data/interior";
 import { PRINT_TRIMS } from "@/data/printBook";
-import { errorMessage } from "@/lib/message";
-import { projectApi } from "@/persistence/api";
 import { useProject } from "@/state/project";
-import { usePublish } from "@/state/publish";
+import { useUi } from "@/state/ui";
+import { BookSelect } from "./BookSelect";
 import { CoverSize } from "./CoverSize";
+import { FrontAndBack } from "./FrontAndBack";
 import { PagePreview } from "./PagePreview";
 import { PitchPanel } from "./PitchPanel";
 import { ReadersPanel } from "./ReadersPanel";
+import { useBookCompile } from "./useBookCompile";
 import "./publish.css";
 
 type Format = "pdf" | "epub" | "docx" | "md";
@@ -42,56 +35,18 @@ const GOALS: { id: CompilePresetId; name: string; detail: string; format: Format
     format: "docx",
   },
   { id: "ebook", name: "Publish an ebook", detail: "Reflows to fit any screen", format: "epub" },
-  { id: "print", name: "Print a paperback", detail: "6 × 9 in book pages", format: "pdf" },
+  { id: "print", name: "Print a paperback", detail: "Designed book pages", format: "pdf" },
 ];
 
 export function PublishView() {
-  const opened = useProject((state) => state.opened);
-  const activeId = useProject((state) => state.scene?.id ?? null);
   const exportBook = useProject((state) => state.exportBook);
-  const picked = usePublish((state) => state.bookId);
-  const [compile, setCompile] = useState<CompileFile | null>(null);
+  const { ready, path, books, bookId, title, book, change, note, setNote } = useBookCompile();
   const [format, setFormat] = useState<Format | null>(null);
   const [panel, setPanel] = useState<"check" | "style" | "readers" | "pitch" | null>(null);
-  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const writes = useRef<Promise<unknown>>(Promise.resolve());
-  const path = opened?.path ?? "";
-
-  useEffect(() => {
-    if (!path) return;
-    let live = true;
-    void projectApi()
-      .then((api) => api.loadCompile(path))
-      .catch(() => emptyCompile())
-      .then((file) => {
-        if (live) setCompile(file);
-      });
-    return () => {
-      live = false;
-    };
-  }, [path]);
-
-  const books = opened?.nodes.filter((node) => node.kind === "book") ?? [];
-  const bookId =
-    books.find((book) => book.id === picked)?.id ??
-    (opened ? defaultBookId(opened.nodes, activeId) : null);
-  const bookTitle = books.find((book) => book.id === bookId)?.title ?? "";
-  if (!opened || !compile) return null;
-  const book = (bookId ? compile.books[bookId] : null) ?? emptyBookCompile();
+  if (!ready) return null;
   const goal = GOALS.find((item) => item.id === book.preset);
   const chosen = format ?? goal?.format ?? "pdf";
-
-  function change(next: BookCompile) {
-    if (!compile || !bookId) return;
-    setNote("");
-    const file = { books: { ...compile.books, [bookId]: next } };
-    setCompile(file);
-    // One write at a time, so the last choice is the one that stays on disk.
-    writes.current = writes.current
-      .then(async () => (await projectApi()).writeCompile(path, normalizeCompile(file)))
-      .catch((error: unknown) => setNote(`Could not save that choice. ${errorMessage(error)}`));
-  }
 
   function choose(id: CompilePresetId, nextFormat: Format) {
     const preset = presetById(id);
@@ -106,7 +61,8 @@ export function PublishView() {
       frontMatter: applied.frontMatter,
       page: applied.page ?? "letter",
       sceneBreakMark: applied.sceneBreakMark ?? "#",
-      trim: id === "print" ? "6x9" : id === "submission" ? "" : book.trim,
+      // A manuscript has its own page. The size chosen in Page Design is still there afterwards.
+      trim: id === "print" ? book.trim || "6x9" : id === "submission" ? "" : book.trim,
     });
   }
 
@@ -125,23 +81,15 @@ export function PublishView() {
     <div className="view publish">
       <TopBar>
         <span className="topbar-title">Publish</span>
-        {books.length > 1 ? (
-          <select
-            aria-label="Book to publish"
-            value={bookId ?? ""}
-            onChange={(event) => {
-              setPanel(null);
-              setFormat(null);
-              usePublish.setState({ bookId: event.target.value });
-            }}
-          >
-            {books.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.title}
-              </option>
-            ))}
-          </select>
-        ) : null}
+        <BookSelect
+          label="Book to publish"
+          books={books}
+          bookId={bookId}
+          onPick={() => {
+            setPanel(null);
+            setFormat(null);
+          }}
+        />
         <span className="spacer" />
       </TopBar>
       {!bookId ? (
@@ -167,7 +115,7 @@ export function PublishView() {
               <ReadersPanel
                 key={bookId}
                 bookId={bookId}
-                bookTitle={bookTitle}
+                bookTitle={title}
                 author={book.penName}
                 onClose={() => setPanel(null)}
               />
@@ -179,7 +127,7 @@ export function PublishView() {
       ) : (
         <div className="publish-columns">
           <div className="publish-choices">
-            <h1>{bookTitle}</h1>
+            <h1>{title}</h1>
             <section aria-labelledby="publish-goal">
               <h2 id="publish-goal">What is it for?</h2>
               <div className="publish-goals">
@@ -233,9 +181,7 @@ export function PublishView() {
             </section>
             <section aria-labelledby="publish-look">
               <h2 id="publish-look">Look</h2>
-              {shaped && (chosen === "epub" || book.trim) ? (
-                <Look book={book} onChange={change} />
-              ) : null}
+              {shaped && (chosen === "epub" || book.trim) ? <DesignLine book={book} /> : null}
               {(
                 [
                   ["chapterHeadings", "Chapter headings"],
@@ -259,7 +205,10 @@ export function PublishView() {
                 </label>
               ))}
             </section>
-            <FrontAndBack book={book} onChange={change} />
+            <details className="publish-more">
+              <summary>Front and back pages</summary>
+              <FrontAndBack book={book} onChange={change} />
+            </details>
             {chosen === "pdf" && book.trim ? <CoverSize bookId={bookId} book={book} /> : null}
           </div>
           <div className="publish-result">
@@ -349,74 +298,22 @@ function PageSize({ book, onChange }: FieldsProps) {
   );
 }
 
-function Look({ book, onChange }: FieldsProps) {
-  const interior = book.interior || "plain";
+/** Says how the pages look now, and leads to where that is changed. */
+function DesignLine({ book }: { book: BookCompile }) {
+  const look = matchingLook(book.design, book.bodyFont, book.headingFont);
+  const body = resolveBookFont(book.bodyFont, DEFAULT_BODY_FONT).label;
+  const heading = resolveBookFont(book.headingFont, DEFAULT_HEADING_FONT).label;
   return (
-    <>
-      <label className="field">
-        <span>Page style</span>
-        <select
-          value={interior}
-          onChange={(event) =>
-            onChange({ ...book, interior: event.target.value as BookCompile["interior"] })
-          }
-        >
-          {INTERIOR_STYLES.map((style) => (
-            <option key={style.id} value={style.id}>
-              {style.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p className="quiet">{INTERIOR_STYLES.find((style) => style.id === interior)?.detail}</p>
-      <div className="publish-pair">
-        {(
-          [
-            ["bodyFont", "Body font", "literata"],
-            ["headingFont", "Heading font", "source-sans-3"],
-          ] as const
-        ).map(([key, label, fallback]) => (
-          <label className="field" key={key}>
-            <span>{label}</span>
-            <select
-              value={book[key] || fallback}
-              onChange={(event) => onChange({ ...book, [key]: event.target.value })}
-            >
-              {BOOK_TYPEFACES.map((face) => (
-                <option key={face.id} value={face.id}>
-                  {face.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
+    <div className="design-line">
+      <div>
+        <strong>{look?.name ?? (book.design ? "Your own design" : "Plain pages")}</strong>
+        <div className="quiet">
+          {body === heading ? body : `${body}, with titles in ${heading}`}
+        </div>
       </div>
-    </>
-  );
-}
-
-function FrontAndBack({ book, onChange }: FieldsProps) {
-  return (
-    <details className="publish-more">
-      <summary>Front and back pages</summary>
-      {(
-        [
-          ["dedication", "Dedication"],
-          ["copyright", "Copyright"],
-          ["acknowledgments", "Acknowledgments"],
-          ["about", "About the author"],
-          ["alsoBy", "Also by"],
-        ] as const
-      ).map(([key, label]) => (
-        <label className="field" key={key}>
-          <span>{label}</span>
-          <textarea
-            rows={3}
-            value={book[key]}
-            onChange={(event) => onChange({ ...book, [key]: event.target.value })}
-          />
-        </label>
-      ))}
-    </details>
+      <button className="ghost" type="button" onClick={() => useUi.getState().setSection("design")}>
+        Design the pages
+      </button>
+    </div>
   );
 }

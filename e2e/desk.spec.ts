@@ -813,22 +813,34 @@ test("a style report counts the book and does not change it", async ({ page }) =
   await expect(page.getByLabel("Manuscript")).toContainText("quietly");
 });
 
-test("a book font can be chosen for the export", async ({ page }) => {
+test("a page is designed, and Publish uses the design", async ({ page }) => {
   await openDesk(page);
-  await publish(page);
-  await page.getByLabel("Page size").selectOption("6x9");
-  await expect(page.getByLabel("Body font")).toHaveValue("literata");
-  await expect(page.getByLabel("Heading font")).toHaveValue("source-sans-3");
-  await page.getByLabel("Body font").selectOption("eb-garamond");
-  await expect(page.getByLabel("Body font")).toHaveValue("eb-garamond");
-});
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.insertText("The harbor was quiet.");
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("Saved")).toBeVisible();
+  await page.getByRole("button", { name: "Page Design" }).click();
+  await expect(page.getByRole("img", { name: "Page 3" })).toBeVisible();
 
-test("an interior can be chosen for the exported book", async ({ page }) => {
-  await openDesk(page);
-  await publish(page);
-  await page.getByRole("button", { name: "EPUB", exact: true }).click();
-  await page.getByLabel("Page style").selectOption("novel");
-  await expect(page.getByText("spaced scene break")).toBeVisible();
+  await page.getByRole("button", { name: "Classic novel" }).click();
+  await expect(page.getByLabel("Text font")).toHaveValue("eb-garamond");
+  await expect(page.getByText("A drop cap, centered titles")).toBeVisible();
+  const size = page.getByLabel("Text size, points");
+  await size.fill("12.5");
+  await expect(size).toBeFocused();
+  await expect(page.getByText("Your own design.")).toBeVisible();
+  await page.getByLabel("Chapter number").selectOption("chapter");
+
+  await page.getByRole("button", { name: "Ebook", exact: true }).click();
+  const ebook = page.frameLocator('iframe[title="Ebook preview"]');
+  await expect(ebook.getByRole("heading", { name: "Chapter One" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Go to Publish" }).click();
+  await expect(page.getByLabel("Page size")).toHaveValue("5.5x8.5");
+  await expect(page.getByText("Your own design")).toBeVisible();
+  await expect(page.getByText("EB Garamond")).toBeVisible();
+  await page.getByRole("button", { name: "Design the pages" }).click();
+  await expect(size).toHaveValue("12.5");
 });
 
 test("a print trim can be chosen on the book", async ({ page }) => {

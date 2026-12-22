@@ -63,7 +63,7 @@ describe("print pages", () => {
     expect(layout.outsideIn).toBe(0.5);
     const openers = layout.sheets
       .map((sheet, index) => ({ page: index + 1, sheet }))
-      .filter((item) => item.sheet.kind === "opener");
+      .filter((item) => item.sheet.part === "chapter" && item.sheet.kind === "opener");
     expect(openers.every((item) => item.page % 2 === 1)).toBe(true);
     expect(openers.every((item) => item.sheet.number === null && item.sheet.header === "")).toBe(
       true,
@@ -74,7 +74,7 @@ describe("print pages", () => {
         .every((sheet) => sheet.number === null),
     ).toBe(true);
     expect(layout.sheets.some((sheet) => sheet.header === "Lantern Glass")).toBe(true);
-    const titles = openers.map((item) => item.sheet.lines[0]?.text);
+    const titles = openers.map((item) => item.sheet.lines.find((line) => line.text)?.text);
     expect(titles).toContain("Chapter 1");
     expect(titles).toContain("Chapter 2");
   });

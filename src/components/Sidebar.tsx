@@ -14,6 +14,7 @@ import {
   IconCompose,
   IconLibrary,
   IconPlot,
+  IconDesign,
   IconPublish,
   IconSearch,
   IconSettings,
@@ -54,6 +55,7 @@ export function Sidebar({
     { id: "plot", label: "Plot", text: "Plot", icon: <IconPlot />, show: features.plot },
     { id: "world", label: "World", text: "World", icon: <IconWorld />, show: features.world },
     { id: "library", label: "Library", text: "Library", icon: <IconLibrary />, show: true },
+    { id: "design", label: "Page Design", text: "Page Design", icon: <IconDesign />, show: true },
     { id: "publish", label: "Publish", text: "Publish", icon: <IconPublish />, show: true },
     {
       id: "brainstorm",

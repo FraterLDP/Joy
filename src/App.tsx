@@ -15,6 +15,7 @@ import { Welcome } from "@/components/Welcome";
 import { BrainstormPanel } from "@/modules/brainstorm/BrainstormPanel";
 import { LibraryView } from "@/modules/library/LibraryView";
 import { SlateView } from "@/modules/slate/SlateView";
+import { DesignView } from "@/modules/publish/DesignView";
 import { PublishView } from "@/modules/publish/PublishView";
 import { PlotView } from "@/modules/plot/PlotView";
 import { WorldView } from "@/modules/world/WorldView";
@@ -196,6 +197,7 @@ export function App() {
         {section === "plot" ? <PlotView /> : null}
         {section === "world" ? <WorldView /> : null}
         {section === "library" ? <LibraryView /> : null}
+        {section === "design" ? <DesignView /> : null}
         {section === "publish" ? <PublishView /> : null}
         {section === "brainstorm" ? (
           <Desk title="Brainstorm">

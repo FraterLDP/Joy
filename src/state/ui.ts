@@ -5,7 +5,15 @@ import { writingFontId, writingFontSize } from "@/data/writingFont";
 
 export type ThemeChoice = "system" | "light" | "dark";
 export type Section =
-  "composition" | "slate" | "plot" | "world" | "library" | "publish" | "brainstorm" | "settings";
+  | "composition"
+  | "slate"
+  | "plot"
+  | "world"
+  | "library"
+  | "design"
+  | "publish"
+  | "brainstorm"
+  | "settings";
 
 /** The focus choices made before pressing Begin. Kept for the session, not saved. */
 export interface FocusDraft {
