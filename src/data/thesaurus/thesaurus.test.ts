@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { inflect, loadThesaurus, type Thesaurus } from "./thesaurus";
+import { inflect, loadThesaurus, readThesaurus, type Thesaurus } from "./thesaurus";
 
 let book: Thesaurus;
 beforeAll(async () => {
@@ -20,6 +20,13 @@ describe("the thesaurus", () => {
     expect(words("Shouting")).toContain("Yelling");
     expect(words("began")).toContain("started");
     expect(words("houses").length).toBeGreaterThan(0);
+  });
+
+  it("reads a word list that has Windows line endings", async () => {
+    const { default: list } = await import("./words.txt?raw");
+    const windows = readThesaurus(list.replace(/\r?\n/g, "\r\n"));
+    expect(windows.lookUp("quiet")).toEqual(book.lookUp("quiet"));
+    expect(windows.lookUp("shouted")).toEqual(book.lookUp("shouted"));
   });
 
   it("builds regular and irregular forms", () => {

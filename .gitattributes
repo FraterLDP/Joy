@@ -1,0 +1,2 @@
+# Built into the app as it is, so it is the same on every system.
+src/data/thesaurus/words.txt text eol=lf

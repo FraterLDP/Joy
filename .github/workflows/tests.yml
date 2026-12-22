@@ -18,6 +18,20 @@ env:
   CHROME_PATH: /usr/bin/google-chrome
 
 jobs:
+  windows:
+    # The Windows installer runs these too. Here they fail before a merge, not after.
+    name: Unit tests (windows-2022)
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
   web:
     name: Style and unit tests
     runs-on: ubuntu-latest

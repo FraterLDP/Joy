@@ -20,7 +20,8 @@ type Form = "base" | "past" | "participle" | "ing" | "s" | "er" | "est";
 
 /** Reads the word list. A line is only split when its word is asked for. */
 export function readThesaurus(text: string): Thesaurus {
-  const [meanings = "", index = ""] = text.split("\n\n");
+  // Git gives this file Windows line endings when Joy is built on Windows.
+  const [meanings = "", index = ""] = text.replaceAll("\r\n", "\n").split("\n\n");
   const lines = meanings.split("\n");
   const words = new Map<string, string>();
   for (const line of index.split("\n")) {
