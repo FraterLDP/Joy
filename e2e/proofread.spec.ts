@@ -65,3 +65,42 @@ test("spelling follows the English the writer picks, and invented names settle",
   await page.getByRole("button", { name: "Composition", exact: true }).click();
   await expect(spelling(page)).toHaveText(["grey", "colour", "teh"]);
 });
+
+test("the chapter page is checked too, and its scene lines are left alone", async ({ page }) => {
+  await openDesk(page);
+  await page.keyboard.insertText("He could of left teh harbor.");
+  await expect(page.getByText("Saved")).toBeVisible();
+  await page.getByLabel("Actions for Chapter 1").click();
+  await page.getByRole("button", { name: "Edit as one chapter" }).click();
+  const chapter = page.getByRole("textbox", { name: "Chapter" });
+  await expect(grammar(page, "could of")).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("[data-proofread-id]")).toHaveText(["could of", "teh"]);
+
+  await spelling(page).click();
+  await page
+    .getByRole("dialog", { name: "Spelling suggestions" })
+    .getByRole("button", { name: "the", exact: true })
+    .click();
+  await expect(chapter).toContainText("left the harbor.");
+  await page.keyboard.press("Control+z");
+  await expect(chapter).toContainText("left teh harbor.");
+  // Undo stops at the chapter as it was opened.
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+z");
+  await expect(chapter).toContainText("::: joy-scene");
+  await expect(chapter).toContainText("left teh harbor.");
+
+  await grammar(page, "could of").click();
+  await page.getByRole("button", { name: "could have", exact: true }).click();
+  await expect(page.getByText("Saved")).toBeVisible();
+  await page.getByRole("button", { name: "Back to the scene" }).click();
+  await expect(page.getByLabel("Manuscript")).toHaveText("He could have left teh harbor.");
+  // Typing on carries on from the chapter's text, not from the scene as it was before.
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.insertText(" It was late.");
+  await expect(page.getByText("Saved")).toBeVisible();
+  await page.getByLabel("Actions for Chapter 1").click();
+  await page.getByRole("button", { name: "Edit as one chapter" }).click();
+  await expect(chapter).toContainText("He could have left teh harbor. It was late.");
+});

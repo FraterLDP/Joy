@@ -79,6 +79,11 @@ export function proofreadExtension(options: ProofreadExtensionOptions) {
         text += isCode ? " " : value[i];
       }
     });
+    // The chapter page starts each scene with a boundary line. It is not prose.
+    text = text.replace(/^[ \t]*::: joy-scene .*$/gmu, (line, at: number) => {
+      offsets.fill(-1, at, at + line.length);
+      return " ".repeat(line.length);
+    });
     const read = { text, offsets, names: capitalisedWords(text) };
     blockTexts.set(node, read);
     return read;

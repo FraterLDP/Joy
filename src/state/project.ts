@@ -250,7 +250,25 @@ export const useProject = create<ProjectState>((set, get) => ({
   },
   async editChapter(id) {
     await flushEditor();
-    set({ editingChapterId: id, compare: null, error: null });
+    const { opened, scene, editingChapterId } = get();
+    if (id !== null || editingChapterId === null || !opened || !scene) {
+      set({ editingChapterId: id, compare: null, error: null });
+      return;
+    }
+    // The chapter page may have rewritten this scene on disk, so the copy in memory is not shown again.
+    try {
+      const fresh = await (await api()).readScene(opened.path, scene.id);
+      if (get().opened?.path !== opened.path || get().scene?.id !== scene.id) return;
+      set({
+        scene: fresh,
+        liveWords: countWords(fresh.body),
+        editingChapterId: null,
+        compare: null,
+        error: null,
+      });
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
   },
   async selectScene(id) {
     const opened = get().opened;

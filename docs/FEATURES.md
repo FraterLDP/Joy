@@ -18,7 +18,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Read aloud uses the computer's own speech. It speaks the selection, or the open page when nothing is selected. No network and no AI
 - [x] Typewriter scrolling is a setting on this computer. The caret stays near the middle of the writing pane
 - [x] A custom dictionary for the offline spell checker. Words are added in Settings and stored on the project, and the checker leaves them alone
-- [x] Offline grammar checking in the manuscript: repeated words, mixed-up words such as "your" and "you're", and agreement. It is lenient inside quotation marks, and any finding can be ignored where it stands
+- [x] Offline grammar checking on the scene page and the one-page chapter: repeated words, mixed-up words such as "your" and "you're", and agreement. It is lenient inside quotation marks, and any finding can be ignored where it stands
 - [x] American spelling, British spelling, or either, chosen per project
 - [x] Binder tree for books, chapters, and scenes
 - [x] Delete a scene, chapter, or book into `.joy/trash/` and restore it, notes and snapshots included. Wiki entries, maps, and library documents use the same trash. The list in Settings is a plain placeholder.

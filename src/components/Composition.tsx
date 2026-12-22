@@ -360,6 +360,13 @@ export function Composition() {
               sceneNodes={nodes
                 .filter((node) => node.kind === "scene" && node.parentId === editingChapterId)
                 .sort((a, b) => a.order - b.order)}
+              proofreading={{
+                enabled: features.liveProofreading ?? true,
+                dictionary: opened.manifest.dictionary ?? [],
+                spelling: opened.manifest.spelling || "any",
+                mentions: mentionList,
+                onIgnoreWord: (word) => void ignoreWord(word),
+              }}
             />
           ) : scene ? (
             compare ? (

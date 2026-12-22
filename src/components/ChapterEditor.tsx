@@ -8,8 +8,18 @@ import type { MarginNote, NodeMeta } from "@/data/types";
 import { countWords } from "@/data/words";
 import { errorMessage } from "@/lib/message";
 import { projectApi } from "@/persistence/api";
+import { useProofreading, type ProofreadingOptions } from "@/modules/proofread/useProofreading";
 import { registerEditor } from "@/state/editorBridge";
 import { useProject } from "@/state/project";
+
+/** Puts the chapter on the page. Undo must stop here, not go back to an empty page. */
+function showDraft(editor: Editor, draft: string) {
+  editor
+    .chain()
+    .setMeta("addToHistory", false)
+    .setContent(draft, { contentType: "markdown", emitUpdate: false })
+    .run();
+}
 
 /**
  * One chapter as a single page. Each scene starts with a boundary line.
@@ -19,10 +29,12 @@ export function ChapterEditor({
   path,
   chapterId,
   sceneNodes,
+  proofreading: proofreadingOptions,
 }: {
   path: string;
   chapterId: string;
   sceneNodes: NodeMeta[];
+  proofreading: ProofreadingOptions;
 }) {
   const saveScene = useProject((state) => state.saveScene);
   const renameNode = useProject((state) => state.renameNode);
@@ -53,13 +65,16 @@ export function ChapterEditor({
     return joinChapter(pieces);
   };
 
+  const columnRef = useRef<HTMLDivElement>(null);
+  const proofreading = useProofreading(proofreadingOptions);
   const editor = useEditor({
     immediatelyRender: true,
     shouldRerenderOnTransaction: false,
     extensions: [
-      StarterKit.configure({ undoRedo: false, link: false }),
+      StarterKit.configure({ link: false }),
       Markdown,
       Placeholder.configure({ placeholder: "This chapter has no scenes yet." }),
+      proofreading.extension,
     ],
     editorProps: {
       attributes: { class: "manuscript", "aria-label": "Chapter", spellcheck: "false" },
@@ -72,6 +87,8 @@ export function ChapterEditor({
     },
   });
 
+  proofreading.useEditorMarks(editor, columnRef);
+
   useEffect(() => {
     editorRef.current = editor;
   }, [editor]);
@@ -82,7 +99,7 @@ export function ChapterEditor({
     readyRef.current = false;
     void load().then((draft) => {
       if (!active) return;
-      editor.commands.setContent(draft, { contentType: "markdown", emitUpdate: false });
+      showDraft(editor, draft);
       readyRef.current = true;
     });
     return () => {
@@ -185,7 +202,7 @@ export function ChapterEditor({
         heldRef.current = true;
         void load()
           .then((draft) => {
-            editor.commands.setContent(draft, { contentType: "markdown", emitUpdate: false });
+            showDraft(editor, draft);
             snapshotted.current.clear();
           })
           .finally(() => {
@@ -213,7 +230,7 @@ export function ChapterEditor({
   }, []);
 
   return (
-    <div className="page-column">
+    <div className="page-column" ref={columnRef}>
       <p className="quiet">
         Each scene starts with a line that begins <span className="kind">::: joy-scene</span>. Leave
         those lines in place. The text under a line is that scene.
@@ -224,6 +241,7 @@ export function ChapterEditor({
         </p>
       ) : null}
       <EditorContent editor={editor} />
+      {proofreading.popover(editor)}
     </div>
   );
 }

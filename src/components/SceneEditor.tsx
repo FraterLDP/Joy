@@ -5,29 +5,16 @@ import { Markdown } from "@tiptap/markdown";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  prosemirrorJSONToYXmlFragment,
-  yUndoPluginKey,
-  yXmlFragmentToProsemirrorJSON,
-} from "@tiptap/y-tiptap";
+import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProsemirrorJSON } from "@tiptap/y-tiptap";
 import * as Y from "yjs";
 import type { MentionEntry } from "@/data/mentions";
 import { stripNoteMarkup } from "@/data/notes";
-import { buildIgnoredSet } from "@/data/proofread";
-import { getSpellcheckerSync, loadSpellchecker, type Spellchecker } from "@/data/spellcheck";
 import type { MarginNote, SceneContent, SpellingVariety } from "@/data/types";
 import { typewriterDelta } from "@/data/typewriter";
 import { countWords } from "@/data/words";
 import { encodeBase64 } from "@/lib/base64";
 import { documentFromSidecar, sameText } from "@/data/sidecar";
-import { dismiss } from "@/data/proofreadDismissed";
-import { grammarFor, onGrammar, wantGrammar } from "@/modules/proofread/grammarClient";
-import { ProofreadPopover } from "@/modules/proofread/ProofreadPopover";
-import {
-  PROOFREAD_REFRESH,
-  proofreadExtension,
-  type DocProofreadIssue,
-} from "@/modules/proofread/proofreadExtension";
+import { useProofreading } from "@/modules/proofread/useProofreading";
 import { mentionExtension } from "@/modules/world/mentions";
 import { registerEditor, registerSplitReader } from "@/state/editorBridge";
 import { useUi } from "@/state/ui";
@@ -154,26 +141,12 @@ export function SceneEditor({
   const savingRef = useRef<Promise<void>>(Promise.resolve());
   const capture = useUi((state) => state.capture);
   const mentionBox = useRef({ entries: mentions, open: onOpenMention });
-  const [spellchecker, setSpellchecker] = useState<Spellchecker | null>(() =>
-    getSpellcheckerSync(spelling),
-  );
-  const [activeIssue, setActiveIssue] = useState<{
-    issue: DocProofreadIssue;
-    position: { left: number; top: number };
-    focusMenu: boolean;
-  } | null>(null);
-  const ignoredSet = buildIgnoredSet(dictionary, mentions);
-  const ignoredVersion = JSON.stringify([dictionary, mentions.map((m) => [m.name, m.aliases])]);
-  const proofreadBox = useRef({
+  const proofreading = useProofreading({
     enabled: liveProofreading,
-    spellchecker,
-    ignored: ignoredSet,
-    ignoredVersion,
-    openIssue: (_issue: DocProofreadIssue, _focusMenu: boolean) => {
-      void _issue;
-      void _focusMenu;
-    },
-    dismiss: () => setActiveIssue(null),
+    dictionary,
+    spelling,
+    mentions,
+    onIgnoreWord,
   });
   const timer = useRef(0);
   const saveRef = useRef<(editor: Editor | null) => Promise<void>>(async () => undefined);
@@ -186,19 +159,6 @@ export function SceneEditor({
     notesRef.current = notes;
     mentionBox.current = { entries: mentions, open: onOpenMention };
   }, [notes, mentions, onOpenMention]);
-
-  useEffect(() => {
-    if (!liveProofreading) return;
-    let active = true;
-    void loadSpellchecker(spelling)
-      .then((loaded) => {
-        if (active) setSpellchecker(loaded);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [liveProofreading, spelling]);
 
   const editor = useEditor({
     immediatelyRender: true,
@@ -216,17 +176,7 @@ export function SceneEditor({
         // eslint-disable-next-line react-hooks/refs
         (id) => mentionBox.current.open?.(id),
       ),
-      // Read after render, when ProseMirror asks for decorations.
-      // eslint-disable-next-line react-hooks/refs
-      proofreadExtension({
-        getEnabled: () => proofreadBox.current.enabled,
-        getSpellchecker: () => proofreadBox.current.spellchecker,
-        getIgnored: () => proofreadBox.current.ignored,
-        getIgnoredVersion: () => proofreadBox.current.ignoredVersion,
-        grammar: { find: grammarFor, want: wantGrammar, subscribe: onGrammar },
-        onActivate: (issue, focusMenu) => proofreadBox.current.openIssue(issue, focusMenu),
-        onDismiss: () => proofreadBox.current.dismiss(),
-      }),
+      proofreading.extension,
     ],
     editorProps: {
       attributes: { class: "manuscript", "aria-label": "Manuscript", spellcheck: "false" },
@@ -333,31 +283,7 @@ export function SceneEditor({
     [scene.id],
   );
 
-  useEffect(() => {
-    proofreadBox.current.enabled = liveProofreading;
-    proofreadBox.current.spellchecker = spellchecker;
-    proofreadBox.current.ignored = ignoredSet;
-    proofreadBox.current.ignoredVersion = ignoredVersion;
-    proofreadBox.current.openIssue = (issue, focusMenu) => {
-      const column = columnRef.current;
-      if (!editor || !column) return;
-      const start = editor.view.coordsAtPos(issue.from);
-      const end = editor.view.coordsAtPos(issue.to);
-      const box = column.getBoundingClientRect();
-      const rawLeft = (start.left + end.right) / 2 - box.left;
-      const left = Math.min(Math.max(rawLeft, 130), Math.max(130, box.width - 130));
-      setActiveIssue({
-        issue,
-        position: { left, top: end.bottom - box.top + 6 },
-        focusMenu,
-      });
-    };
-  });
-
-  useEffect(() => {
-    if (!editor) return;
-    editor.view.dispatch(editor.state.tr.setMeta(PROOFREAD_REFRESH, true));
-  }, [editor, liveProofreading, spellchecker, ignoredVersion]);
+  proofreading.useEditorMarks(editor, columnRef);
 
   useEffect(() => {
     if (!editor) return;
@@ -420,44 +346,7 @@ export function SceneEditor({
       <div className="page-column" ref={columnRef}>
         {header}
         <EditorContent editor={editor} />
-        {activeIssue && editor && liveProofreading ? (
-          <ProofreadPopover
-            editor={editor}
-            issue={activeIssue.issue}
-            position={activeIssue.position}
-            focusOnOpen={activeIssue.focusMenu}
-            spellchecker={spellchecker}
-            onApply={(replacement) => {
-              const { replaceFrom, replaceTo } = activeIssue.issue;
-              // Match the apostrophes the scene already uses.
-              const fixed = editor.state.doc.textContent.includes("’")
-                ? replacement.replace(/'/g, "’")
-                : replacement;
-              setActiveIssue(null);
-              const undoState = yUndoPluginKey.getState(editor.state) as
-                { undoManager?: { stopCapturing: () => void } } | undefined;
-              undoState?.undoManager?.stopCapturing();
-              editor.view.dispatch(editor.state.tr.insertText(fixed, replaceFrom, replaceTo));
-              undoState?.undoManager?.stopCapturing();
-              editor.commands.focus();
-            }}
-            onIgnore={(word) => {
-              setActiveIssue(null);
-              onIgnoreWord?.(word);
-              editor.commands.focus();
-            }}
-            onDismissOnce={() => {
-              dismiss(activeIssue.issue.dismissKey);
-              setActiveIssue(null);
-              editor.view.dispatch(editor.state.tr.setMeta(PROOFREAD_REFRESH, true));
-              editor.commands.focus();
-            }}
-            onClose={(returnFocus) => {
-              setActiveIssue(null);
-              if (returnFocus) editor.commands.focus();
-            }}
-          />
-        ) : null}
+        {proofreading.popover(editor)}
         {bar && selected ? (
           <div
             ref={barRef}
