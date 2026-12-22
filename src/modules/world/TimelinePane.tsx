@@ -1,6 +1,7 @@
 import { compareDates, formatStoryDate } from "@/data/calendar";
 import type { StoryCalendar, Timeline, TimelineEvent } from "@/data/worldTypes";
 import { useWorld } from "@/state/world";
+import { EmptyPane, Name } from "./EmptyPane";
 import { MapFocus } from "./MapPane";
 
 export function TimelinePane() {
@@ -58,7 +59,17 @@ export function TimelinePane() {
           }}
         />
       ) : (
-        <p className="lede">A timeline keeps events on a calendar you can rename.</p>
+        <EmptyPane
+          title="Keep the story's dates straight"
+          text="Add what happens before and during the book, in the order it happened. The months can be renamed to suit your world, and an event can point to a place on a map."
+          action="Start a timeline"
+          onAction={() => void createTimeline()}
+        >
+          <line x1="30" y1="75" x2="370" y2="75" />
+          <Name x={80} y={75} text="The storm" />
+          <Name x={200} y={75} text="Lamp goes out" />
+          <Name x={320} y={75} text="The trial" />
+        </EmptyPane>
       )}
     </div>
   );

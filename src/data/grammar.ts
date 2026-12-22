@@ -136,6 +136,16 @@ const same = (fixed: string) => (word: string) => [likeCase(word, fixed)];
 const REPEATABLE =
   "the|a|an|of|to|and|in|is|it|was|he|she|with|for|on|at|his|they|but|as|be|my|we|were|from|by|or|are|their|this";
 
+const PLURAL_OF: Record<string, string> = {
+  is: "are",
+  has: "have",
+  does: "do",
+  goes: "go",
+  cries: "cry",
+};
+const SINGULAR_VERBS =
+  "plays|runs|walks|sits|stands|looks|knows|wants|sees|comes|takes|makes|says|gets|waits|sleeps|eats|sings|laughs|cries|thinks|speaks|talks|lives|works|needs|keeps|leaves|turns|begins|seems|feels|hears|holds|brings|gathers|follows|remembers|believes";
+
 const OWN_RULES: OwnRule[] = [
   {
     rule: "RepeatedWord",
@@ -217,6 +227,33 @@ const OWN_RULES: OwnRule[] = [
     rule: "PluralWas",
     pattern:
       /(?:^|[.!?;]\s+)(?:The\s+|Two\s+|Three\s+)?(?:men|women|children|people)\s+(was)(?!\p{L})/diu,
+    reason: "More than one takes “were”.",
+    fix: same("were"),
+    narrationOnly: true,
+  },
+  {
+    rule: "PluralNounWas",
+    // Words that end in s and are still one thing: “the news was”, “the glass was”.
+    pattern:
+      /(?:^|[.!?;]\s+)(?:The|These|Those|His|Her|Their|My|Our)\s+(?!(?:news|lens|series|species|means|summons|gallows|barracks|crossroads|headquarters|mews|works)\s)\p{Ll}{2,}(?<![saiuo])s\s+(was)(?!\p{L})/du,
+    reason: "More than one takes “were”.",
+    fix: same("were"),
+    narrationOnly: true,
+  },
+  {
+    rule: "PluralVerb",
+    pattern: new RegExp(
+      `(?:^|[.!?;]\\s+)(?:(?:The|These|Those|Two|Three|Some|Many|Most|All|His|Her|Their)\\s+)(?:men|women|children|people)\\s+(is|has|does|goes|${SINGULAR_VERBS})(?!\\p{L})`,
+      "du",
+    ),
+    reason: "More than one takes the plain verb, such as “play”.",
+    fix: (word) => [PLURAL_OF[word] ?? word.replace(/s$/u, "")],
+    narrationOnly: true,
+  },
+  {
+    rule: "ThereWasMany",
+    pattern:
+      /(?<!\p{L})there\s+(was)(?=\s+(?:two|three|four|five|six|seven|eight|nine|ten|many|several)\s+(?!(?:inches|feet|miles|yards|hours|minutes|days|weeks|months|years|dollars|pounds)\b)(?:\p{L}+s|men|women|children|people)(?!\p{L}))/diu,
     reason: "More than one takes “were”.",
     fix: same("were"),
     narrationOnly: true,

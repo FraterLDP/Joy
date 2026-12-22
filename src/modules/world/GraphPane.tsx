@@ -13,6 +13,7 @@ import "@xyflow/react/dist/style.css";
 import { useEffect, useMemo, useRef } from "react";
 import { positionsDuringDrag } from "@/data/graphDrag";
 import type { StoryGraph } from "@/data/worldTypes";
+import { EmptyPane, Name } from "./EmptyPane";
 import { useWorld } from "@/state/world";
 
 export function GraphPane() {
@@ -67,7 +68,18 @@ export function GraphPane() {
           onDelete={() => void removeGraph(graph.id)}
         />
       ) : (
-        <p className="lede">A family tree or a faction web, drawn from entries you already keep.</p>
+        <EmptyPane
+          title="See who is tied to whom"
+          text="Place people or groups from World and draw a line between two of them. A family tree is for kin. A faction web is for alliances and grudges."
+          action="Draw a family tree"
+          onAction={() => void create("family")}
+        >
+          <line x1="70" y1="45" x2="200" y2="105" />
+          <line x1="330" y1="45" x2="200" y2="105" />
+          <Name x={70} y={45} text="Maeve" />
+          <Name x={330} y={45} text="Lugh" />
+          <Name x={200} y={105} text="Ruth" />
+        </EmptyPane>
       )}
     </div>
   );

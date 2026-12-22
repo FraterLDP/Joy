@@ -328,9 +328,17 @@ export function SceneEditor({
     if (!editor) return;
     const at = placeIn(scene.id);
     if (seek === null && at === null) return;
-    const frame = window.requestAnimationFrame(() => {
+    let frame = 0;
+    let tries = 0;
+    const show = () => {
       if (editor.isDestroyed) return;
       const found = seek === null ? null : findWords(editor, seek);
+      // A page opened for the first time fills in a moment after its editor is there.
+      if (seek !== null && !found && tries < 30) {
+        tries += 1;
+        frame = window.requestAnimationFrame(show);
+        return;
+      }
       if (seek !== null) useUi.getState().seekText(null);
       if (found) {
         editor.chain().setTextSelection(found).focus().scrollIntoView().run();
@@ -339,7 +347,8 @@ export function SceneEditor({
         editor.commands.setTextSelection(Math.min(at, Math.max(0, end - 1)));
         editor.commands.scrollIntoView();
       }
-    });
+    };
+    frame = window.requestAnimationFrame(show);
     return () => window.cancelAnimationFrame(frame);
   }, [editor, scene.id, seek]);
 

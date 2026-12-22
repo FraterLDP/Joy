@@ -148,6 +148,12 @@ Choices the product brief left open. The shortest option that keeps data on the 
 - A sentence counts as written by AI when at least half its words are new. Sentences under four words are not counted. This is Joy's own measure, not a publisher's.
 - The edition without AI keeps the record too. Its screens do not mention AI, but the saved statement does, because that is the question people are asked.
 
+## Contradictions between books
+
+- Descriptions are read by rules that would rather miss one than report a wrong one. A sentence with two characters, an unknown name, or both "his" and "her" is skipped.
+- World decides which side is wrong. Without an entry there, the first description in reading order does.
+- Hair may turn grey, and near colors such as hazel and brown agree. A change recorded on the character's page is accepted from its scene on.
+
 ## Not chosen
 
 - A single binary that downloads the AI module later. That would be a network feature in the default build.

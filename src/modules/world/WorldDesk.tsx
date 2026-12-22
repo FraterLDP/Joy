@@ -12,6 +12,7 @@ import { PopoverPanel } from "@/components/Popover";
 import { usePopover } from "@/components/usePopover";
 import { usePhone } from "@/mobile/platform";
 import { TopBar } from "@/components/TopBar";
+import { ContinuityDesk } from "@/modules/canon/ContinuityDesk";
 import { useContinuity } from "@/modules/canon/useContinuity";
 import { useProject } from "@/state/project";
 import { useWorld, type WorldTab } from "@/state/world";
@@ -34,6 +35,7 @@ export function WorldDesk() {
   const tabs: { id: WorldTab; label: string }[] = [
     { id: "wiki", label: "Wiki" },
     { id: "fill", label: "Fill from book" },
+    ...(features.continuity ? [{ id: "continuity" as const, label: "Continuity" }] : []),
     ...(features.maps ? [{ id: "maps" as const, label: "Maps" }] : []),
     ...(features.timelines ? [{ id: "timelines" as const, label: "Timelines" }] : []),
     ...(features.relationships ? [{ id: "bonds" as const, label: "Bonds" }] : []),
@@ -70,6 +72,7 @@ export function WorldDesk() {
       {error ? <p className="banner">{error}</p> : null}
       {tab === "wiki" ? <Wiki /> : null}
       {tab === "fill" ? <FillPane /> : null}
+      {tab === "continuity" && features.continuity ? <ContinuityDesk /> : null}
       {tab === "maps" && features.maps ? <MapPane /> : null}
       {tab === "timelines" && features.timelines ? <TimelinePane /> : null}
       {tab === "bonds" && features.relationships ? <GraphPane /> : null}

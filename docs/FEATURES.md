@@ -111,6 +111,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Import's Accept lets the writer pick the entry type instead of always making a character
 - [x] Living series bible shared across the books in a series
 - [x] Continuity checker, Warning mode: flag contradictions inline and in a panel
+- [x] Continuity desk under World: contradictions across every book in the project, each with the two passages next to each other and a button that goes to the words. It reads eye color, hair color and handedness from the prose and from World, with plain rules and no AI. It can show only contradictions between books, and what was set aside can be brought back
 - [x] Continuity checker, Proactive mode: suggest fixes and keep open decisions
 - [x] Starter rules: conflicting attributes, a character appearing after their death, events out of order, a place spelled two ways, a progression contradicted by a later scene. "Later" follows the book: series, then book, then chapter, then the scene inside that chapter
 - [x] Rewrite compare: canon changes between two versions of a book or chapter

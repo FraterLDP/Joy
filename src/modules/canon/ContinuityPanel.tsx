@@ -1,15 +1,20 @@
 import { useState } from "react";
 import { AskBox } from "@/components/AskBox";
+import type { ContinuityIssue } from "@/data/continuity";
 import type { ContinuityState } from "@/data/continuityState";
 import { useAiOn } from "@/state/aiOn";
 import { useProject } from "@/state/project";
+import { useUi } from "@/state/ui";
 import { useWorld } from "@/state/world";
 import { useContinuity } from "./useContinuity";
+
+const SHOWN = 5;
 
 /** The expandable Continuity section in the right margin. Open while there are flags. */
 export function ContinuityPanel() {
   const aiOn = useAiOn();
   const opened = useProject((state) => state.opened);
+  const sceneId = useProject((state) => state.scene?.id ?? null);
   const entries = useWorld((state) => state.bundle.entries);
   const prose = useWorld((state) => state.prose);
   const { enabled, state, open, save, mark } = useContinuity();
@@ -22,6 +27,9 @@ export function ContinuityPanel() {
       ? ""
       : ` Open issues: ${open.map((issue) => issue.summary).join(" ")}`;
   const isOpen = expanded ?? open.length > 0;
+  // This scene's own flags first. The whole list is under World.
+  const here = (issue: ContinuityIssue) => (sceneId && issue.sceneIds.includes(sceneId) ? 0 : 1);
+  const shown = [...open].sort((a, b) => here(a) - here(b)).slice(0, SHOWN);
 
   return (
     <details
@@ -74,9 +82,15 @@ export function ContinuityPanel() {
         />
       ) : null}
       <ul className="recent">
-        {open.map((issue) => (
+        {shown.map((issue) => (
           <li key={issue.key}>
             <p>{issue.summary}</p>
+            {issue.passages
+              .filter((passage) => passage.sceneId !== sceneId)
+              .slice(0, 1)
+              .map((passage) => (
+                <blockquote key={passage.sceneId + passage.text}>{passage.text}</blockquote>
+              ))}
             {issue.suggestion ? <p className="quiet">{issue.suggestion}</p> : null}
             <div className="actions">
               <button className="ghost" type="button" onClick={() => void mark(issue, "resolved")}>
@@ -89,6 +103,20 @@ export function ContinuityPanel() {
           </li>
         ))}
       </ul>
+      {open.length > 0 ? (
+        <button
+          className="texty"
+          type="button"
+          onClick={() => {
+            useWorld.getState().setTab("continuity");
+            useUi.getState().setSection("world");
+          }}
+        >
+          {open.length > SHOWN
+            ? `See all ${open.length} side by side`
+            : "See the passages side by side"}
+        </button>
+      ) : null}
     </details>
   );
 }

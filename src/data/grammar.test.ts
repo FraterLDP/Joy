@@ -34,6 +34,10 @@ describe("grammar in a draft", () => {
     ["Whose there?", "Whose", "Who’s"],
     ["She use to live here.", "use", "used"],
     ["The men was tired.", "was", "were"],
+    ["The children plays by the well.", "plays", "play"],
+    ["Night fell. The people has gone home.", "has", "have"],
+    ["The lamps was cold.", "was", "were"],
+    ["There was three boats in the harbor.", "was", "were"],
   ])("catches %s", async (text, word, fix) => {
     expect(await check(text)).toEqual([[word, fix]]);
   });
@@ -65,6 +69,9 @@ describe("grammar in a draft", () => {
       "She burst into tears. He put the cup down, shut the door, and read the letter.",
       "He cut the rope. She set the lamp aside. He hit the wall and it hurt.",
       "Did she use to live here?",
+      "The news was bad. The glass was empty. The canvas was torn. The bus was late.",
+      "There was two feet of snow. There was one boat.",
+      "The children’s plays were short. What the people has-beens call luck.",
     ])
       expect(await check(text), text).toEqual([]);
   });
