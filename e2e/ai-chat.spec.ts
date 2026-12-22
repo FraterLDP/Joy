@@ -153,9 +153,7 @@ test("previews and cancels, then sends the thread and manages conversation histo
   );
 });
 
-test("selection, scope, canon and locally summarized context appear in the send preview", async ({
-  page,
-}) => {
+test("selection, scope, canon and chapter context appear in the send preview", async ({ page }) => {
   await openDesk(page);
   await configureVault(page);
   await writing(page);
@@ -168,14 +166,14 @@ test("selection, scope, canon and locally summarized context appear in the send 
   await expect(drawer).toContainText("Selected passage");
   await expect(drawer).toContainText("Ada kept the lantern burning.");
   await drawer.getByLabel("Manuscript scope").selectOption("series");
-  await expect(drawer).toContainText("Local chapter summaries");
+  await expect(drawer).toContainText("Something from every chapter");
   await drawer.getByLabel("Include canon").uncheck();
   await drawer.getByLabel("Message", { exact: true }).fill("What does the lantern signal?");
   await screenshot(page, "scope-picker");
   await drawer.getByRole("button", { name: "Send message" }).click();
   const preview = page.getByRole("dialog", { name: "Send preview" });
   await expect(preview).toContainText("Selected passage");
-  await expect(preview).toContainText("local summary");
+  await expect(preview).toContainText("Includes a summary or extract of each chapter");
   await preview.getByRole("button", { name: "Cancel" }).click();
 });
 
@@ -840,4 +838,54 @@ test("a model is picked and tested, and its reply is shown as it is written", as
   } finally {
     await ollama.close();
   }
+});
+
+test("a chapter is summarized once, after a preview, and the summary goes with a book question", async ({
+  page,
+}) => {
+  const sent: string[] = [];
+  await page.route(local, async (route) => {
+    sent.push(route.request().postData() ?? "");
+    await route.fulfill({ json: { message: { content: "Ada guards the lamp until dawn." } } });
+  });
+  await openDesk(page);
+  await configureVault(page);
+  await writing(page);
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.insertText("Ada kept the lantern burning against the wind. ".repeat(40));
+  await expect(page.getByText(/· Saved$/)).toBeVisible();
+  await brainstorm(page);
+  await page.getByLabel("Manuscript scope").selectOption("book");
+  await expect(page.getByText(/sees only the opening, middle, and end of 1 chapter/)).toBeVisible();
+  await page.getByRole("button", { name: "Write summaries (1)" }).click();
+  const preview = page.getByRole("dialog", { name: "Summary preview" });
+  await expect(preview).toContainText("The full text of 1 chapter to Ollama · story, in 1 request");
+  await expect(preview.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await screenshot(page, "summary-preview");
+  await preview.getByRole("button", { name: "Cancel" }).click();
+  await expect(preview).toHaveCount(0);
+  expect(sent).toHaveLength(0);
+
+  await page.getByRole("button", { name: "Write summaries (1)" }).click();
+  await preview.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByText("1 summary written.")).toBeVisible();
+  await expect(page.getByText("Every chapter in scope has a summary.")).toBeVisible();
+  expect(sent).toHaveLength(1);
+
+  await page.getByLabel("Message", { exact: true }).fill("What does Ada do?");
+  await page.getByRole("button", { name: "Send message" }).click();
+  const send = page.getByRole("dialog", { name: "Send preview" });
+  await expect(send).toContainText("Chapter 1 (summary)");
+  await expect(send).toContainText("Ada guards the lamp until dawn.");
+  await send.getByRole("button", { name: "Cancel" }).click();
+
+  await writing(page);
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.insertText("Then the lamp went out.");
+  await expect(page.getByText(/· Saved$/)).toBeVisible();
+  await brainstorm(page);
+  await page.getByLabel("Manuscript scope").selectOption("book");
+  await expect(page.getByRole("button", { name: "Update summaries (1)" })).toBeVisible();
+  expect(sent).toHaveLength(1);
 });

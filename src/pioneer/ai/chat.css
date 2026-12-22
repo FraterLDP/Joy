@@ -212,3 +212,24 @@
 .model-actions {
   margin: 10px 0 6px;
 }
+
+.chat-summaries {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.summary-preview {
+  display: grid;
+  gap: 10px;
+}
+
+.summary-preview > :is(h2, p) {
+  margin: 0;
+}
+
+.chat-summaries p,
+.chat-summaries ul {
+  margin: 0;
+}

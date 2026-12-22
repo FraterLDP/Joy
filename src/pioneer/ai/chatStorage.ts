@@ -36,9 +36,12 @@ export function focusedQuestion(turn: Pick<Turn, "question" | "selection">) {
     : turn.question;
 }
 
-interface Summary {
+/** Older projects may hold summaries with no model. Those were extracts, and are not used. */
+export interface Summary {
   digest: string;
   text: string;
+  /** The model that wrote it. */
+  model?: string;
 }
 
 // The browser preview has no project folder. Its storage lasts only for the app session.

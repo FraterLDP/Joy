@@ -3,6 +3,7 @@ import { buildPacket } from "@/data/aiPolicy";
 import type { LibraryDoc } from "@/data/library";
 import { defaultProjectAi, type NodeMeta, type OpenedProject } from "@/data/types";
 import {
+  chapterTexts,
   chunkLibraryDoc,
   contextPlan,
   contextScenes,
@@ -10,7 +11,7 @@ import {
   rankLibraryChunks,
   selectLibraryContext,
 } from "./chatContext";
-import { historyFor, listChats, saveChat, deleteChat, readSummary } from "./chatStorage";
+import { historyFor, listChats, saveChat, deleteChat, saveSummary } from "./chatStorage";
 import { checkModel } from "./providers";
 import { projectApi } from "@/persistence/api";
 
@@ -118,44 +119,58 @@ describe("chat context", () => {
     ).not.toThrow();
   });
 
-  it("saves local summaries, refreshes changed source, and picks question-relevant chapters", async () => {
+  it("lists chapters in story order, not by title", () => {
+    const moved = nodes.map((item) =>
+      item.id === "b" ? { ...item, order: 0 } : item.id === "a" ? { ...item, order: 1 } : item,
+    );
+    expect(contextScenes(moved, "ad", "book", ai).map((n) => n.id)).toEqual(["bf", "ad", "ae"]);
+  });
+
+  it("sends short chapters whole, long ones as a summary, and says when it has neither", async () => {
     const api = await projectApi();
     let project = await api.createProject("/projects", "Summary test");
     const first = project.nodes.find((n) => n.kind === "scene")!;
     const book = project.nodes.find((n) => n.kind === "book")!;
-    for (const title of ["Water", "Fire", "Earth"]) {
+    const long = (word: string) => `The ${word} was cold. `.repeat(100);
+    const ids: Record<string, string> = {};
+    for (const [title, body] of [
+      ["Water", long("water")],
+      ["Fire", long("fire")],
+      ["Earth", long("earth")],
+      ["Short", "A short scene."],
+    ] as const) {
       const chapter = await api.createNode(project.path, book.id, "chapter", title);
+      ids[title] = chapter.id;
       const scene = await api.createNode(project.path, chapter.id, "scene", title);
-      await api.writeScene(
-        project.path,
-        scene.id,
-        `The ${title.toLowerCase()} was cold.`,
-        4,
-        null,
-        [],
-        scene,
-      );
+      await api.writeScene(project.path, scene.id, body, 4, null, [], scene);
     }
     project = await api.openProject(project.path);
     const scenes = contextScenes(project.nodes, first.id, "book", ai);
     const signal = new AbortController().signal;
-    const firstPass = await manuscriptContext(
-      project,
-      null,
-      scenes,
-      "book",
-      "Where was water?",
-      signal,
-    );
-    expect(firstPass.filter(({ title }) => title.includes("local summary"))).toHaveLength(4);
-    expect(firstPass.at(-2)?.title).toBe("Water");
-    expect(firstPass).toHaveLength(6);
-    const before = await readSummary(project.path, first.parentId!);
-    await api.writeScene(project.path, first.id, "The lantern is new.", 4, null, [], first);
-    await manuscriptContext(project, null, scenes, "book", "lantern", signal);
-    const after = await readSummary(project.path, first.parentId!);
-    expect(after?.text).toContain("The lantern is new.");
-    expect(after?.digest).not.toBe(before?.digest);
+    const texts = await chapterTexts(project, null, scenes, signal);
+    const digest = texts.find(({ id }) => id === ids.Water)!.digest;
+    await saveSummary(project.path, ids.Water!, { digest, text: "Water rises.", model: "m" });
+    await saveSummary(project.path, ids.Fire!, { digest: "older", text: "Fire dies.", model: "m" });
+    // An extract kept by an earlier version is not a summary.
+    await saveSummary(project.path, ids.Earth!, { digest: "older", text: "Old extract." });
+
+    const sent = await manuscriptContext(project, null, scenes, "book", "water?", signal);
+    expect(sent.map(({ title }) => title)).toEqual([
+      "Water (summary)",
+      "Fire (summary from before its latest changes)",
+      "Earth (opening, middle, and end only)",
+      "Short",
+      "Water",
+      "Fire",
+    ]);
+    expect(sent[0]?.body).toBe("Water rises.");
+    expect(sent[2]?.body).not.toContain("Old extract.");
+    expect(sent[3]?.body).toContain("A short scene.");
+
+    const sealed = await manuscriptContext(project, null, scenes, "book", "water?", signal, [
+      ids.Water!,
+    ]);
+    expect(JSON.stringify(sealed)).not.toMatch(/Water rises|water was cold/);
   });
 
   it("stores one independent record per conversation and scopes it to the project", async () => {

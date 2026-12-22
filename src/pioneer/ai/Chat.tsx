@@ -24,6 +24,7 @@ import {
   type Conversation,
   type Turn,
 } from "./chatStorage";
+import { ChapterSummaries } from "./ChapterSummaries";
 import { checkModel } from "./providers";
 import { completeWithChatGpt, useChatGpt, useLoadChatGpt } from "./chatgpt";
 import { chatTargets, type ChatTarget } from "./chatTargets";
@@ -283,7 +284,7 @@ function ConversationPanel({
         )
       : 0;
   const estimatedChars =
-    (summaryScope ? Math.min(wordEstimate * 6, 24_000) + chapterCount * 620 : wordEstimate * 6) +
+    (summaryScope ? Math.min(wordEstimate * 6, 24_000) + chapterCount * 900 : wordEstimate * 6) +
     plan.entries.reduce((sum, entry) => sum + entry.title.length + entry.body.length, 0) +
     libraryEstimate +
     history.reduce((sum, message) => sum + message.content.length, 0) +
@@ -809,12 +810,22 @@ function ConversationPanel({
         <p className="quiet chat-estimate">
           About {estimatedChars.toLocaleString()} characters
           {summaryScope
-            ? " · Local chapter summaries and up to two relevant chapters or excerpts"
+            ? " · Something from every chapter, and up to two relevant chapters or excerpts"
             : ""}
           {turns.some((turn) => turn.answer && turn.context !== plan.key)
             ? " · Earlier turns from a different AI scope or host stay out of this send"
             : ""}
         </p>
+        {summaryScope ? (
+          <ChapterSummaries
+            project={project}
+            scene={scene}
+            scenes={plan.scenes}
+            scopeKey={plan.key}
+            target={target}
+            disabled={disabled}
+          />
+        ) : null}
         <label className="field">
           <span>Message</span>
           <textarea
@@ -885,7 +896,9 @@ function ConversationPanel({
             <p className="quiet">
               {ai.privacy === "vault" ? "Vault" : "Connected"} · {preview.target.label}
               {preview.target.kind === "chatgpt" ? " · Using ChatGPT plan" : ""}
-              {summaryScope && plan.scenes.length ? " · Includes local chapter summaries" : ""}
+              {summaryScope && plan.scenes.length
+                ? " · Includes a summary or extract of each chapter"
+                : ""}
             </p>
             <h3>Message</h3>
             <pre>{preview.packet.prompt}</pre>

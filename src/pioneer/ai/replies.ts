@@ -8,6 +8,9 @@ interface Piece {
   error?: string;
 }
 
+/** The provider answered, but with no text. Another request may still work. */
+export class NoReplyError extends Error {}
+
 type Json = Record<string, unknown>;
 
 const LENGTH = new Set(["length", "max_tokens", "model_context_window_exceeded"]);
@@ -85,9 +88,11 @@ function finish(text: string, end: string | undefined): AiReply {
   else if (end && DECLINED.has(end)) cut = "declined";
   if (text.trim()) return cut ? { text, cut } : { text };
   if (cut === "declined")
-    throw new Error("The provider declined to answer this. Reword the question or try another.");
+    throw new NoReplyError(
+      "The provider declined to answer this. Reword the question or try another.",
+    );
   if (cut === "length")
-    throw new Error(
+    throw new NoReplyError(
       "The model ran out of room before it wrote anything. Try a smaller scope or another model.",
     );
   return { text };
