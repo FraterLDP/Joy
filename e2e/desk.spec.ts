@@ -1,5 +1,5 @@
 import { Document, HeadingLevel, Packer, Paragraph } from "docx";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 test.beforeEach(async ({ page }) => {
   const leaked: string[] = [];
@@ -216,7 +216,7 @@ test("adds a canon entry, a map pin, a timeline event, and a beat sheet", async 
   await expect(page.getByText("The lamp is lit")).toBeVisible();
 
   await page.getByRole("button", { name: "Plot", exact: true }).click();
-  await page.getByLabel("Beat template").selectOption({ label: "Three act" });
+  await beatSheet(page, "Three act");
   await expect(page.getByText("The world as it stands")).toBeVisible();
 });
 
@@ -228,12 +228,11 @@ test("a beat sheet lands on the plot line that is chosen", async ({ page }) => {
   const name = page.getByLabel("Plot line name");
   await name.fill("Harbor");
   await name.press("Enter");
-  await page.getByLabel("Plot line for the beat sheet").selectOption("Harbor");
-  await page.getByLabel("Beat template").selectOption({ label: "Three act" });
-  const harborRow = page.locator(".board-row").filter({
+  await beatSheet(page, "Three act", "Harbor");
+  const harborRow = page.locator(".timeline-row").filter({
     has: page.getByRole("button", { name: "Rename plot line Harbor" }),
   });
-  const mainRow = page.locator(".board-row").filter({
+  const mainRow = page.locator(".timeline-row").filter({
     has: page.getByRole("button", { name: "Rename plot line Main" }),
   });
   await expect(harborRow.getByText("The world as it stands")).toBeVisible();
@@ -245,7 +244,7 @@ test("plot board adds, edits and deletes cards, and renames and deletes plot lin
 }) => {
   await openDesk(page);
   await page.getByRole("button", { name: "Plot", exact: true }).click();
-  await expect(page.getByText(/Click \+ in any square to add a card/)).toBeVisible();
+  await expect(page.getByText(/Each card is something that happens/)).toBeVisible();
 
   await page.getByRole("button", { name: "Add a card to Main, Chapter 1" }).click();
   const editor = page.getByRole("form", { name: "Plot card" });
@@ -254,7 +253,7 @@ test("plot board adds, edits and deletes cards, and renames and deletes plot lin
   await expect(title).toHaveValue("New card");
   await title.fill("The lamp");
   await expect(page.getByRole("button", { name: /The lamp/ })).toBeVisible();
-  await expect(page.getByText(/Click \+ in any square to add a card/)).toHaveCount(0);
+  await expect(page.getByText(/Each card is something that happens/)).toHaveCount(0);
 
   await page.getByRole("button", { name: "Add a plot line" }).click();
   await page.getByRole("button", { name: "Rename plot line Plot line" }).click();
@@ -268,7 +267,7 @@ test("plot board adds, edits and deletes cards, and renames and deletes plot lin
   await editor.getByRole("button", { name: "Close" }).click();
 
   await page.getByRole("button", { name: "Plot line options for Harbor" }).click();
-  await page.getByRole("button", { name: "Color #3d5a73" }).click();
+  await page.getByRole("button", { name: "Blue" }).click();
   await page.getByRole("button", { name: "Delete plot line" }).click();
   await expect(page.getByText(/Its 1 card moves to Main/)).toBeVisible();
   await page.getByRole("button", { name: "Delete plot line" }).click();
@@ -281,6 +280,127 @@ test("plot board adds, edits and deletes cards, and renames and deletes plot lin
   await editor.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByRole("button", { name: /The lamp/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Draft cards from chapters" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("button", { name: /The lamp/ })).toBeVisible();
+});
+
+async function beatSheet(page: Page, name: string, line?: string) {
+  await page.getByRole("button", { name: "Beat sheets" }).click();
+  if (line) await page.getByLabel("Add them to").selectOption(line);
+  await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+}
+
+async function plotView(page: Page, name: string) {
+  await page
+    .getByRole("group", { name: "Plot view" })
+    .getByRole("button", { name, exact: true })
+    .click();
+}
+
+async function dragTo(page: Page, from: Locator, to: Locator, top = false) {
+  await to.scrollIntoViewIfNeeded();
+  const start = (await from.boundingBox())!;
+  await page.mouse.move(start.x + start.width / 2, start.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(start.x + start.width / 2 + 12, start.y + 24, { steps: 3 });
+  // The view scrolls by itself near an edge, so follow the target as a person would.
+  for (let turn = 0; turn < 5; turn += 1) {
+    const end = (await to.boundingBox())!;
+    await page.mouse.move(end.x + end.width / 2, end.y + (top ? 10 : end.height - 8), { steps: 4 });
+    await page.waitForTimeout(60);
+  }
+  await page.mouse.up();
+}
+
+test("plot cards drag between chapters and columns, and every view agrees", async ({ page }) => {
+  await page.setViewportSize({ width: 1720, height: 900 });
+  await importNovel(page);
+  await page.getByRole("button", { name: "Plot", exact: true }).click();
+  await beatSheet(page, "Two people");
+  const cell = (label: string) =>
+    page
+      .locator(".timeline-cell")
+      .filter({ has: page.getByRole("button", { name: `Add a card to Main, ${label}` }) });
+  const card = (name: RegExp) => page.locator("[data-card]").filter({ hasText: name });
+
+  // Dropping on empty space moves the card there. Dropping on a card lands before it.
+  await dragTo(page, card(/They notice/), cell("Chapter 2"));
+  await expect(cell("Chapter 2")).toContainText("They notice");
+  await dragTo(page, card(/They notice/), card(/They want different things/), true);
+  await expect(cell("Chapter 4").locator("strong")).toHaveText([
+    "They notice",
+    "They want different things",
+  ]);
+
+  await plotView(page, "Outline");
+  const four = page.getByRole("region", { name: "Chapter 4", exact: true });
+  await expect(four.locator("strong")).toHaveText(["They notice", "They want different things"]);
+  await four.getByRole("button", { name: /They notice/ }).click();
+  await page.getByRole("button", { name: "Move later" }).click();
+  await expect(four.locator("strong")).toHaveText(["They want different things", "They notice"]);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+
+  await plotView(page, "Board");
+  await page.getByLabel("Columns").selectOption({ label: "Columns by status" });
+  const done = page.getByRole("region", { name: "Done", exact: true });
+  await dragTo(page, card(/The break/), done.locator(".plot-column-body"));
+  await expect(done).toContainText("The break");
+  await page.getByLabel("Find cards").fill("notice");
+  await expect(page.locator("[data-card]")).toHaveCount(1);
+});
+
+test("the mind map adds, connects and moves cards, and keeps them where they were put", async ({
+  page,
+}) => {
+  await openDesk(page);
+  await page.getByRole("button", { name: "Plot", exact: true }).click();
+  await plotView(page, "Mind map");
+  const map = page.getByRole("region", { name: "Mind map" });
+  const box = (await map.boundingBox())!;
+  const bubble = (name: string) =>
+    map.locator(".react-flow__node").filter({ hasText: name }).first();
+  const title = page.getByRole("form", { name: "Plot card" }).getByLabel("Title");
+
+  await page.mouse.dblclick(box.x + 180, box.y + 160);
+  await expect(title).toBeFocused();
+  await title.fill("The lamp goes out");
+  await expect(bubble("The lamp goes out")).toBeVisible();
+
+  // Pull the dot into empty space: a new card, already connected.
+  await bubble("The lamp goes out").hover();
+  const dot = (await bubble("The lamp goes out").locator(".map-pull").boundingBox())!;
+  await page.mouse.move(dot.x + dot.width / 2, dot.y + dot.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(dot.x + 60, dot.y + 120, { steps: 5 });
+  await page.mouse.move(dot.x + 90, dot.y + 260, { steps: 5 });
+  await page.mouse.up();
+  await expect(title).toHaveValue("New card");
+  await title.fill("Maeve rows out");
+  await page.getByLabel("How it connects to The lamp goes out").fill("because");
+  await expect(map.getByText("because")).toBeVisible();
+
+  const before = (await bubble("Maeve rows out").boundingBox())!;
+  await page.mouse.move(before.x + 40, before.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(before.x + 100, before.y + 62, { steps: 6 });
+  await page.mouse.up();
+  const between = async () => {
+    const a = (await bubble("The lamp goes out").boundingBox())!;
+    const b = (await bubble("Maeve rows out").boundingBox())!;
+    return [Math.round((b.x - a.x) / a.width / 0.1), Math.round((b.y - a.y) / a.width / 0.1)];
+  };
+  const placed = await between();
+
+  await page.getByRole("button", { name: "Composition", exact: true }).click();
+  await page.getByRole("button", { name: "Plot", exact: true }).click();
+  await expect(map.getByText("because")).toBeVisible();
+  await expect.poll(between).toEqual(placed);
+  await plotView(page, "Timeline");
+  await expect(page.locator(".timeline-cell strong")).toHaveText([
+    "The lamp goes out",
+    "Maeve rows out",
+  ]);
 });
 
 test("continuity warning hides the suggestion and proactive shows it", async ({ page }) => {

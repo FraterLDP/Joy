@@ -29,7 +29,7 @@ Fixed:
 - Continuity used each scene's order inside its chapter, so a death in a later chapter could be compared as if it had happened first. Scenes are now ranked in reading order: series, then book, then chapter, then the scene.
 - There was no Close project control, so leaving a project meant opening the folder again. Settings now has Close project, beside Back up the project. It saves the open scene, then returns to the welcome screen. The folder stays on disk.
 - Dragging a node on the family or faction graph snapped back to its saved place if the desk redrawn mid-drag. A node that is still under the pointer keeps that place until the drag ends.
-- A beat sheet always landed on the first plot line. The board now has a plot-line menu beside the beat sheet, and the cards land on the line that is chosen.
+- A beat sheet always landed on the first plot line. The Beat sheets menu now asks which plot line, and the cards land on the line that is chosen.
 
 ## Low
 

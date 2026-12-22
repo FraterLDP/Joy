@@ -2,6 +2,9 @@ export interface Plotline {
   id: string;
   name: string;
   color: string;
+  /** Where the line's name sits on the mind map, once the map has been arranged. */
+  x?: number;
+  y?: number;
 }
 
 export interface PlotField {
@@ -22,12 +25,25 @@ export interface PlotCard {
   color: string;
   tags: string[];
   custom: PlotField[];
+  /** One running order for the whole board, so every view tells the story the same way. */
   order: number;
+  /** Where the card sits on the mind map, once the map has been arranged. */
+  x?: number;
+  y?: number;
+}
+
+/** A line the writer drew between two cards on the mind map. */
+export interface PlotLink {
+  id: string;
+  from: string;
+  to: string;
+  label: string;
 }
 
 export interface PlotBoard {
   plotlines: Plotline[];
   cards: PlotCard[];
+  links?: PlotLink[];
 }
 
 export interface Beat {
@@ -42,6 +58,35 @@ export interface BeatTemplate {
 }
 
 export const PLOT_COLORS = ["#8d4e34", "#3f6b58", "#6b5278", "#8a6a32", "#3d5a73", "#7a4a45"];
+
+export const PLOT_COLOR_NAMES: Record<string, string> = {
+  "#8d4e34": "Brick",
+  "#3f6b58": "Green",
+  "#6b5278": "Plum",
+  "#8a6a32": "Gold",
+  "#3d5a73": "Blue",
+  "#7a4a45": "Rose",
+};
+
+export const PLOT_STATUSES: { id: PlotCard["status"]; label: string }[] = [
+  { id: "not-started", label: "To write" },
+  { id: "on-the-page", label: "Drafted" },
+  { id: "settled", label: "Done" },
+];
+
+export function statusLabel(status: string): string {
+  return PLOT_STATUSES.find((item) => item.id === status)?.label ?? "To write";
+}
+
+/** A card wears its plot line's color unless the writer gave it one of its own. */
+export function cardColor(card: PlotCard, plotlines: Plotline[]): string {
+  return (
+    card.color ||
+    plotlines.find((line) => line.id === card.plotlineId)?.color ||
+    PLOT_COLORS[0] ||
+    "#8d4e34"
+  );
+}
 
 export const BEAT_TEMPLATES: BeatTemplate[] = [
   {
@@ -201,76 +246,74 @@ export function plotlineForBeats(lines: { id: string }[], chosenId: string): str
   return lines.find((line) => line.id === chosenId)?.id ?? lines[0]?.id ?? null;
 }
 
+/**
+ * A beat sheet as cards. A book with enough chapters gets its beats spread from the first
+ * chapter to the last. An early draft gets one beat a chapter, and the rest wait unplaced.
+ */
 export function cardsFromTemplate(
   template: BeatTemplate,
   plotlineId: string,
   chapterIds: string[],
   ids: string[],
+  firstOrder = 0,
 ): PlotCard[] {
+  const last = template.beats.length - 1;
+  const spread = last > 0 && chapterIds.length * 2 >= template.beats.length;
   return template.beats.map((beat, index) => ({
     id: ids[index] ?? `beat-${index}`,
     plotlineId,
-    chapterId: chapterIds[index] ?? null,
+    chapterId:
+      chapterIds[spread ? Math.round((index * (chapterIds.length - 1)) / last) : index] ?? null,
     sceneId: null,
     title: beat.name,
     pov: "",
     goal: beat.detail,
     conflict: "",
     status: "not-started",
-    color: PLOT_COLORS[index % PLOT_COLORS.length] ?? "#8d4e34",
+    color: "",
     tags: [],
     custom: [],
-    order: index,
+    order: firstOrder + index,
   }));
 }
 
+/** Cards that mention the words anywhere in them, on one plot line or all of them. */
 export function filterCards(
   cards: PlotCard[],
-  query: { character?: string; place?: string; tag?: string },
+  query: { text?: string; plotlineId?: string },
 ): PlotCard[] {
-  const character = query.character?.trim().toLowerCase() ?? "";
-  const place = query.place?.trim().toLowerCase() ?? "";
-  const tag = query.tag?.trim().toLowerCase() ?? "";
+  const words = (query.text ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   return cards.filter((card) => {
-    if (character && !`${card.pov} ${card.tags.join(" ")}`.toLowerCase().includes(character))
-      return false;
-    if (place && !card.tags.join(" ").toLowerCase().includes(place)) return false;
-    if (tag && !card.tags.join(" ").toLowerCase().includes(tag)) return false;
-    return true;
+    if (query.plotlineId && card.plotlineId !== query.plotlineId) return false;
+    const text = [
+      card.title,
+      card.pov,
+      card.goal,
+      card.conflict,
+      ...card.tags,
+      ...card.custom.map((field) => field.value),
+    ]
+      .join(" ")
+      .toLowerCase();
+    return words.every((word) => text.includes(word));
   });
 }
 
-export interface OutlineChapter {
-  chapterId: string | null;
-  chapterTitle: string;
-  items: { title: string; plotline: string; goal: string; conflict: string; status: string }[];
+/** Cards in the order the story tells them: by chapter, then as arranged. Unplaced cards come last. */
+export function inStoryOrder(cards: PlotCard[], chapterIds: string[]): PlotCard[] {
+  const place = new Map(chapterIds.map((id, index) => [id, index]));
+  const at = (card: PlotCard) => place.get(card.chapterId ?? "") ?? chapterIds.length;
+  return [...cards].sort((a, b) => at(a) - at(b) || a.order - b.order);
 }
 
-export function outlineFromBoard(
-  chapters: { id: string; title: string }[],
-  board: PlotBoard,
-): OutlineChapter[] {
-  const lines = new Map(board.plotlines.map((line) => [line.id, line.name]));
-  const groups = [
-    ...chapters.map((chapter) => ({ id: chapter.id as string | null, title: chapter.title })),
-    { id: null, title: "Unplaced" },
-  ];
-  return groups
-    .map((chapter) => ({
-      chapterId: chapter.id,
-      chapterTitle: chapter.title,
-      items: board.cards
-        .filter((card) => card.chapterId === chapter.id)
-        .sort((a, b) => a.order - b.order)
-        .map((card) => ({
-          title: card.title,
-          plotline: lines.get(card.plotlineId) ?? "Plot",
-          goal: card.goal,
-          conflict: card.conflict,
-          status: card.status,
-        })),
-    }))
-    .filter((chapter) => chapter.chapterId !== null || chapter.items.length > 0);
+/** One book's cards. A card with no chapter belongs to no book yet, so every book shows it. */
+export function cardsInBook(cards: PlotCard[], chapterIds: string[]): PlotCard[] {
+  const known = new Set(chapterIds);
+  return cards.filter((card) => card.chapterId === null || known.has(card.chapterId));
+}
+
+function nextOrder(board: PlotBoard): number {
+  return board.cards.reduce((max, card) => Math.max(max, card.order + 1), 0);
 }
 
 export interface SeriesRow {
@@ -301,17 +344,13 @@ export function seriesRows(
   });
 }
 
-/** A blank card in one cell of the board, after the cards already there. */
+/** A blank card in one place on the board, after the cards already there. */
 export function blankCard(
   board: PlotBoard,
   plotlineId: string,
   chapterId: string | null,
   id: string,
 ): PlotCard {
-  const line = board.plotlines.find((item) => item.id === plotlineId);
-  const inCell = board.cards.filter(
-    (card) => card.plotlineId === plotlineId && card.chapterId === chapterId,
-  );
   return {
     id,
     plotlineId,
@@ -322,10 +361,10 @@ export function blankCard(
     goal: "",
     conflict: "",
     status: "not-started",
-    color: line?.color ?? PLOT_COLORS[0] ?? "#8d4e34",
+    color: "",
     tags: [],
     custom: [],
-    order: inCell.reduce((max, card) => Math.max(max, card.order + 1), 0),
+    order: nextOrder(board),
   };
 }
 
@@ -334,7 +373,13 @@ export function addCard(board: PlotBoard, card: PlotCard): PlotBoard {
 }
 
 export function removeCard(board: PlotBoard, id: string): PlotBoard {
-  return { ...board, cards: board.cards.filter((card) => card.id !== id) };
+  return {
+    ...board,
+    cards: board.cards.filter((card) => card.id !== id),
+    ...(board.links
+      ? { links: board.links.filter((link) => link.from !== id && link.to !== id) }
+      : {}),
+  };
 }
 
 export function updatePlotline(
@@ -343,8 +388,15 @@ export function updatePlotline(
   change: Partial<Pick<Plotline, "name" | "color">>,
 ): PlotBoard {
   const name = change.name?.trim();
+  const before = board.plotlines.find((line) => line.id === id)?.color;
   return {
     ...board,
+    // Cards that wore the old color follow the line to its new one.
+    cards: change.color
+      ? board.cards.map((card) =>
+          card.plotlineId === id && card.color === before ? { ...card, color: "" } : card,
+        )
+      : board.cards,
     plotlines: board.plotlines.map((line) =>
       line.id === id
         ? {
@@ -386,33 +438,89 @@ export function removePlotline(board: PlotBoard, id: string): PlotBoard {
   let next = board.cards
     .filter((card) => card.plotlineId !== id)
     .reduce((max, card) => Math.max(max, card.order + 1), 0);
+  const color = board.plotlines.find((line) => line.id === id)?.color;
   return {
+    ...board,
     plotlines: board.plotlines.filter((line) => line.id !== id),
     cards: board.cards.map((card) =>
-      card.plotlineId === id ? { ...card, plotlineId: heir.id, order: next++ } : card,
+      card.plotlineId === id
+        ? {
+            ...card,
+            plotlineId: heir.id,
+            color: card.color === color ? "" : card.color,
+            order: next++,
+          }
+        : card,
     ),
   };
 }
 
-/** Move a card to another cell, after the cards already there. */
-export function moveCard(
+export type CardPlace = Partial<Pick<PlotCard, "plotlineId" | "chapterId" | "status">>;
+
+/**
+ * Put a card somewhere else, just before another card or after them all. The whole board is
+ * renumbered, so the order reads the same in every view.
+ */
+export function placeCard(
   board: PlotBoard,
   id: string,
-  plotlineId: string,
-  chapterId: string | null,
+  place: CardPlace,
+  beforeId: string | null,
 ): PlotBoard {
   const card = board.cards.find((item) => item.id === id);
-  if (!card || !board.plotlines.some((line) => line.id === plotlineId)) return board;
-  if (card.plotlineId === plotlineId && card.chapterId === chapterId) return board;
-  const order = board.cards
-    .filter(
-      (item) => item.id !== id && item.plotlineId === plotlineId && item.chapterId === chapterId,
-    )
-    .reduce((max, item) => Math.max(max, item.order + 1), 0);
+  if (!card || beforeId === id) return board;
+  if (place.plotlineId && !board.plotlines.some((line) => line.id === place.plotlineId))
+    return board;
+  const oldLine = board.plotlines.find((line) => line.id === card.plotlineId);
+  const moved: PlotCard = { ...card, ...place };
+  if (moved.plotlineId !== card.plotlineId && card.color === oldLine?.color) moved.color = "";
+  const rest = [...board.cards].sort((a, b) => a.order - b.order).filter((item) => item.id !== id);
+  const at = beforeId ? rest.findIndex((item) => item.id === beforeId) : -1;
+  rest.splice(at < 0 ? rest.length : at, 0, moved);
+  const order = new Map(rest.map((item, index) => [item.id, index]));
   return {
     ...board,
-    cards: board.cards.map((item) =>
-      item.id === id ? { ...item, plotlineId, chapterId, order } : item,
-    ),
+    cards: board.cards.map((item) => ({
+      ...(item.id === id ? moved : item),
+      order: order.get(item.id) ?? item.order,
+    })),
   };
+}
+
+/** Swap a card with the one before or after it in the same list. Null when it is at the end. */
+export function stepCard(
+  board: PlotBoard,
+  id: string,
+  list: PlotCard[],
+  step: -1 | 1,
+): PlotBoard | null {
+  const at = list.findIndex((card) => card.id === id);
+  if (at < 0 || !list[at + step]) return null;
+  // Going later means landing before the card two along, or right after the last one.
+  if (step === -1) return placeCard(board, id, {}, list[at - 1]!.id);
+  return placeCard(board, list[at + 1]!.id, {}, id);
+}
+
+export function linkCards(board: PlotBoard, from: string, to: string, id: string): PlotBoard {
+  const links = board.links ?? [];
+  const known = new Set(board.cards.map((card) => card.id));
+  if (from === to || !known.has(from) || !known.has(to)) return board;
+  if (
+    links.some(
+      (link) => (link.from === from && link.to === to) || (link.from === to && link.to === from),
+    )
+  )
+    return board;
+  return { ...board, links: [...links, { id, from, to, label: "" }] };
+}
+
+export function labelLink(board: PlotBoard, id: string, label: string): PlotBoard {
+  return {
+    ...board,
+    links: (board.links ?? []).map((link) => (link.id === id ? { ...link, label } : link)),
+  };
+}
+
+export function unlink(board: PlotBoard, id: string): PlotBoard {
+  return { ...board, links: (board.links ?? []).filter((link) => link.id !== id) };
 }

@@ -245,7 +245,7 @@ export const useSuggestions = create<SuggestionState>((set, get) => {
       custom: [],
       order: Math.max(-1, ...board.cards.map((entry) => entry.order)) + 1,
     };
-    await api.writeBoard(path, { plotlines, cards: [...board.cards, card] });
+    await api.writeBoard(path, { ...board, plotlines, cards: [...board.cards, card] });
     set({ note: `Added ${card.title} to the plot board.` });
   }
 

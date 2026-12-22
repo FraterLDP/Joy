@@ -72,9 +72,12 @@ Choices the product brief left open. The shortest option that keeps data on the 
 
 ## Plot board
 
-- Rows are plot lines. Columns are the chapters of the selected book, plus an Unplaced column for beats that do not have a chapter yet.
-- Applying a beat sheet adds cards to the first plot line and fills chapters from the left. Extra beats stay unplaced.
-- The four built-in sheets use original wording. A writer can save another sheet in `plot/templates.json`. The board itself is `plot/board.json`.
+- Every view shows the same cards, so nothing has to be kept in step. A new bubble on the mind map is an unplaced card everywhere else.
+- Cards have one running order across the whole board. Dropping a card on another puts it just before that one. Dropping it on empty space puts it last.
+- A card wears its plot line's color unless it was given its own. An empty `color` means it follows the line.
+- Mind map places (`x`, `y`) and links are optional fields in `plot/board.json`. A board without them opens as before, and the map lays itself out until the writer moves something. Tidy up forgets the places.
+- A beat sheet spreads from the first chapter to the last when the book has at least half as many chapters as the sheet has beats. In a shorter book each chapter takes one beat and the rest stay unplaced.
+- The built-in sheets use original wording. A writer can save another sheet in `plot/templates.json`. The board itself is `plot/board.json`.
 - Card status is "Not started", "On the page", or "Settled". Color is a short fixed palette. Filters match the point-of-view field and the tags.
 
 ## Canon and continuity

@@ -4,7 +4,7 @@ import {
   cardsFromTemplate,
   plotlineForBeats,
   filterCards,
-  outlineFromBoard,
+  inStoryOrder,
   seriesRows,
   type PlotCard,
 } from "./plot";
@@ -51,7 +51,7 @@ describe("plot board", () => {
     expect(plotlineForBeats([], "harbor")).toBeNull();
   });
 
-  it("filters by point of view and tag", () => {
+  it("finds cards by any words in them, or by plot line", () => {
     const cards: PlotCard[] = [
       {
         id: "a",
@@ -84,20 +84,25 @@ describe("plot board", () => {
         order: 1,
       },
     ];
-    expect(filterCards(cards, { character: "ada" }).map((card) => card.id)).toEqual(["a"]);
-    expect(filterCards(cards, { place: "harbor" }).map((card) => card.id)).toEqual(["a"]);
-    expect(filterCards(cards, { tag: "city" }).map((card) => card.id)).toEqual(["b"]);
+    expect(filterCards(cards, { text: "ada" }).map((card) => card.id)).toEqual(["a"]);
+    expect(filterCards(cards, { text: "HARBOR arr" }).map((card) => card.id)).toEqual(["a"]);
+    expect(filterCards(cards, { text: "city" }).map((card) => card.id)).toEqual(["b"]);
+    expect(filterCards(cards, { text: "", plotlineId: "side" })).toEqual([]);
+    expect(filterCards(cards, {})).toHaveLength(2);
   });
 
-  it("builds an outline and a series count from the board", () => {
-    const template = BEAT_TEMPLATES[1]!;
-    const cards = cardsFromTemplate(template, "main", ["c1"], ["only"]);
-    const outline = outlineFromBoard([{ id: "c1", title: "Chapter 1" }], {
-      plotlines: [{ id: "main", name: "Main", color: "#8d4e34" }],
-      cards,
-    });
-    expect(outline[0]?.items[0]?.title).toBe(template.beats[0]?.name);
-    expect(outline.some((chapter) => chapter.chapterTitle === "Unplaced")).toBe(true);
+  it("spreads a beat sheet over a book with enough chapters", () => {
+    const template = BEAT_TEMPLATES.find((item) => item.id === "seven-point")!;
+    const chapters = ["c1", "c2", "c3", "c4"];
+    const cards = cardsFromTemplate(template, "main", chapters, [], 5);
+    expect(cards[0]).toMatchObject({ chapterId: "c1", order: 5 });
+    expect(cards[6]?.chapterId).toBe("c4");
+    expect(cards.every((card) => card.chapterId)).toBe(true);
+    expect(inStoryOrder(cards, chapters)).toEqual(cards);
+  });
+
+  it("counts cards for each book in a series", () => {
+    const cards = cardsFromTemplate(BEAT_TEMPLATES[1]!, "main", ["c1"], ["only"]);
     const rows = seriesRows(
       [{ id: "book", title: "Harbor" }],
       [{ id: "c1", parentId: "book" }],

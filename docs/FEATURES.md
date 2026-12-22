@@ -68,16 +68,16 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 
 ## Phase 3 — Plot
 
-- [x] Scene board with plotline rows and chapter or beat columns
+- [x] One set of plot cards in four views: Timeline (chapters across, plot lines down), Board (columns by chapter, status, or plot line), Mind map (bubbles anywhere, joined by labeled lines), and Outline. A Series table appears when there is more than one book
 - [x] Cards with POV, goal, conflict, status, and custom fields
-- [x] Drag-and-drop cards, color coding, filters by character, place, or tag
-- [x] Beat templates: Hero's Journey, Three Act, a save-the-cat style sheet, Seven Point, Five movements, Circle of change, Question and answer, Two people, Road out and back, A person changes, and user-defined templates, in original wording. The sheet lands on the plot line chosen beside it, which starts as the first line
+- [x] Drag-and-drop cards, color coding, a search across everything on a card, and a plot line filter
+- [x] Beat templates: Hero's Journey, Three Act, a save-the-cat style sheet, Seven Point, Five movements, Circle of change, Question and answer, Two people, Road out and back, A person changes, and user-defined templates, in original wording. The Beat sheets menu adds the beats to the plot line chosen in it, spread across the chapters, which starts as the first line
 - [x] A character page lists every scene that character appears in, in reading order, from name mentions and from progressions pinned to a scene
 - [x] Outline view generated from the board
 - [x] Series view across books
-- [x] Add a card from any square on the board with its + button, in any plot line and chapter or in Unplaced. The new card opens in the editor with its title selected. Delete a card from the editor, with a confirm
+- [x] Add a card with New card, from any square or column, by double-clicking the mind map, or by pulling the dot on a bubble into empty space. The card opens in a side panel with its title selected. Drag cards between places and into order, or use Move earlier, Move later, and the menus in the panel. Undo steps back through every change
 - [x] Plot lines: click a name to rename it; the ⋯ menu changes the color or deletes the line. A line with cards asks first and moves its cards to the first other line in the same chapters. The last line cannot be deleted
-- [x] An empty board says how to add cards or apply a beat sheet
+- [x] An empty plot says what a card is and how to start
 
 ## Phase 4 — Canon engine and continuity
 
