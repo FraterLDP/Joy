@@ -80,12 +80,15 @@ function scenesOf(nodes: NodeMeta[], chapterId: string): NodeMeta[] {
 
 /**
  * Which changes start ticked: every edit and new chapter. Nothing is trashed unless asked, and
- * a title page or a copyright page that Publish added does not become a chapter.
+ * a title page or a copyright page that Publish added does not become a chapter. Neither does a
+ * heading with no text under it.
  */
 export function defaultChoices(plans: ChapterPlan[]): Record<string, boolean> {
   const chosen: Record<string, boolean> = {};
   for (const plan of plans)
-    chosen[plan.key] = plan.status === "changed" || (plan.status === "new" && !isMatterPage(plan));
+    chosen[plan.key] =
+      plan.status === "changed" ||
+      (plan.status === "new" && Boolean(plan.body) && !isMatterPage(plan));
   return chosen;
 }
 

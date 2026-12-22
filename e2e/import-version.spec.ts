@@ -28,6 +28,10 @@ const draftTwo = [
   "They slept by the gate.",
   "# Chapter Four: The Storm",
   "A storm came over the hills and they sheltered in a cave.",
+  "# Cut pages",
+  "# Chapter Five",
+  "# The Long Way Down",
+  "They came down by the river path.",
 ].join("\n\n");
 
 test("imports a new version over a book and reconciles it chapter by chapter", async ({ page }) => {
@@ -67,20 +71,26 @@ test("imports a new version over a book and reconciles it chapter by chapter", a
     review.getByRole("checkbox", { name: "Move to trash Chapter Three: The Ridge" }),
   ).not.toBeChecked();
 
+  // A number on one line and a name on the next is one chapter, and a bare heading is left out.
+  await expect(row("Chapter Five: The Long Way Down")).toContainText("New · 7 words");
+  await expect(row("Cut pages")).toContainText("A heading with no text under it");
+  await expect(review.getByRole("checkbox", { name: "Add Cut pages" })).not.toBeChecked();
+
   await row("Chapter Two: The Fort").getByText("Show changes").click();
   await expect(row("Chapter Two: The Fort").locator(".diff-add")).toHaveText("dawn");
   await expect(row("Chapter Two: The Fort").locator(".diff-del")).toHaveText("morning");
 
-  await review.getByRole("button", { name: "Apply 2 changes" }).click();
-  await expect(review.getByRole("status")).toContainText("Updated 1 chapter, added 1 chapter");
+  await review.getByRole("button", { name: "Apply 3 changes" }).click();
+  await expect(review.getByRole("status")).toContainText("Updated 1 chapter, added 2 chapters");
   await review.getByRole("button", { name: "Back to the page" }).click();
 
   // The new chapter sits where the file put it: after Chapter Two, before the kept Chapter Three.
   const titles = await binder.locator(".tree-row.kind-chapter .label").allTextContents();
   const two = titles.indexOf("Chapter Two: The Fort");
-  expect(titles.slice(two, two + 3)).toEqual([
+  expect(titles.slice(two, two + 4)).toEqual([
     "Chapter Two: The Fort",
     "Chapter Four: The Storm",
+    "Chapter Five: The Long Way Down",
     "Chapter Three: The Ridge",
   ]);
 

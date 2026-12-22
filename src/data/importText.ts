@@ -28,15 +28,15 @@ export const FRONT_MATTER_TITLE = "Front matter";
 
 export function splitManuscript(text: string): ImportedChapter[] {
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
-  const sections: { title: string; lines: string[]; frontMatter?: boolean }[] = [];
-  let current: { title: string; lines: string[]; frontMatter?: boolean } | null = null;
+  const sections: Section[] = [];
+  let current: Section | null = null;
   let headings = 0;
   for (const line of lines) {
     const title = headingTitle(line);
     if (title) {
       headings += 1;
       if (current) sections.push(current);
-      current = { title, lines: [] };
+      current = { title, lines: [], level: /^#{1,2}(?=\s)/.exec(line)?.[0].length };
     } else if (current) {
       current.lines.push(line);
     } else if (line.trim()) {
@@ -46,7 +46,7 @@ export function splitManuscript(text: string): ImportedChapter[] {
   if (current) sections.push(current);
   // With no headings at all, the whole file is one opening chapter, as before.
   if (headings === 0) return text.trim() ? [{ title: "Opening", body: text.trim() }] : [];
-  return sections
+  return joinHeadings(sections)
     .map((section) => {
       const chapter: ImportedChapter = {
         title: section.title,
@@ -58,10 +58,51 @@ export function splitManuscript(text: string): ImportedChapter[] {
     .filter((section) => section.body || !section.frontMatter);
 }
 
+interface Section {
+  title: string;
+  lines: string[];
+  frontMatter?: boolean;
+  /** 1 or 2 for a Heading 1 or 2, and nothing for a plain "Chapter 3" line. */
+  level?: number | undefined;
+}
+
+/**
+ * Many manuscripts set a chapter's number on one line and its name on the next. Both are headings,
+ * but they are one chapter: "Chapter One" then "The Quiet Harbor" is "Chapter One: The Quiet Harbor".
+ * Any other bare Heading 1 takes the Heading 2 below it when that is the only one it has.
+ */
+function joinHeadings(sections: Section[]): Section[] {
+  const empty = (section: Section) => !section.lines.some((line) => line.trim());
+  const out: Section[] = [];
+  for (let i = 0; i < sections.length; i += 1) {
+    const section = sections[i]!;
+    const next = sections[i + 1];
+    const after = sections[i + 2];
+    const pair = section.level === 1 && next?.level === 2 && after?.level !== 2;
+    const label = BARE_LABEL.test(section.title);
+    // The heading after "Part One" may be the part's name or its first chapter. With text under
+    // it, it is a chapter.
+    const part = /^part\b/i.test(section.title);
+    const named =
+      next !== undefined &&
+      !section.frontMatter &&
+      empty(section) &&
+      !LABEL_START.test(next.title) &&
+      (part ? label && empty(next) : label || pair);
+    if (named) {
+      out.push({ title: `${section.title}: ${next.title}`, lines: next.lines });
+      i += 1;
+    } else {
+      out.push(section);
+    }
+  }
+  return out;
+}
+
 const NUMBER_WORD =
   "(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)";
 const SPELLED = `${NUMBER_WORD}(?:[-\\s]+(?:and[-\\s]+)?${NUMBER_WORD})*`;
-const NUMBER = `(?:[0-9]+|[IVXLC]+|${SPELLED})`;
+const NUMBER = `(?:[0-9]+[A-Z]?|[IVXLC]+|${SPELLED})`;
 const SEPARATOR = "\\s*[:.\\-–—]\\s*";
 
 const CHAPTER_LINE = new RegExp(
@@ -70,6 +111,16 @@ const CHAPTER_LINE = new RegExp(
 );
 const SECTION_LINE = new RegExp(
   `^(prologue|epilogue|interlude)(?:\\s+(${NUMBER}))?(?=$|[\\s:.\\-–—])(?:${SEPARATOR}(.*))?$`,
+  "i",
+);
+
+/** A chapter's number, or "Prologue", with no name after it. */
+const BARE_LABEL = new RegExp(
+  `^(?:(?:chapter|part)\\s+${NUMBER}|(?:prologue|epilogue|interlude)(?:\\s+${NUMBER})?)$`,
+  "i",
+);
+const LABEL_START = new RegExp(
+  `^(?:(?:chapter|part)\\s+${NUMBER}|prologue|epilogue|interlude)(?=$|[\\s:.\\-–—])`,
   "i",
 );
 
@@ -109,7 +160,7 @@ function stripEmphasis(text: string): string {
 
 /** "forty-seven" → "Forty-Seven"; digits and Roman numerals stay as written. */
 function numberLabel(number: string): string {
-  if (/^[0-9]+$/.test(number)) return number;
+  if (/^[0-9]+[A-Z]?$/i.test(number)) return number.toUpperCase();
   if (/^[IVXLC]+$/i.test(number) && !new RegExp(`^${SPELLED}$`, "i").test(number)) {
     return number.toUpperCase();
   }

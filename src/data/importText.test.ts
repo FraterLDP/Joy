@@ -16,6 +16,48 @@ describe("splitManuscript", () => {
     expect(chapters[2]?.body).toContain("Quiet.");
   });
 
+  it("reads a number line and a name line as one chapter", () => {
+    const text = [
+      "# Part One",
+      "# The Shore",
+      "# Prologue",
+      "# The Broken Lantern",
+      "It began small.",
+      "# Chapter One",
+      "## The Quiet Harbor",
+      "The boats would not start.",
+      "Chapter Two",
+      "Chapter Three",
+      "Three has text and two does not.",
+    ].join("\n\n");
+    expect(splitManuscript(text)).toEqual([
+      { title: "Part One: The Shore", body: "" },
+      { title: "Prologue: The Broken Lantern", body: "It began small." },
+      { title: "Chapter One: The Quiet Harbor", body: "The boats would not start." },
+      { title: "Chapter Two", body: "" },
+      { title: "Chapter Three", body: "Three has text and two does not." },
+    ]);
+  });
+
+  it("joins one Heading 1 with the one Heading 2 below it, and no more", () => {
+    const titles = (text: string) => splitManuscript(text).map((chapter) => chapter.title);
+    expect(
+      titles(
+        "# Chapter 18A\n\n## Low Tide\n\nText.\n\n# From the Almanac\n\n## The Frost\n\nText.",
+      ),
+    ).toEqual(["Chapter 18A: Low Tide", "From the Almanac: The Frost"]);
+    expect(titles("# Harbor\n\n## The market\n\nText.\n\n## The ferry\n\nText.")).toEqual([
+      "Harbor",
+      "The market",
+      "The ferry",
+    ]);
+  });
+
+  it("does not take a part's first chapter for the part's name", () => {
+    const chapters = splitManuscript("# Part One\n\n# The ferry\n\nShe came by water.");
+    expect(chapters.map((chapter) => chapter.title)).toEqual(["Part One", "The ferry"]);
+  });
+
   it("keeps a heading-free file as one opening", () => {
     expect(splitManuscript("Just a page of prose.").map((chapter) => chapter.title)).toEqual([
       "Opening",
