@@ -19,6 +19,16 @@ for tag in re.findall(r"<node[^>]*>", sys.stdin.read()):
         break
 ' "$1"
 }
+# On a slow emulator Android's own home screen can hang, and its message then covers Joy.
+# A message about Joy is left there, so the check fails.
+past_other_apps() {
+  local stuck at
+  stuck=$(adb shell cat /sdcard/ui.xml | grep -oE "text=\"[^\"]* (isn't|isn&apos;t|isn&#39;t) responding\"" | head -1 || true)
+  if [ -z "$stuck" ] || [[ "$stuck" == 'text="Joy'* ]]; then return; fi
+  echo "Another app is stuck: $stuck"
+  at=$(spot "Wait" || true)
+  if [ -n "$at" ]; then adb shell input tap $at; fi
+}
 tap() {
   for _ in $(seq 20); do
     at=$(spot "$1" || true)
@@ -26,6 +36,7 @@ tap() {
       adb shell input tap $at
       return
     fi
+    past_other_apps
     sleep 2
   done
   shot "missing"
