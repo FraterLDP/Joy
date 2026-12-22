@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - claude/compassionate-franklin-8b2od1
   workflow_dispatch:
 
 permissions:
