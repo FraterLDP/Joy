@@ -12,6 +12,9 @@ import {
 } from "pdf-lib";
 import manuscriptFont from "@/assets/DejaVuSansMono.woff?inline";
 import {
+  CommentRangeEnd,
+  CommentRangeStart,
+  CommentReference,
   Document,
   Header,
   HeadingLevel,
@@ -25,8 +28,8 @@ import { bookFontData, bookFontPackage, type BookFontFace } from "./bookFonts";
 import { matterFrom, type BookCompile } from "./compile";
 import { interiorStyle } from "./interior";
 import { layoutPrint, type PrintBox, type PrintLine } from "./printBook";
-import { readProse, runsText, sliceRuns, type ProseRun } from "./manuscriptText";
-import type { BookExport } from "./types";
+import { plainProse, readProse, runsText, sliceRuns, type ProseRun } from "./manuscriptText";
+import type { BookExport, MarginNote } from "./types";
 
 export interface MatterPages {
   dedication: string;
@@ -44,6 +47,8 @@ export interface ManuscriptOptions {
   frontMatter: boolean;
   /** Print each chapter's synopsis above its scenes. Omitted means no. */
   synopses?: boolean;
+  /** Word only: margin notes go along as comments. Omitted means no. */
+  noteComments?: boolean;
   /** Omitted means the existing US Letter page. `trade` is 6 by 9 inches. */
   page?: "letter" | "trade";
   /** Mark between scenes when scene breaks are on. Omitted means "#". */
@@ -148,6 +153,7 @@ export function optionsFor(book: BookCompile): ManuscriptOptions {
     chapterHeadings: book.chapterHeadings,
     frontMatter: book.frontMatter,
     synopses: book.synopses === true,
+    noteComments: book.noteComments === true,
     page: book.page,
     sceneBreakMark: book.sceneBreakMark,
     matter: matterFrom(book),
@@ -196,7 +202,7 @@ export function exportFileName(title: string, format: "md" | "docx" | "epub" | "
 
 type Block =
   | { kind: "title" | "byline" | "chapter" | "scene" | "break" | "matter"; text: string }
-  | { kind: "prose"; text: string }
+  | { kind: "prose"; text: string; notes?: MarginNote[] }
   | { kind: "page" };
 
 function paragraphs(text: string): Block[] {
@@ -205,6 +211,27 @@ function paragraphs(text: string): Block[] {
     .split(/\n{2,}/u)
     .filter((paragraph) => paragraph.trim())
     .map((paragraph) => ({ kind: "prose", text: paragraph }));
+}
+
+const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/** Hands each margin note to the paragraph it quotes, or to the first one when that is gone. */
+function withNotes(prose: Block[], notes: MarginNote[]): Block[] {
+  if (!notes.length || !prose.length) return prose;
+  const texts = prose.map((block) =>
+    block.kind === "prose" ? oneLine(plainProse(block.text)) : "",
+  );
+  const held = new Map<number, MarginNote[]>();
+  for (const note of notes) {
+    if (!note.body.trim()) continue;
+    const quote = oneLine(note.quote);
+    const at = Math.max(0, quote ? texts.findIndex((text) => text.includes(quote)) : 0);
+    held.set(at, [...(held.get(at) ?? []), note]);
+  }
+  return prose.map((block, index) => {
+    const own = held.get(index);
+    return own && block.kind === "prose" ? { ...block, notes: own } : block;
+  });
 }
 
 function matterSection(title: string, body: string | undefined): Block[] {
@@ -233,7 +260,7 @@ function blocks(book: BookExport, options: ManuscriptOptions): Block[] {
       } else {
         out.push({ kind: "scene", text: scene.title });
       }
-      out.push(...paragraphs(scene.body));
+      out.push(...withNotes(paragraphs(scene.body), scene.notes ?? []));
     });
   }
   out.push(
@@ -270,6 +297,7 @@ export async function bookToDocx(
 ): Promise<Uint8Array> {
   const children: Paragraph[] = [];
   const mark = options.sceneBreakMark?.trim() || "#";
+  const notes: MarginNote[] = [];
   for (const block of blocks(book, options)) {
     if (block.kind === "title") {
       children.push(
@@ -314,11 +342,16 @@ export async function bookToDocx(
         }),
       );
     } else {
+      const waiting = options.noteComments
+        ? [...((block.kind === "prose" && block.notes) || [])]
+        : [];
       for (const part of readProse(block.text)) {
+        // Every note of this paragraph rides on its first part.
+        const pinned = waiting.splice(0).map((note) => ({ id: notes.push(note) - 1, note }));
         if (part.kind === "rule") {
           children.push(centered([new TextRun({ text: mark, ...TYPE })]));
         } else if (part.kind === "heading") {
-          children.push(centered(wordRuns(part.runs)));
+          children.push(centered(commentedRuns(part.runs, pinned)));
         } else {
           children.push(
             new Paragraph({
@@ -331,7 +364,7 @@ export async function bookToDocx(
                     : { firstLine: 720 },
               children: [
                 ...(part.marker ? [new TextRun({ text: `${part.marker} `, ...TYPE })] : []),
-                ...wordRuns(part.runs),
+                ...commentedRuns(part.runs, pinned),
               ],
             }),
           );
@@ -342,6 +375,19 @@ export async function bookToDocx(
   const surname = options.penName.trim().split(/\s+/).at(-1) ?? "";
   const running = [surname, book.title.toUpperCase()].filter(Boolean).join(" / ");
   const document = new Document({
+    ...(notes.length
+      ? {
+          comments: {
+            children: notes.map((note, id) => ({
+              id,
+              author: options.penName.trim() || "Author",
+              initials: "A",
+              ...(Number.isNaN(Date.parse(note.created)) ? {} : { date: new Date(note.created) }),
+              children: note.body.split(/\n+/).map((line) => new Paragraph(line)),
+            })),
+          },
+        }
+      : {}),
     sections: [
       {
         properties: { titlePage: true },
@@ -367,7 +413,37 @@ export async function bookToDocx(
 /** The type a manuscript is sent in: 12 point Courier. */
 const TYPE = { font: "Courier New", size: 24, color: "000000" };
 
-function centered(children: TextRun[]): Paragraph {
+type WordPart = TextRun | CommentRangeStart | CommentRangeEnd;
+
+/** A paragraph's runs, with each note's comment around the words it quotes. */
+function commentedRuns(runs: ProseRun[], pinned: { id: number; note: MarginNote }[]): WordPart[] {
+  if (!pinned.length) return wordRuns(runs);
+  const text = runsText(runs);
+  const edges = pinned.map(({ id, note }) => {
+    const words = note.quote.trim().split(/\s+/).filter(Boolean);
+    const found = words.length
+      ? new RegExp(
+          words.map((word) => word.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")).join("\\s+"),
+        ).exec(text)
+      : null;
+    const from = found?.index ?? 0;
+    return { id, from, to: found ? from + found[0].length : text.length };
+  });
+  const cuts = [...new Set([0, text.length, ...edges.flatMap((edge) => [edge.from, edge.to])])];
+  cuts.sort((a, b) => a - b);
+  return cuts.flatMap((cut, index): WordPart[] => [
+    ...edges
+      .filter((edge) => edge.to === cut)
+      .flatMap((edge) => [
+        new CommentRangeEnd(edge.id),
+        new TextRun({ children: [new CommentReference(edge.id)] }),
+      ]),
+    ...edges.filter((edge) => edge.from === cut).map((edge) => new CommentRangeStart(edge.id)),
+    ...(index + 1 < cuts.length ? wordRuns(sliceRuns(runs, cut, cuts[index + 1]!)) : []),
+  ]);
+}
+
+function centered(children: WordPart[]): Paragraph {
   return new Paragraph({ alignment: "center", spacing: { before: 240, after: 240 }, children });
 }
 

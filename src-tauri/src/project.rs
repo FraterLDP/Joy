@@ -1006,11 +1006,14 @@ pub fn read_book(root: &Path, book_id: &str) -> AppResult<BookExport> {
             synopsis: chapter.body.clone(),
             scenes: scenes
                 .into_iter()
-                .map(|scene| SceneExport {
-                    title: scene.front.title.clone(),
-                    body: scene.body.clone(),
+                .map(|scene| {
+                    Ok(SceneExport {
+                        title: scene.front.title.clone(),
+                        body: scene.body.clone(),
+                        notes: read_notes(root, &docs, &scene.front.id)?,
+                    })
                 })
-                .collect(),
+                .collect::<AppResult<Vec<_>>>()?,
         });
     }
     Ok(BookExport {

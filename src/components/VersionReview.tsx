@@ -1,23 +1,9 @@
-import { diffWords } from "diff";
 import { useState, type ReactNode } from "react";
-import type { ChapterPlan, SceneUpdate } from "@/data/reconcile";
+import type { ChapterPlan, PlacedComment, SceneUpdate } from "@/data/reconcile";
 import { countWords } from "@/data/words";
+import { plainWords } from "@/data/versionEdits";
 import { useVersionImport } from "@/state/versionImport";
-
-function InlineDiff({ before, after }: { before: string; after: string }) {
-  return (
-    <div className="version-diff">
-      {diffWords(before, after).map((part, index) => (
-        <span
-          key={index}
-          className={part.added ? "diff-add" : part.removed ? "diff-del" : undefined}
-        >
-          {part.value}
-        </span>
-      ))}
-    </div>
-  );
-}
+import { SceneEdits } from "./VersionEdits";
 
 /** A disclosure that only builds its content once opened: a book's diffs are not cheap. */
 function Expand({ label, children }: { label: string; children: () => ReactNode }) {
@@ -54,6 +40,49 @@ function actionText(plan: ChapterPlan): string {
   return "Accept";
 }
 
+function applyLabel(chapters: number, notes: number): string {
+  const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  if (!notes) return `Apply ${count(chapters, "change")}`;
+  if (!chapters) return `Add ${count(notes, "margin note")}`;
+  return `Apply ${count(chapters, "change")} and ${count(notes, "margin note")}`;
+}
+
+function readingText(body: string): string {
+  return body
+    .split(/\n\s*\n/)
+    .map(plainWords)
+    .join("\n\n");
+}
+
+/** The editor's comments, each kept as a margin note unless it is unticked. */
+function Comments({ items }: { items: PlacedComment[] }) {
+  const left = useVersionImport((state) => state.left);
+  const leave = useVersionImport((state) => state.leave);
+  if (!items.length) return null;
+  return (
+    <ul className="version-comments" aria-label="Comments">
+      {items.map((item) => (
+        <li key={item.id}>
+          <label>
+            <input
+              type="checkbox"
+              checked={!left[item.id]}
+              onChange={() => leave([item.id], !left[item.id])}
+            />
+            <span>
+              {item.quote ? <q>{item.quote}</q> : null}
+              <span>
+                {item.author ? <strong>{item.author}: </strong> : null}
+                {item.text}
+              </span>
+            </span>
+          </label>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Reviews a file imported over a book or chapter, chapter by chapter, before anything changes. */
 export function VersionReview() {
   const target = useVersionImport((state) => state.target);
@@ -63,10 +92,23 @@ export function VersionReview() {
   const busy = useVersionImport((state) => state.busy);
   const error = useVersionImport((state) => state.error);
   const done = useVersionImport((state) => state.done);
+  const comments = useVersionImport((state) => state.comments);
+  const left = useVersionImport((state) => state.left);
+  const editors = useVersionImport((state) => state.editors);
   const { toggle, setAll, apply, close } = useVersionImport.getState();
   if (!target) return null;
   const actionable = plans.filter((plan) => plan.status !== "same");
   const picked = actionable.filter((plan) => chosen[plan.key]).length;
+  const commentsOf = (plan: ChapterPlan) =>
+    comments.filter(
+      (item) =>
+        item.key === plan.key || plan.scenes.some((scene) => scene.sceneId === item.sceneId),
+    );
+  const lost = comments.filter((item) => !item.key && !item.sceneId);
+  // A comment in a new chapter comes with that chapter, or not at all.
+  const notes = comments.filter(
+    (item) => !left[item.id] && (item.sceneId || (item.key && chosen[item.key])),
+  ).length;
   const changed = plans.filter((plan) => plan.status === "changed").length;
   const added = plans.filter((plan) => plan.status === "new").length;
   const missing = plans.filter((plan) => plan.status === "missing").length;
@@ -80,6 +122,7 @@ export function VersionReview() {
           <p className="quiet">
             From {fileName}. Nothing changes until you apply. The old text of every scene you accept
             is kept as a snapshot.
+            {editors.length ? ` Changes tracked by ${editors.join(", ")}.` : ""}
           </p>
         </div>
         <button className="ghost" type="button" onClick={close} disabled={busy}>
@@ -97,6 +140,9 @@ export function VersionReview() {
               added ? `${added} new` : "",
               missing ? `${missing} not in the new file` : "",
               same ? `${same} unchanged` : "",
+              comments.length
+                ? `${comments.length} ${comments.length === 1 ? "comment" : "comments"}`
+                : "",
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -135,31 +181,45 @@ export function VersionReview() {
                   <Expand label={plan.status === "new" ? "Show text" : "Show changes"}>
                     {() =>
                       plan.status === "new" ? (
-                        <div className="version-diff">{plan.body}</div>
+                        <div className="version-diff">{readingText(plan.body)}</div>
                       ) : (
                         <>
                           {plan.scenes
                             .filter((scene) => scene.changed)
                             .map((scene) => (
-                              <div key={scene.sceneId}>
-                                {plan.scenes.length > 1 ? (
-                                  <h3 className="version-scene">{scene.title}</h3>
-                                ) : null}
-                                {scene.after ? null : (
-                                  <p className="quiet">This scene is empty in the new file.</p>
-                                )}
-                                <InlineDiff before={scene.before} after={scene.after} />
-                              </div>
+                              <SceneEdits
+                                key={scene.sceneId}
+                                scene={scene}
+                                titled={plan.scenes.length > 1}
+                                disabled={busy || !chosen[plan.key]}
+                              />
                             ))}
-                          {plan.body ? <div className="version-diff">{plan.body}</div> : null}
+                          {plan.body ? (
+                            <div className="version-diff">{readingText(plan.body)}</div>
+                          ) : null}
                         </>
                       )
                     }
                   </Expand>
                 ) : null}
+                <Comments items={commentsOf(plan)} />
               </li>
             ))}
           </ol>
+          {lost.length ? (
+            <div className="version-lost">
+              <h3 className="version-scene">Comments whose place could not be found</h3>
+              <ul>
+                {lost.map((item) => (
+                  <li key={item.id}>
+                    {item.quote ? <q>{item.quote}</q> : null}{" "}
+                    {item.author ? `${item.author}: ` : ""}
+                    {item.text}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <footer className="version-actions">
             <button className="texty" type="button" onClick={() => setAll(true)} disabled={busy}>
               Tick all
@@ -172,14 +232,14 @@ export function VersionReview() {
               className="primary"
               type="button"
               onClick={() => void apply()}
-              disabled={busy || picked === 0}
+              disabled={busy || picked + notes === 0}
             >
-              {busy ? "Applying…" : picked === 1 ? "Apply 1 change" : `Apply ${picked} changes`}
+              {busy ? "Applying…" : applyLabel(picked, notes)}
             </button>
           </footer>
         </>
       ) : null}
-      {plans.length > 0 && actionable.length === 0 && !done ? (
+      {plans.length > 0 && actionable.length === 0 && !comments.length && !done ? (
         <p>This file matches the book. There is nothing to change.</p>
       ) : null}
     </section>

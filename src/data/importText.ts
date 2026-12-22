@@ -1,3 +1,4 @@
+import { escapeLead } from "./safeParagraph";
 import { isSceneBreak } from "./sceneBreaks";
 
 export interface ImportedChapter {
@@ -120,9 +121,14 @@ export async function readManuscriptFile(file: File): Promise<ImportedChapter[]>
 }
 
 export async function docxToMarkdown(data: ArrayBuffer): Promise<string> {
+  return htmlToMarkdown(await wordToHtml(data));
+}
+
+export async function wordToHtml(data: ArrayBuffer): Promise<string> {
   const mammoth = await import("mammoth");
-  const result = await mammoth.default.convertToHtml({ arrayBuffer: data });
-  return htmlToMarkdown(result.value);
+  // The browser build reads arrayBuffer; the Node build, used by the tests, reads buffer.
+  const input = { arrayBuffer: data, buffer: data } as unknown as { arrayBuffer: ArrayBuffer };
+  return (await mammoth.default.convertToHtml(input)).value;
 }
 
 /**
@@ -131,6 +137,9 @@ export async function docxToMarkdown(data: ArrayBuffer): Promise<string> {
  */
 export function htmlToMarkdown(html: string): string {
   const text = html
+    // An asterisk or underscore typed in Word is that character, not Markdown.
+    .replace(/(^|>)([^<]+)/g, (_, edge: string, words: string) => edge + escapeWords(words))
+    .replace(/<(?:p|li|blockquote|div)(?:\s[^>]*)?>/gi, LEAD)
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(
       /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi,
@@ -145,9 +154,25 @@ export function htmlToMarkdown(html: string): string {
     .replace(/<\/(p|li|blockquote|div|tr)>/gi, "\n\n")
     .replace(/<[^>]+>/g, "");
   return decodeEntities(text)
+    .split("\n")
+    .map((line) => {
+      if (!line.includes(LEAD)) return line;
+      const words = line.replaceAll(LEAD, "");
+      return isSceneBreak(words) ? words : escapeLead(words);
+    })
+    .join("\n")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+/** Stands where a paragraph began, until its first words are known. */
+const LEAD = "\ue010";
+
+function escapeWords(text: string): string {
+  // A line of marks is a scene break, and is left as it was typed.
+  if (/^[\s*_]*$/.test(text)) return text;
+  return text.replace(/\\(?=[^\w\s])/g, "\\\\").replace(/[*_`]/g, "\\$&");
 }
 
 /** Wraps text in emphasis marks, keeping spaces outside them so the Markdown stays valid. */
@@ -159,15 +184,18 @@ function wrap(inner: string, mark: string): string {
 }
 
 function decodeEntities(text: string): string {
-  return text
-    .replace(/&nbsp;/g, " ")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#([0-9]+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
-    .replace(/&amp;/g, "&");
+  return (
+    text
+      .replace(/&nbsp;/g, " ")
+      // "<b" and "&copy;" typed as words would read back as a tag and a sign.
+      .replace(/&lt;(?![a-z/!?])/gi, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;|&apos;/g, "'")
+      .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+      .replace(/&#([0-9]+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
+      .replace(/&amp;(?!#?\w+;)/g, "&")
+  );
 }
 
 export async function pdfToText(data: ArrayBuffer): Promise<string> {

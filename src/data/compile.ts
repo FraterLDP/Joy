@@ -25,6 +25,8 @@ export interface BookCompile {
   frontMatter: boolean;
   /** Chapter synopses are planning notes, so they stay out of the book unless asked for. */
   synopses?: boolean;
+  /** Put margin notes in a Word file as comments. */
+  noteComments?: boolean;
   page: "letter" | "trade";
   sceneBreakMark: string;
 }
@@ -100,6 +102,7 @@ function oneBook(value: unknown): BookCompile | null {
     chapterHeadings: raw.chapterHeadings !== false,
     frontMatter: raw.frontMatter !== false,
     ...(raw.synopses === true ? { synopses: true } : {}),
+    ...(raw.noteComments === true ? { noteComments: true } : {}),
     page,
     sceneBreakMark: mark,
   };
@@ -112,6 +115,7 @@ function isDefaultShape(book: BookCompile): boolean {
     book.chapterHeadings &&
     book.frontMatter &&
     !book.synopses &&
+    !book.noteComments &&
     book.page === "letter" &&
     book.sceneBreakMark === "#" &&
     !book.trim &&

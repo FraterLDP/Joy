@@ -1,15 +1,22 @@
 import { create } from "zustand";
-import { docxToMarkdown, splitManuscript } from "@/data/importText";
+import { readEditedWord, type EditedWord } from "@/data/editedWord";
+import { scenesIn } from "@/data/importTarget";
+import { splitManuscript } from "@/data/importText";
 import {
   chapterImportText,
+  isMatterPage,
+  placeComments,
+  sceneTitlesToBreaks,
   planVersion,
   updatePlan,
   versionLabel,
   type ChapterPlan,
   type ExistingChapter,
+  type PlacedComment,
 } from "@/data/reconcile";
 import { childrenOf } from "@/data/tree";
-import type { NodeMeta } from "@/data/types";
+import type { MarginNote, NodeMeta } from "@/data/types";
+import { joinPieces } from "@/data/versionEdits";
 import { countWords } from "@/data/words";
 import { errorMessage } from "@/lib/message";
 import { projectApi } from "@/persistence/api";
@@ -31,6 +38,11 @@ interface VersionImportState {
   plans: ChapterPlan[];
   /** Per plan key: take this change. For a missing chapter, move it to the trash. */
   chosen: Record<string, boolean>;
+  comments: PlacedComment[];
+  /** Single edits and comments the writer leaves out. */
+  left: Record<string, boolean>;
+  /** Who tracked changes in the file, when Word recorded it. */
+  editors: string[];
   busy: boolean;
   error: string | null;
   /** Shown after applying, until the review is closed. */
@@ -38,25 +50,40 @@ interface VersionImportState {
   load: (target: VersionTarget, file: File) => Promise<void>;
   toggle: (key: string) => void;
   setAll: (value: boolean) => void;
+  /** Takes or leaves some edits or comments. */
+  leave: (ids: string[], value: boolean) => void;
   apply: () => Promise<void>;
   close: () => void;
 }
 
-async function fileText(file: File): Promise<string> {
-  if (file.name.toLowerCase().endsWith(".docx")) {
-    return docxToMarkdown(await file.arrayBuffer());
-  }
-  return file.text();
+async function readVersion(file: File): Promise<EditedWord> {
+  if (file.name.toLowerCase().endsWith(".docx")) return readEditedWord(await file.arrayBuffer());
+  return { markdown: await file.text(), comments: [], changes: [] };
+}
+
+/** A comment as the margin note it becomes. */
+function noteFrom(comment: PlacedComment): MarginNote {
+  const when = Date.parse(comment.created);
+  return {
+    id: crypto.randomUUID(),
+    quote: comment.quote,
+    body: comment.author ? `${comment.author}: ${comment.text}` : comment.text,
+    created: new Date(Number.isNaN(when) ? Date.now() : when).toISOString(),
+  };
 }
 
 function scenesOf(nodes: NodeMeta[], chapterId: string): NodeMeta[] {
   return childrenOf(nodes, chapterId, "scene");
 }
 
-/** Which changes start ticked: every edit and new chapter. Nothing is trashed unless asked. */
+/**
+ * Which changes start ticked: every edit and new chapter. Nothing is trashed unless asked, and
+ * a title page or a copyright page that Publish added does not become a chapter.
+ */
 export function defaultChoices(plans: ChapterPlan[]): Record<string, boolean> {
   const chosen: Record<string, boolean> = {};
-  for (const plan of plans) chosen[plan.key] = plan.status === "changed" || plan.status === "new";
+  for (const plan of plans)
+    chosen[plan.key] = plan.status === "changed" || (plan.status === "new" && !isMatterPage(plan));
   return chosen;
 }
 
@@ -65,6 +92,9 @@ export const useVersionImport = create<VersionImportState>((set, get) => ({
   fileName: "",
   plans: [],
   chosen: {},
+  comments: [],
+  left: {},
+  editors: [],
   busy: false,
   error: null,
   done: null,
@@ -76,13 +106,15 @@ export const useVersionImport = create<VersionImportState>((set, get) => ({
       fileName: file.name,
       plans: [],
       chosen: {},
+      comments: [],
+      left: {},
+      editors: [],
       busy: true,
       error: null,
       done: null,
     });
     try {
-      const raw = await fileText(file);
-      const imported = splitManuscript(raw);
+      const version = await readVersion(file);
       // The open scene's last keystrokes are on disk before anything is compared.
       await flushEditor();
       const client = await projectApi();
@@ -90,26 +122,40 @@ export const useVersionImport = create<VersionImportState>((set, get) => ({
         id: chapter.id,
         title: chapter.title,
         scenes: await Promise.all(
-          scenesOf(opened.nodes, chapter.id).map(async (scene) => ({
-            id: scene.id,
-            title: scene.title,
-            body: (await client.readScene(opened.path, scene.id)).body,
-          })),
+          scenesOf(opened.nodes, chapter.id).map(async (scene) => {
+            const { body, notes } = await client.readScene(opened.path, scene.id);
+            // A note that went out in a file comes back as "You: the note" or as the note itself.
+            return {
+              id: scene.id,
+              title: scene.title,
+              body,
+              notes: notes.map((note) => note.body),
+            };
+          }),
         ),
       });
       let plans: ChapterPlan[];
+      let book: ExistingChapter[];
       if (target.kind === "chapter") {
         const chapter = opened.nodes.find((node) => node.id === target.id);
         if (!chapter) throw new Error("That chapter is no longer in the book.");
-        plans = [updatePlan(await read(chapter), chapterImportText(imported, raw))];
+        book = [await read(chapter)];
+        const raw = sceneTitlesToBreaks(version.markdown, book);
+        const text = chapterImportText(splitManuscript(raw), raw);
+        plans = [updatePlan(book[0]!, text, null, false, version.changes)];
       } else {
+        book = await Promise.all(childrenOf(opened.nodes, target.id, "chapter").map(read));
+        const imported = splitManuscript(sceneTitlesToBreaks(version.markdown, book));
         if (!imported.length) throw new Error("There is no text in that file.");
-        const chapters = await Promise.all(
-          childrenOf(opened.nodes, target.id, "chapter").map(read),
-        );
-        plans = planVersion(chapters, imported);
+        plans = planVersion(book, imported, version.changes);
       }
-      set({ plans, chosen: defaultChoices(plans), busy: false });
+      set({
+        plans,
+        chosen: defaultChoices(plans),
+        comments: placeComments(version.comments, plans, book),
+        editors: [...new Set(version.changes.map((change) => change.author).filter(Boolean))],
+        busy: false,
+      });
     } catch (error) {
       set({ busy: false, error: errorMessage(error) });
     }
@@ -125,8 +171,11 @@ export const useVersionImport = create<VersionImportState>((set, get) => ({
     }
     set({ chosen });
   },
+  leave(ids, value) {
+    set({ left: { ...get().left, ...Object.fromEntries(ids.map((id) => [id, value])) } });
+  },
   async apply() {
-    const { target, plans, chosen, fileName } = get();
+    const { target, plans, chosen, comments, left, fileName } = get();
     const project = useProject.getState();
     const opened = project.opened;
     if (!target || !opened) return;
@@ -139,18 +188,34 @@ export const useVersionImport = create<VersionImportState>((set, get) => ({
     let updated = 0;
     let added = 0;
     let trashed = 0;
+    let noted = 0;
+    const kept = comments.filter((comment) => !left[comment.id]);
     try {
       const client = await projectApi();
-      const writeNew = async (chapterId: string, body: string, title: string) => {
-        // Named like the scenes the first import made: after their chapter.
-        const scene = await client.createNode(path, chapterId, "scene", title);
-        await client.writeScene(path, scene.id, body, countWords(body), null, [], scene);
-        nodes = [...nodes, scene];
+      const writeNew = async (chapterId: string, plan: ChapterPlan) => {
+        const title = plan.newTitle ?? plan.title;
+        const bodies = scenesIn({ title, body: plan.body, frontMatter: plan.frontMatter });
+        for (const [index, body] of bodies.entries()) {
+          const name = `Scene ${index + 1}`;
+          const scene = await client.createNode(path, chapterId, "scene", name);
+          const words = countWords(body);
+          const notes = index
+            ? []
+            : kept.filter((comment) => comment.key === plan.key).map(noteFrom);
+          noted += notes.length;
+          await client.writeScene(path, scene.id, body, words, null, notes, scene);
+          nodes = [...nodes, { ...scene, wordCount: words }];
+        }
       };
       for (const plan of plans) {
-        if (!chosen[plan.key] || plan.status !== "changed" || !plan.existingId) continue;
+        if (plan.status === "missing" || !plan.existingId) continue;
+        const taken = Boolean(chosen[plan.key]) && plan.status === "changed";
+        let touched = false;
         for (const update of plan.scenes) {
-          if (!update.changed) continue;
+          const edited =
+            taken && update.pieces.some((piece) => piece.kind === "edit" && !left[piece.id]);
+          const notes = kept.filter((comment) => comment.sceneId === update.sceneId);
+          if (!edited && !notes.length) continue;
           const node = nodes.find((item) => item.id === update.sceneId);
           if (!node) continue;
           // Set once the scene has been rewritten; until then a failure must let the editor save again.
@@ -158,16 +223,26 @@ export const useVersionImport = create<VersionImportState>((set, get) => ({
           try {
             await holdEditor(update.sceneId);
             const current = await client.readScene(path, update.sceneId);
-            const words = countWords(update.after);
-            const scene = await client.replaceSceneText(
-              path,
-              update.sceneId,
-              update.after,
-              words,
-              current.notes,
-              node,
-              label,
-            );
+            const margin = [...current.notes, ...notes.map(noteFrom)];
+            const body = edited ? joinPieces(update.pieces, (id) => !left[id]) : current.body;
+            const words = countWords(body);
+            let scene = { ...current, notes: margin };
+            if (edited) {
+              scene = await client.replaceSceneText(
+                path,
+                update.sceneId,
+                body,
+                words,
+                margin,
+                node,
+                label,
+              );
+              touched = true;
+            } else {
+              const page = current.yjsBase64;
+              await client.writeScene(path, update.sceneId, body, words, page, margin, node);
+            }
+            noted += notes.length;
             useProject.getState().sceneChanged(scene, words);
             replaced = true;
             nodes = nodes.map((item) =>
@@ -178,12 +253,13 @@ export const useVersionImport = create<VersionImportState>((set, get) => ({
             throw error;
           }
         }
-        if (plan.body) await writeNew(plan.existingId, plan.body, plan.newTitle ?? plan.title);
+        if (!taken) continue;
+        if (plan.body) await writeNew(plan.existingId, plan);
         if (plan.newTitle) {
           const renamed = await client.renameNode(path, plan.existingId, plan.newTitle);
           nodes = nodes.map((item) => (item.id === renamed.id ? renamed : item));
         }
-        updated += 1;
+        if (touched || plan.body || plan.newTitle) updated += 1;
       }
       if (target.kind === "book") {
         const placeAfter = (key: string | null): string | null => {
@@ -197,7 +273,7 @@ export const useVersionImport = create<VersionImportState>((set, get) => ({
           const chapter = await client.createNode(path, target.id, "chapter", plan.title);
           nodes = [...nodes, chapter];
           created[plan.key] = chapter.id;
-          await writeNew(chapter.id, plan.body, plan.title);
+          await writeNew(chapter.id, plan);
           const siblings = childrenOf(nodes, target.id)
             .map((item) => item.id)
             .filter((id) => id !== chapter.id);
@@ -223,7 +299,7 @@ export const useVersionImport = create<VersionImportState>((set, get) => ({
       ) {
         await after.selectScene(openId);
       }
-      set({ busy: false, done: summary(updated, added, trashed, label) });
+      set({ busy: false, done: summary(updated, added, trashed, label, noted) });
     } catch (error) {
       const latest = useProject.getState().opened;
       if (latest) useProject.setState({ opened: { ...latest, nodes } });
@@ -231,7 +307,17 @@ export const useVersionImport = create<VersionImportState>((set, get) => ({
     }
   },
   close() {
-    set({ target: null, fileName: "", plans: [], chosen: {}, error: null, done: null });
+    set({
+      target: null,
+      fileName: "",
+      plans: [],
+      chosen: {},
+      comments: [],
+      left: {},
+      editors: [],
+      error: null,
+      done: null,
+    });
   },
 }));
 
@@ -239,12 +325,21 @@ function count(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
-export function summary(updated: number, added: number, trashed: number, label: string): string {
+export function summary(
+  updated: number,
+  added: number,
+  trashed: number,
+  label: string,
+  noted = 0,
+): string {
   const parts: string[] = [];
   if (updated) parts.push(`updated ${count(updated, "chapter")}`);
   if (added) parts.push(`added ${count(added, "chapter")}`);
   if (trashed) parts.push(`moved ${count(trashed, "chapter")} to the trash`);
+  if (noted) parts.push(`added ${count(noted, "margin note")}`);
   if (!parts.length) return "Nothing was changed.";
   const text = parts.join(", ");
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)}. The old text of each changed scene is kept as a snapshot named “${label}”.`;
+  const said = `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+  if (!updated) return said;
+  return `${said} The old text of each changed scene is kept as a snapshot named “${label}”.`;
 }

@@ -214,6 +214,9 @@ export function PublishView() {
                   ["sceneBreaks", "Mark between scenes"],
                   ["frontMatter", "Title page"],
                   ["synopses", "Print chapter synopses"],
+                  ...(chosen === "docx"
+                    ? ([["noteComments", "Margin notes as Word comments"]] as const)
+                    : []),
                 ] as const
               ).map(([key, label]) => (
                 <label className="publish-check" key={key}>

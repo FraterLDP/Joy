@@ -1,12 +1,22 @@
 import { diffArrays } from "diff";
+import type { WordChange, WordComment } from "./editedWord";
 import type { ImportedChapter } from "./importText";
 import { isSceneBreak } from "./sceneBreaks";
+import {
+  joinPieces,
+  keepOwnParagraphs,
+  plainWords,
+  versionPieces,
+  type VersionPiece,
+} from "./versionEdits";
 
 /** A scene as it stands in the book now. */
 export interface ExistingScene {
   id: string;
   title: string;
   body: string;
+  /** What its margin notes say, so a note that went out as a comment does not come back twice. */
+  notes?: string[];
 }
 
 /** A chapter as it stands in the book now, with its scenes in order. */
@@ -23,6 +33,16 @@ export interface SceneUpdate {
   before: string;
   after: string;
   changed: boolean;
+  /** The text as kept words and single edits, for a scene that changed. */
+  pieces: VersionPiece[];
+}
+
+/** A comment from the file, and the scene it belongs beside. */
+export interface PlacedComment extends WordComment {
+  id: string;
+  sceneId: string | null;
+  /** For a comment in a new chapter: that chapter's plan. */
+  key: string | null;
 }
 
 export type ChapterStatus = "changed" | "same" | "new" | "missing";
@@ -83,7 +103,8 @@ function tidy(text: string): string {
  */
 export function alignScenes(scenes: ExistingScene[], text: string): string[] {
   if (scenes.length === 0) return [];
-  if (scenes.length === 1) return [tidy(stripBreaks(text))];
+  // A mark between scenes that is not in the book yet stays, as text.
+  if (scenes.length === 1) return [tidy(markBreaks(text))];
   const newParas = paragraphs(text);
   const breaks = newParas.filter((para) => isSceneBreak(para)).length;
   if (breaks === scenes.length - 1) {
@@ -137,9 +158,9 @@ export function alignScenes(scenes: ExistingScene[], text: string): string[] {
   return out.map((part) => part.join("\n\n"));
 }
 
-function stripBreaks(text: string): string {
+function markBreaks(text: string): string {
   return paragraphs(text)
-    .filter((para) => !isSceneBreak(para))
+    .map((para) => (isSceneBreak(para) ? "***" : para))
     .join("\n\n");
 }
 
@@ -233,6 +254,7 @@ export function matchChapters(
 export function planVersion(
   existing: ExistingChapter[],
   imported: ImportedChapter[],
+  changes: WordChange[] = [],
 ): ChapterPlan[] {
   const match = matchChapters(existing, imported);
   const plans: ChapterPlan[] = [];
@@ -255,7 +277,9 @@ export function planVersion(
       return;
     }
     const current = existing[index]!;
-    plans.push(updatePlan(current, chapter.body, chapter.title, chapter.frontMatter === true));
+    plans.push(
+      updatePlan(current, chapter.body, chapter.title, chapter.frontMatter === true, changes),
+    );
     afterId = current.id;
   });
   existing.forEach((chapter, j) => {
@@ -272,6 +296,7 @@ export function planVersion(
         before: scene.body,
         after: scene.body,
         changed: false,
+        pieces: [],
       })),
       body: "",
       frontMatter: false,
@@ -287,16 +312,21 @@ export function updatePlan(
   text: string,
   title: string | null = null,
   frontMatter = false,
+  changes: WordChange[] = [],
 ): ChapterPlan {
   const bodies = alignScenes(chapter.scenes, text);
   const scenes = chapter.scenes.map((scene, i) => {
-    const after = bodies[i] ?? "";
+    const before = tidy(scene.body);
+    const wanted = keepOwnParagraphs(before, bodies[i] ?? "");
+    const pieces = before === wanted ? [] : versionPieces(scene.id, before, wanted, changes);
+    const changed = pieces.some((piece) => piece.kind === "edit");
     return {
       sceneId: scene.id,
       title: scene.title,
       before: scene.body,
-      after,
-      changed: tidy(scene.body) !== after,
+      after: changed ? joinPieces(pieces, () => true) : scene.body,
+      changed,
+      pieces: changed ? pieces : [],
     };
   });
   const newTitle = title && titleKey(title) !== titleKey(chapter.title) ? title : null;
@@ -323,6 +353,77 @@ export function chapterImportText(chapters: ImportedChapter[], raw: string): str
   const body = chapters.filter((chapter) => !chapter.frontMatter);
   if (body.length === 1 && !chapters.some((chapter) => chapter.frontMatter)) return body[0]!.body;
   return raw.trim();
+}
+
+/** Finds the scene each comment belongs beside. A comment on a chapter's title goes to its first scene. */
+export function placeComments(
+  comments: WordComment[],
+  plans: ChapterPlan[],
+  existing: ExistingChapter[],
+): PlacedComment[] {
+  const key = (text: string) => looseKey(plainWords(text));
+  const scenes = plans
+    .filter((plan) => plan.status !== "missing")
+    .flatMap((plan) =>
+      plan.scenes.map((scene) => ({
+        id: scene.sceneId,
+        whole: key(scene.after),
+        parts: new Set(paragraphs(scene.after).map(key)),
+      })),
+    );
+  const fresh = plans.filter((plan) => plan.status === "new");
+  const said = new Map(
+    existing.flatMap((chapter) =>
+      chapter.scenes.map((scene) => [scene.id, new Set(scene.notes ?? [])] as const),
+    ),
+  );
+  const placed: PlacedComment[] = [];
+  comments.forEach((comment, index) => {
+    const paragraph = looseKey(comment.paragraph);
+    const quote = looseKey(comment.quote);
+    const titled = plans.find(
+      (plan) =>
+        plan.scenes.length > 0 &&
+        [plan.title, plan.newTitle].some(
+          (title) => title && titleKey(title) === titleKey(paragraph),
+        ),
+    );
+    const sceneId =
+      scenes.find((scene) => paragraph && scene.parts.has(paragraph))?.id ??
+      titled?.scenes[0]?.sceneId ??
+      scenes.find((scene) => quote.length >= 8 && scene.whole.includes(quote))?.id ??
+      null;
+    if (sceneId && said.get(sceneId)?.has(comment.text)) return;
+    const inNew = sceneId
+      ? undefined
+      : fresh.find((plan) => paragraph && key(plan.body).includes(paragraph));
+    placed.push({ ...comment, id: `note:${index}`, sceneId, key: inNew?.key ?? null });
+  });
+  return placed;
+}
+
+/**
+ * A book exported with its scene titles printed has each as a smaller heading. Those are where
+ * scenes part, not chapters.
+ */
+export function sceneTitlesToBreaks(text: string, chapters: ExistingChapter[]): string {
+  const scenes = new Set(chapters.flatMap((item) => item.scenes.map((s) => titleKey(s.title))));
+  const named = new Set(chapters.map((item) => titleKey(item.title)));
+  const out: string[] = [];
+  for (const para of paragraphs(text)) {
+    const heading = /^##+\s+(.+)$/.exec(para)?.[1]?.replace(/\*/g, "");
+    const key = heading ? titleKey(heading) : "";
+    if (!key || !scenes.has(key) || named.has(key)) out.push(para);
+    else if (out.length && !/^#+\s/.test(out[out.length - 1]!)) out.push("***");
+  }
+  return out.join("\n\n");
+}
+
+const MATTER = /^(dedication|copyright|acknowledge?ments|also by|about the author|contents)$/i;
+
+/** Pages Publish adds around a book. A file that comes back has them, and they are not chapters. */
+export function isMatterPage(plan: ChapterPlan): boolean {
+  return plan.status === "new" && (plan.frontMatter || MATTER.test(plan.title.trim()));
 }
 
 /** The label on the snapshot of each scene's old text. */

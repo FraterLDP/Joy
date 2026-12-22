@@ -627,7 +627,11 @@ export const memoryApi: ProjectApi = {
         scenes: project.nodes
           .filter((item) => item.kind === "scene" && item.parentId === chapter.id)
           .sort((a, b) => a.order - b.order)
-          .map((scene) => ({ title: scene.title, body: project.bodies.get(scene.id)?.body ?? "" })),
+          .map((scene) => ({
+            title: scene.title,
+            body: project.bodies.get(scene.id)?.body ?? "",
+            notes: project.bodies.get(scene.id)?.notes ?? [],
+          })),
       })),
     };
     return exported;

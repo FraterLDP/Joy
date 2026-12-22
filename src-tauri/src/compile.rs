@@ -61,6 +61,9 @@ pub struct BookCompile {
     /// Chapter synopses are planning notes. They are printed only when asked for.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub synopses: bool,
+    /// Put margin notes in a Word file as comments.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub note_comments: bool,
     #[serde(default = "letter")]
     pub page: String,
     #[serde(default = "hash_mark")]
@@ -165,11 +168,13 @@ fn normalize(file: CompileFile) -> CompileFile {
             chapter_headings: book.chapter_headings,
             front_matter: book.front_matter,
             synopses: book.synopses,
+            note_comments: book.note_comments,
             page,
             scene_break_mark: mark,
         };
         let blank = next.preset.is_empty()
             && !next.synopses
+            && !next.note_comments
             && next.pen_name.is_empty()
             && next.dedication.trim().is_empty()
             && next.copyright.trim().is_empty()
@@ -211,6 +216,7 @@ mod tests {
             BookCompile {
                 preset: "not-a-preset".into(),
                 synopses: false,
+                note_comments: true,
                 pen_name: " A. Writer ".into(),
                 dedication: "For Ada.".into(),
                 copyright: "Copyright 2026.".into(),

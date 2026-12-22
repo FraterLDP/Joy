@@ -293,6 +293,8 @@ pub struct ChapterExport {
 pub struct SceneExport {
     pub title: String,
     pub body: String,
+    #[serde(default)]
+    pub notes: Vec<MarginNote>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

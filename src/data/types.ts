@@ -149,6 +149,7 @@ export interface IndexDump {
 export interface SceneExport {
   title: string;
   body: string;
+  notes?: MarginNote[];
 }
 
 export interface ChapterExport {

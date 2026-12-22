@@ -2963,6 +2963,82 @@ textarea {
   overflow: auto;
 }
 
+.version-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* An edit sits in the line of prose, so it wraps as text does. */
+.version-edit {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  text-align: start;
+  white-space: pre-wrap;
+  cursor: pointer;
+}
+
+.version-edit:hover:not(:disabled) {
+  outline: 1px solid var(--line);
+  outline-offset: 2px;
+}
+
+.version-edit.is-left .diff-del {
+  background: none;
+  color: inherit;
+  text-decoration: underline dotted;
+}
+
+.version-edit.is-left .diff-add {
+  background: none;
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.version-gap {
+  display: block;
+  color: var(--muted);
+  text-align: center;
+}
+
+.version-comments,
+.version-lost ul {
+  list-style: none;
+  margin: 0.6rem 0 0 1.7rem;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+  font-size: 14px;
+}
+
+.version-lost ul {
+  margin-left: 0;
+}
+
+.version-comments label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.version-comments q,
+.version-lost q {
+  display: block;
+  color: var(--muted);
+  font-family: var(--font-serif);
+}
+
 .version-actions {
   position: sticky;
   bottom: 0;

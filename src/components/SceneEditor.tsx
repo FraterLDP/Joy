@@ -17,6 +17,7 @@ import { encodeBase64 } from "@/lib/base64";
 import { documentFromSidecar, sameText } from "@/data/sidecar";
 import { useProofreading } from "@/modules/proofread/useProofreading";
 import { mentionExtension } from "@/modules/world/mentions";
+import { anchorNotes } from "@/data/noteAnchors";
 import { registerEditor, registerSplitReader } from "@/state/editorBridge";
 import { useUi } from "@/state/ui";
 import { PunctuationReview } from "./PunctuationReview";
@@ -197,7 +198,7 @@ export function SceneEditor({
       if (created.markdown && sidecar.trusted) {
         const older = pageText();
         if (!sameText(older, scene.body)) {
-          const json = created.markdown.parse(scene.body);
+          const json = anchorNotes(created.markdown.parse(scene.body), scene.notes);
           if (older.trim()) olderRef.current = older;
           ydoc.transact(() => {
             fragment.delete(0, fragment.length);
@@ -218,8 +219,10 @@ export function SceneEditor({
         // here is undone moments later, when collaboration renders the (empty) document,
         // and the autosave then wipes the scene.
         const json = created.markdown?.parse(scene.body);
-        if (json) prosemirrorJSONToYXmlFragment(created.schema, json, fragment);
-        else created.commands.setContent(scene.body, { contentType: "markdown" });
+        if (json) {
+          const page = anchorNotes(json, scene.notes);
+          prosemirrorJSONToYXmlFragment(created.schema, page, fragment);
+        } else created.commands.setContent(scene.body, { contentType: "markdown" });
       }
       cleanRef.current = pageText();
       readyRef.current = true;
