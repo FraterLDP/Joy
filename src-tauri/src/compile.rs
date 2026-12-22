@@ -55,6 +55,9 @@ pub struct BookCompile {
     pub custom_height: f64,
     #[serde(default)]
     pub interior: String,
+    /// How the pages look. `readDesign` in src/data/bookDesign.ts checks every part of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub design: Option<serde_json::Map<String, serde_json::Value>>,
     #[serde(default)]
     pub body_font: String,
     #[serde(default)]
@@ -172,6 +175,7 @@ fn normalize(file: CompileFile) -> CompileFile {
                 "plain" | "novel" | "compact" | "large" => book.interior,
                 _ => String::new(),
             },
+            design: book.design.filter(|design| design.len() <= 40),
             body_font: book_font(&book.body_font),
             heading_font: book_font(&book.heading_font),
             scene_breaks: book.scene_breaks,
@@ -183,6 +187,7 @@ fn normalize(file: CompileFile) -> CompileFile {
             scene_break_mark: mark,
         };
         let blank = next.preset.is_empty()
+            && next.design.is_none()
             && !next.synopses
             && !next.note_comments
             && next.pen_name.is_empty()
@@ -244,6 +249,7 @@ mod tests {
                 custom_width: 0.0,
                 custom_height: 0.0,
                 interior: String::new(),
+                design: serde_json::json!({ "bodySize": 11.5 }).as_object().cloned(),
                 body_font: "alegreya".into(),
                 heading_font: "Comic Sans".into(),
                 scene_breaks: true,
@@ -262,6 +268,7 @@ mod tests {
         assert_eq!(book.blurb, "A harbor. A theft.");
         assert_eq!(book.body_font, "alegreya");
         assert_eq!(book.heading_font, "");
+        assert_eq!(book.design.as_ref().unwrap()["bodySize"], 11.5);
         assert!(root.join(".joy").join("compile.json").is_file());
     }
 }

@@ -161,3 +161,122 @@
     grid-template-columns: minmax(260px, 1fr) minmax(0, 1fr);
   }
 }
+
+.looks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.looks button {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--field-line);
+  border-radius: 10px;
+  background: var(--paper);
+  padding: 0;
+  color: var(--ink);
+  text-align: left;
+}
+
+.looks button[aria-pressed="true"] {
+  border-color: var(--ember);
+  box-shadow: 0 0 0 1px var(--ember);
+}
+
+.looks strong {
+  border-top: 1px solid var(--line);
+  padding: 7px 10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* Paper is white in both themes, as in the preview. */
+.look-page {
+  display: grid;
+  height: 96px;
+  align-content: center;
+  gap: 5px;
+  background: #fff;
+  padding: 8px 14px;
+  color: #1a1a1a;
+  line-height: 1.25;
+}
+
+.look-text {
+  overflow: hidden;
+  max-height: 3.8em;
+  text-align: start;
+}
+
+.look-drop::first-letter {
+  float: left;
+  padding-right: 2px;
+  font-size: 2.3em;
+  line-height: 0.85;
+}
+
+.publish-choices .publish-more > .field:first-of-type {
+  margin-top: 4px;
+}
+
+.design-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.design-line button {
+  flex: none;
+}
+
+.spread {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+}
+
+.spread-bar {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.spread-bar select {
+  max-width: 50%;
+}
+
+.spread-pages {
+  display: grid;
+  width: 100%;
+  max-width: 1040px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.spread-pages > div:first-child {
+  text-align: right;
+}
+
+.spread-pages canvas {
+  max-width: 100%;
+  max-height: 72vh;
+  border: 1px solid var(--line);
+  background: #fff;
+  box-shadow: var(--shadow-pop);
+}
+
+.ebook-page {
+  width: min(420px, 100%);
+  height: min(72vh, 620px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: var(--shadow-pop);
+}

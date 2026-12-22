@@ -5,9 +5,42 @@
   var key = "joy-reader-" + book.copyId;
   var state = { reader: "", size: 19, comments: [] };
   var kept = true;
+  /*
+   * A browser can open a saved page and say, for that one visit, that nothing is kept for it.
+   * So a visit that finds nothing keeps its comments under a name of their own, and never
+   * writes over ones it could not see. The next visit puts them together.
+   */
+  var place = key + "-" + newId();
+  var extra = [];
   try {
-    var saved = JSON.parse(localStorage.getItem(key) || "null");
-    if (saved && Array.isArray(saved.comments)) state = Object.assign(state, saved);
+    var found = Object.keys(localStorage).filter(function (name) {
+      return name === key || name.startsWith(key + "-");
+    });
+    found.sort().forEach(function (name) {
+      var saved = JSON.parse(localStorage.getItem(name) || "null");
+      if (!saved || !Array.isArray(saved.comments)) return;
+      var known = state.comments.map(function (item) {
+        return item.id;
+      });
+      state = {
+        reader: saved.reader || state.reader,
+        size: saved.size || state.size,
+        comments: state.comments.concat(
+          saved.comments.filter(function (item) {
+            return !known.includes(item.id);
+          }),
+        ),
+      };
+      place = key;
+      if (name !== key) extra.push(name);
+    });
+    // This tab kept something a moment ago, so look again before showing an empty page.
+    var tab = history.state;
+    if (place !== key && tab && tab.kept && tab.looks < 5) {
+      history.replaceState({ kept: true, looks: tab.looks + 1 }, "");
+      location.reload();
+      return;
+    }
   } catch {
     kept = false;
   }
@@ -21,8 +54,14 @@
   }
   function save() {
     try {
-      localStorage.setItem(key, JSON.stringify(state));
+      localStorage.setItem(place, JSON.stringify(state));
+      if (place === key) {
+        extra.splice(0).forEach(function (name) {
+          localStorage.removeItem(name);
+        });
+      }
       kept = true;
+      history.replaceState({ kept: true, looks: 0 }, "");
     } catch {
       kept = false;
     }
@@ -204,9 +243,12 @@
     state.reader = name.value.trim();
     save();
   });
+  function showSize() {
+    document.documentElement.style.setProperty("--size", state.size + "px");
+  }
   function size(by) {
     state.size = Math.min(28, Math.max(15, state.size + by));
-    document.documentElement.style.setProperty("--size", state.size + "px");
+    showSize();
     save();
   }
   document.getElementById("smaller").onclick = function () {
@@ -215,7 +257,8 @@
   document.getElementById("larger").onclick = function () {
     size(2);
   };
-  size(0);
+  // Opening the page never saves: a browser slow to hand over the comments would lose them.
+  showSize();
 
   document.getElementById("send").onclick = async function () {
     if (open) open.keep();

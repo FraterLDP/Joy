@@ -1,5 +1,8 @@
 import { useState } from "react";
+import { OpenFromDrive } from "@/components/DriveSync";
 import { AppUpdates } from "@/components/AppUpdates";
+import { ReportProblem } from "@/components/ReportProblem";
+import { SampleBook } from "@/components/SampleBook";
 import { ChapterList } from "@/components/ChapterList";
 import { bookTitleFromFile } from "@/data/importTarget";
 import { MANUSCRIPT_FILES, readManuscriptFile, type ImportedChapter } from "@/data/importText";
@@ -55,6 +58,7 @@ export function Welcome() {
             >
               Open a Joy project
             </button>
+            <SampleBook />
           </div>
         ) : null}
         {step === "blank" ? (
@@ -79,6 +83,9 @@ export function Welcome() {
           </>
         ) : null}
         {step !== "import" ? (
+          <OpenFromDrive folder={async () => (await projectApi()).pickDirectory()} />
+        ) : null}
+        {step !== "import" ? (
           <button
             className="texty"
             type="button"
@@ -88,7 +95,12 @@ export function Welcome() {
             Restore from a backup
           </button>
         ) : null}
+        {step === "blank" ? <SampleBook /> : null}
         <AppUpdates />
+        <details className="welcome-report">
+          <summary>Report a problem</summary>
+          <ReportProblem />
+        </details>
       </div>
     </main>
   );

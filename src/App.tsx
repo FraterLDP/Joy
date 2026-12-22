@@ -3,6 +3,9 @@ import { AiBackground, aiAvailable } from "@joy/ai";
 import { FocusBar } from "@/components/FocusBar";
 import { FocusReport } from "@/components/FocusReport";
 import { OpeningScreen } from "@/components/OpeningScreen";
+import { Phone } from "@/mobile/Phone";
+import { usePhone } from "@/mobile/platform";
+import { PhoneWelcome } from "@/mobile/PhoneWelcome";
 import { Composition } from "@/components/Composition";
 import { SettingsView } from "@/components/SettingsView";
 import { useSuggestionWatch } from "@/state/suggestionWatch";
@@ -12,6 +15,7 @@ import { Welcome } from "@/components/Welcome";
 import { BrainstormPanel } from "@/modules/brainstorm/BrainstormPanel";
 import { LibraryView } from "@/modules/library/LibraryView";
 import { SlateView } from "@/modules/slate/SlateView";
+import { DesignView } from "@/modules/publish/DesignView";
 import { PublishView } from "@/modules/publish/PublishView";
 import { PlotView } from "@/modules/plot/PlotView";
 import { WorldView } from "@/modules/world/WorldView";
@@ -20,6 +24,7 @@ import { prepareToClose } from "@/state/closeWindow";
 import { useLibrary } from "@/state/library";
 import { usePlotFill } from "@/state/plotFill";
 import { watchOtherComputers } from "@/state/otherComputers";
+import { useDrive, watchDrive } from "@/state/drive";
 import { useProject } from "@/state/project";
 import { useSlate } from "@/state/slate";
 import { applyWritingFont } from "@/data/writingFont";
@@ -27,6 +32,11 @@ import { applyTheme, useUi } from "@/state/ui";
 import { useWorld } from "@/state/world";
 
 export function App() {
+  const phone = usePhone();
+  useEffect(() => {
+    document.documentElement.classList.toggle("phone-surface", phone);
+    return () => document.documentElement.classList.remove("phone-surface");
+  }, [phone]);
   const hydrate = useUi((state) => state.hydrate);
   const theme = useUi((state) => state.theme);
   const writingFont = useUi((state) => state.writingFont);
@@ -51,6 +61,11 @@ export function App() {
       void useCanonFill.getState().load(projectPath);
       void usePlotFill.getState().load(projectPath);
     }
+  }, [projectPath]);
+
+  useEffect(() => (projectPath ? watchDrive(projectPath) : undefined), [projectPath]);
+  useEffect(() => {
+    if (!projectPath) void useDrive.getState().load();
   }, [projectPath]);
 
   useEffect(() => (projectPath ? watchOtherComputers(projectPath) : undefined), [projectPath]);
@@ -133,7 +148,8 @@ export function App() {
       setSection("composition");
   }, [features, section, setSection]);
 
-  if (!opened || !features) return <Welcome />;
+  if (!opened || !features) return phone ? <PhoneWelcome /> : <Welcome />;
+  if (phone) return <Phone />;
   // A sitting at the page has nothing else on the screen.
   const quiet = focus !== null && focus.mode !== "worldbuilding";
 
@@ -181,6 +197,7 @@ export function App() {
         {section === "plot" ? <PlotView /> : null}
         {section === "world" ? <WorldView /> : null}
         {section === "library" ? <LibraryView /> : null}
+        {section === "design" ? <DesignView /> : null}
         {section === "publish" ? <PublishView /> : null}
         {section === "brainstorm" ? (
           <Desk title="Brainstorm">

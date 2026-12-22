@@ -53,11 +53,17 @@ export function watchOtherComputers(path: string): () => void {
 
   void beat();
   const timer = window.setInterval(() => void beat(), BEAT);
+  // A phone app comes back without a focus event.
+  const onShow = () => {
+    if (document.visibilityState === "visible") onFocus();
+  };
   window.addEventListener("focus", onFocus);
+  document.addEventListener("visibilitychange", onShow);
   return () => {
     live = false;
     window.clearInterval(timer);
     window.removeEventListener("focus", onFocus);
+    document.removeEventListener("visibilitychange", onShow);
     void projectApi()
       .then((api) => api.markProjectClosed(path, session))
       .catch(() => undefined);
@@ -69,8 +75,11 @@ export async function leaveProject(path: string): Promise<void> {
   await (await projectApi()).markProjectClosed(path, session).catch(() => undefined);
 }
 
-/** Shows what another program or computer has written, unless something here is not saved yet. */
-export async function catchUp(path: string): Promise<void> {
+/**
+ * Shows what another program or computer has written, unless something here is not saved yet.
+ * Says whether the screen now holds what the folder does.
+ */
+export async function catchUp(path: string): Promise<boolean> {
   const quiet = () => {
     const state = useProject.getState();
     return (
@@ -81,7 +90,7 @@ export async function catchUp(path: string): Promise<void> {
       useUi.getState().section !== "world"
     );
   };
-  if (!quiet()) return;
+  if (!quiet()) return false;
   const api = await projectApi();
   const open = useProject.getState().scene;
   const fresh = open ? await api.readScene(path, open.id).catch(() => null) : null;
@@ -89,7 +98,7 @@ export async function catchUp(path: string): Promise<void> {
   const history = await api.loadHistory(path);
   const state = useProject.getState();
   const opened = state.opened;
-  if (!quiet() || !opened || state.scene?.id !== open?.id) return;
+  if (!quiet() || !opened || state.scene?.id !== open?.id) return false;
   if (JSON.stringify(disk.nodes) !== JSON.stringify(opened.nodes)) {
     useProject.setState({
       opened: {
@@ -114,4 +123,5 @@ export async function catchUp(path: string): Promise<void> {
     }
     useProject.getState().sceneChanged(fresh, words);
   }
+  return true;
 }

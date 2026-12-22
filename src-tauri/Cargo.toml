@@ -21,15 +21,22 @@ serde_yaml = "0.9"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-http = { version = "2", optional = true }
-keyring = { version = "3", optional = true, features = ["windows-native", "apple-native"] }
 dunce = { version = "1", optional = true }
 tauri-plugin-sql = { version = "2", features = ["sqlite"] }
 uuid = { version = "1", features = ["v4"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
-tauri-plugin-updater = "2.14.1"
 
 ring = { version = "0.17", optional = true }
-tokio = { version = "1", optional = true, features = ["io-util", "macros", "net", "sync", "time"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "sync", "time"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+sha2 = "0.11"
+tauri-plugin-opener = "2"
+# With its own list of certificate authorities, because Android's cannot be read from here.
+reqwest = { version = "0.12", default-features = false, features = ["http2", "json", "rustls-tls-webpki-roots"] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "2.14.1"
+keyring = { version = "3", features = ["windows-native", "apple-native"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
@@ -40,7 +47,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 
 [features]
 default = []
-pioneer = ["tauri-plugin-http", "dep:keyring", "dep:dunce", "dep:ring", "dep:tokio"]
+pioneer = ["tauri-plugin-http", "dep:dunce", "dep:ring"]
 
 [dev-dependencies]
 tempfile = "3"

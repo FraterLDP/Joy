@@ -1,3 +1,5 @@
+import { decodeBase64 } from "@/lib/base64";
+import { isOwnPicture, picturesIn } from "./pictures";
 import { escapeLead } from "./safeParagraph";
 import { isSceneBreak } from "./sceneBreaks";
 
@@ -9,6 +11,8 @@ export interface ImportedChapter {
   /** Its scenes, when the file names them. Otherwise the marks between scenes part the body. */
   scenes?: ImportedScene[];
   synopsis?: string;
+  /** Pictures from a Word file, by the address that stands for each in the text until it is saved. */
+  pictures?: Record<string, File>;
 }
 
 export interface ImportedScene {
@@ -126,7 +130,16 @@ export const MANUSCRIPT_FILES = ".docx,.pdf,.txt,.md,.markdown";
 export async function readManuscriptFile(file: File): Promise<ImportedChapter[]> {
   const name = file.name.toLowerCase();
   if (name.endsWith(".docx")) {
-    return splitManuscript(await docxToMarkdown(await file.arrayBuffer()));
+    const pictures = new Map<string, File>();
+    const markdown = htmlToMarkdown(await wordToHtml(await file.arrayBuffer(), pictures));
+    return splitManuscript(markdown).map((chapter) => {
+      const own = picturesIn(chapter.body).filter((src) => pictures.has(src));
+      if (!own.length) return chapter;
+      return {
+        ...chapter,
+        pictures: Object.fromEntries(own.map((src) => [src, pictures.get(src)!])),
+      };
+    });
   }
   if (name.endsWith(".pdf")) return splitManuscript(await pdfToText(await file.arrayBuffer()));
   return splitManuscript(await file.text());
@@ -136,11 +149,22 @@ export async function docxToMarkdown(data: ArrayBuffer): Promise<string> {
   return htmlToMarkdown(await wordToHtml(data));
 }
 
-export async function wordToHtml(data: ArrayBuffer): Promise<string> {
+/** Pictures are put in the map when there is one, and left out of the text when there is not. */
+export async function wordToHtml(data: ArrayBuffer, pictures?: Map<string, File>): Promise<string> {
   const mammoth = await import("mammoth");
   // The browser build reads arrayBuffer; the Node build, used by the tests, reads buffer.
   const input = { arrayBuffer: data, buffer: data } as unknown as { arrayBuffer: ArrayBuffer };
-  return (await mammoth.default.convertToHtml(input, { styleMap: ["u => u"] })).value;
+  const convertImage = mammoth.default.images.imgElement(async (image) => {
+    if (!pictures) return { src: "" };
+    const end = image.contentType.split("/").pop()?.replace(/\W.*$/u, "") || "png";
+    const src = `assets/from-word-${pictures.size + 1}.${end}`;
+    const bytes = decodeBase64(await image.readAsBase64String());
+    const name = `picture-${pictures.size + 1}.${end}`;
+    pictures.set(src, new File([bytes as BlobPart], name, { type: image.contentType }));
+    return { src };
+  });
+  const options = { styleMap: ["u => u"], convertImage };
+  return (await mammoth.default.convertToHtml(input, options)).value;
 }
 
 /**
@@ -148,15 +172,26 @@ export async function wordToHtml(data: ArrayBuffer): Promise<string> {
  * headings as #, and bold and italics kept as ** and *.
  */
 export function htmlToMarkdown(html: string): string {
+  const pictures: string[] = [];
   const text = html
+    .replace(/<img\b[^>]*>/gi, (tag) => {
+      const src = /\bsrc="([^"]*)"/i.exec(tag)?.[1] ?? "";
+      if (!isOwnPicture(src)) return "";
+      const alt = decodeEntities(/\balt="([^"]*)"/i.exec(tag)?.[1] ?? "");
+      pictures.push(`![${alt.replace(/[[\]\\\s]+/g, " ").trim()}](${src})`);
+      return `${PICTURE}${pictures.length - 1}${PICTURE}`;
+    })
     // An asterisk or underscore typed in Word is that character, not Markdown.
     .replace(/(^|>)([^<]+)/g, (_, edge: string, words: string) => edge + escapeWords(words))
     .replace(/<(?:p|li|blockquote|div)(?:\s[^>]*)?>/gi, LEAD)
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(
-      /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi,
-      (_, level: string, inner: string) => `\n\n${"#".repeat(Number(level))} ${inner.trim()}\n\n`,
-    )
+    .replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_, level: string, inner: string) => {
+      // A picture in a heading stands below it.
+      const shown = (inner.match(PICTURES) ?? []).join("");
+      const words = inner.replace(PICTURES, "").trim();
+      const named = words.replace(/<[^>]*>/g, "").trim();
+      return `\n\n${named ? `${"#".repeat(Number(level))} ${words}` : ""}\n\n${shown}\n\n`;
+    })
     .replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_, _tag: string, inner: string) =>
       wrap(inner, "**"),
     )
@@ -175,6 +210,7 @@ export function htmlToMarkdown(html: string): string {
       return isSceneBreak(words) ? words : escapeLead(words);
     })
     .join("\n")
+    .replace(/[ \t]*\ue013(\d+)\ue013[ \t]*/g, (_, at: string) => `\n\n${pictures[Number(at)]}\n\n`)
     .replaceAll(UNDER, "<u>")
     .replaceAll(UNDER_END, "</u>")
     .replace(/[ \t]+\n/g, "\n")
@@ -187,6 +223,9 @@ export function withoutEscapes(markdown: string): string {
   return markdown.replace(/\\(?=[^\w\s])/g, "");
 }
 
+/** Stands on both sides of a picture's number while its text is worked on. */
+const PICTURE = "\ue013";
+const PICTURES = /\ue013\d+\ue013/g;
 /** Stands where a paragraph began, until its first words are known. */
 const LEAD = "\ue010";
 /** Hold an underline while other tags are dropped. */
@@ -203,7 +242,7 @@ function escapeWords(text: string): string {
 function wrap(inner: string, mark: string, end = mark): string {
   const match = /^(\s*)([\s\S]*?)(\s*)$/.exec(inner);
   const core = match?.[2] ?? "";
-  if (!core) return inner;
+  if (!core.replace(PICTURES, "").trim()) return inner;
   return `${match?.[1] ?? ""}${mark}${core}${end}${match?.[3] ?? ""}`;
 }
 

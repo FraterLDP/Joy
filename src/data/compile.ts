@@ -1,3 +1,4 @@
+import { readDesign, type BookDesign } from "./bookDesign";
 import { BOOK_FONT_IDS, DEFAULT_BODY_FONT, DEFAULT_HEADING_FONT } from "./bookFonts";
 import type { CompilePresetId, MatterPages } from "./exportBook";
 
@@ -19,7 +20,10 @@ export interface BookCompile {
   bleed: boolean;
   customWidth: number;
   customHeight: number;
+  /** One of the four older page styles. A design takes its place. */
   interior: "" | "plain" | "novel" | "compact" | "large";
+  /** How the pages look, once the writer has been to Page Design. */
+  design?: BookDesign;
   /** Empty means Literata in the print PDF and the EPUB. */
   bodyFont: string;
   /** Empty means Source Sans 3 in the print PDF and the EPUB. */
@@ -86,6 +90,7 @@ function oneBook(value: unknown): BookCompile | null {
   const raw = value as Partial<BookCompile>;
   const preset = PRESETS.has(raw.preset as CompilePresetId) ? (raw.preset as CompilePresetId) : "";
   const page = raw.page === "trade" ? "trade" : "letter";
+  const design = readDesign(raw.design);
   const mark = clip(raw.sceneBreakMark).trim().slice(0, 12) || "#";
   return {
     preset,
@@ -103,6 +108,7 @@ function oneBook(value: unknown): BookCompile | null {
     customWidth: numberOrZero(raw.customWidth),
     customHeight: numberOrZero(raw.customHeight),
     interior: INTERIORS.has(raw.interior ?? "") ? (raw.interior as BookCompile["interior"]) : "",
+    ...(design ? { design } : {}),
     bodyFont: bookFont(raw.bodyFont),
     headingFont: bookFont(raw.headingFont),
     sceneBreaks: raw.sceneBreaks !== false,
@@ -118,6 +124,7 @@ function oneBook(value: unknown): BookCompile | null {
 function isDefaultShape(book: BookCompile): boolean {
   return (
     !book.preset &&
+    !book.design &&
     book.sceneBreaks &&
     book.chapterHeadings &&
     book.frontMatter &&

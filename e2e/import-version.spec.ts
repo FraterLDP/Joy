@@ -33,6 +33,7 @@ const draftTwo = [
 test("imports a new version over a book and reconciles it chapter by chapter", async ({ page }) => {
   await openDesk(page);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Import and backup", exact: true }).click();
   await page.getByLabel("Import a file").setInputFiles({
     name: "Draft 1.md",
     mimeType: "text/markdown",

@@ -13,6 +13,11 @@ concurrency:
   group: mac-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Without these the app is built with no Google Drive sync. See docs/GOOGLE_DRIVE.md.
+  JOY_GOOGLE_CLIENT_ID: ${{ vars.JOY_GOOGLE_CLIENT_ID }}
+  JOY_GOOGLE_CLIENT_SECRET: ${{ secrets.JOY_GOOGLE_CLIENT_SECRET }}
+
 jobs:
   build:
     name: Mac installer (${{ matrix.edition }})

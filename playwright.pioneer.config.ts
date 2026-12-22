@@ -3,7 +3,7 @@ import classic from "./playwright.config";
 
 export default defineConfig({
   ...classic,
-  testMatch: "ai-chat.spec.ts",
+  projects: [{ name: "Pioneer", testMatch: "ai-chat.spec.ts", testIgnore: [] }],
   testIgnore: [],
   outputDir: "test-results/pioneer",
   use: { ...classic.use, baseURL: "http://localhost:1421", viewport: { width: 1280, height: 840 } },

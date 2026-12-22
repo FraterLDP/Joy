@@ -139,6 +139,10 @@ test("the edition without AI never mentions it", async ({ page }) => {
     await page.getByRole("button", { name: desk, exact: true }).click();
     await expect(page.locator("body"), desk).not.toContainText(/\bAI\b|Claude|Brainstorm/);
   }
+  for (const group of ["Writing", "This project", "Desks", "Import and backup", "Help"]) {
+    await page.getByRole("button", { name: group, exact: true }).click();
+    await expect(page.locator("body"), group).not.toContainText(/\bAI\b|Claude|Brainstorm/);
+  }
 });
 
 test("Publish draws the first pages, keeps its choices, and exports", async ({ page }) => {
@@ -183,6 +187,7 @@ test("closes the project and still has the sentence when it is opened again", as
   await page.keyboard.insertText("The lamp stayed lit.");
   await expect(page.getByText("Saved")).toBeVisible();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "This project", exact: true }).click();
   await page.getByRole("button", { name: "Close project" }).click();
   await expect(page.getByRole("heading", { name: "Joy" })).toBeVisible();
   await page.getByRole("button", { name: /Untitled novel/ }).click();
@@ -429,6 +434,7 @@ test("imports a markdown file and a docx file", async ({ page }) => {
   await openDesk(page);
   // Import now lives in Settings.
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Import and backup", exact: true }).click();
   const input = page.getByLabel("Import a file");
   await input.setInputFiles({
     name: "sample.md",
@@ -467,6 +473,7 @@ test("imports into a new book with front matter and a chosen entry type", async 
   // A new project names its first book on its own, not after the series.
   await expect(page.locator(".binder-tree").getByTitle("Book 1", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Import and backup", exact: true }).click();
   await page.getByLabel("Import a file").setInputFiles({
     name: "Nemeton.md",
     mimeType: "text/markdown",
@@ -813,22 +820,34 @@ test("a style report counts the book and does not change it", async ({ page }) =
   await expect(page.getByLabel("Manuscript")).toContainText("quietly");
 });
 
-test("a book font can be chosen for the export", async ({ page }) => {
+test("a page is designed, and Publish uses the design", async ({ page }) => {
   await openDesk(page);
-  await publish(page);
-  await page.getByLabel("Page size").selectOption("6x9");
-  await expect(page.getByLabel("Body font")).toHaveValue("literata");
-  await expect(page.getByLabel("Heading font")).toHaveValue("source-sans-3");
-  await page.getByLabel("Body font").selectOption("eb-garamond");
-  await expect(page.getByLabel("Body font")).toHaveValue("eb-garamond");
-});
+  await page.getByLabel("Manuscript").click();
+  await page.keyboard.insertText("The harbor was quiet.");
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("Saved")).toBeVisible();
+  await page.getByRole("button", { name: "Page Design" }).click();
+  await expect(page.getByRole("img", { name: "Page 3" })).toBeVisible();
 
-test("an interior can be chosen for the exported book", async ({ page }) => {
-  await openDesk(page);
-  await publish(page);
-  await page.getByRole("button", { name: "EPUB", exact: true }).click();
-  await page.getByLabel("Page style").selectOption("novel");
-  await expect(page.getByText("spaced scene break")).toBeVisible();
+  await page.getByRole("button", { name: "Classic novel" }).click();
+  await expect(page.getByLabel("Text font")).toHaveValue("eb-garamond");
+  await expect(page.getByText("A drop cap, centered titles")).toBeVisible();
+  const size = page.getByLabel("Text size, points");
+  await size.fill("12.5");
+  await expect(size).toBeFocused();
+  await expect(page.getByText("Your own design.")).toBeVisible();
+  await page.getByLabel("Chapter number").selectOption("chapter");
+
+  await page.getByRole("button", { name: "Ebook", exact: true }).click();
+  const ebook = page.frameLocator('iframe[title="Ebook preview"]');
+  await expect(ebook.getByRole("heading", { name: "Chapter One" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Go to Publish" }).click();
+  await expect(page.getByLabel("Page size")).toHaveValue("5.5x8.5");
+  await expect(page.getByText("Your own design")).toBeVisible();
+  await expect(page.getByText("EB Garamond")).toBeVisible();
+  await page.getByRole("button", { name: "Design the pages" }).click();
+  await expect(size).toHaveValue("12.5");
 });
 
 test("a print trim can be chosen on the book", async ({ page }) => {

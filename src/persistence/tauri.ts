@@ -20,6 +20,7 @@ import { searchableSceneText } from "@/data/sceneMeta";
 import type { RevisionFile } from "@/data/revision";
 import type { CollectionFile } from "@/data/collections";
 import type { CompileFile } from "@/data/compile";
+import type { DriveProject, DriveReport, DriveStatus } from "@/data/drive";
 import type { AutoBackupSettings, BackupFile } from "@/data/autoBackup";
 import { sqliteUrl } from "@/data/sqliteUrl";
 import type { TrashItem } from "@/data/trash";
@@ -100,6 +101,15 @@ async function refreshIndex(projectPath: string): Promise<void> {
 
 export const tauriApi: ProjectApi = {
   recent: () => invoke<RecentProject[]>("recent_projects"),
+  driveStatus: (path) => invoke<DriveStatus>("drive_status", { path }),
+  driveConnect: () => invoke<string>("drive_connect"),
+  driveDisconnect: () => invoke<void>("drive_disconnect"),
+  driveTurnOn: (path) => invoke<void>("drive_turn_on", { path }),
+  driveTurnOff: (path) => invoke<void>("drive_turn_off", { path }),
+  driveSync: (path) => invoke<DriveReport>("drive_sync", { path }),
+  driveProjects: () => invoke<DriveProject[]>("drive_projects"),
+  driveOpen: (folder, name, parentDir) => invoke<string>("drive_open", { folder, name, parentDir }),
+  phoneFolder: () => invoke<string>("phone_folder"),
   async pickDirectory() {
     const result = await open({ directory: true, multiple: false, title: "Choose a folder" });
     return typeof result === "string" ? result : null;

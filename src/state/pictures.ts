@@ -75,6 +75,12 @@ async function prepare(file: File): Promise<{ bytes: Uint8Array; name: string }>
   return { bytes: new Uint8Array(await drawn.arrayBuffer()), name: `${stem}.${kind}` };
 }
 
+/** Keeps a picture with the project, and gives back the address its text uses. */
+export async function storePicture(client: ProjectApi, path: string, file: File): Promise<string> {
+  const ready = await prepare(file);
+  return `assets/${await client.writeAsset(path, ready.name, encodeBase64(ready.bytes))}`;
+}
+
 function hasExif(bytes: Uint8Array): boolean {
   const head = String.fromCharCode(...bytes.subarray(0, 4096));
   return head.includes("Exif");
@@ -88,12 +94,9 @@ async function addPictures(editor: Editor, files: File[], at?: number) {
   if (!path) return;
   for (const file of files) {
     try {
-      const ready = await prepare(file);
-      const name = await (
-        await projectApi()
-      ).writeAsset(path, ready.name, encodeBase64(ready.bytes));
+      const src = await storePicture(await projectApi(), path, file);
       if (editor.isDestroyed) return;
-      const node = { type: "picture", attrs: { src: `assets/${name}`, alt: "", title: "" } };
+      const node = { type: "picture", attrs: { src, alt: "", title: "" } };
       const { selection, doc } = editor.state;
       const paragraph = { type: "paragraph", content: [node] };
       const spot = at === undefined ? selection.$to : doc.resolve(Math.min(at, doc.content.size));

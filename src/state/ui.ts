@@ -5,7 +5,18 @@ import { writingFontId, writingFontSize } from "@/data/writingFont";
 
 export type ThemeChoice = "system" | "light" | "dark";
 export type Section =
-  "composition" | "slate" | "plot" | "world" | "library" | "publish" | "brainstorm" | "settings";
+  | "composition"
+  | "slate"
+  | "plot"
+  | "world"
+  | "library"
+  | "design"
+  | "publish"
+  | "brainstorm"
+  | "settings";
+
+/** One group of settings, shown at a time. */
+export type SettingsPage = "writing" | "project" | "desks" | "files" | "ai" | "help";
 
 /** The focus choices made before pressing Begin. Kept for the session, not saved. */
 export interface FocusDraft {
@@ -26,6 +37,7 @@ interface UiState {
   /** 0 keeps the manuscript's current size. */
   writingSize: number;
   section: Section;
+  settingsPage: SettingsPage;
   focus: FocusSession | null;
   opening: boolean;
   report: { words: number; names: NewName[] } | null;
@@ -41,6 +53,7 @@ interface UiState {
   setWritingSize: (writingSize: number) => void;
   toggleRail: () => void;
   setSection: (section: Section) => void;
+  setSettingsPage: (settingsPage: SettingsPage) => void;
   startFocus: (session: FocusSession) => void;
   endFocus: (report: { words: number; names: NewName[] }) => void;
   dismissReport: () => void;
@@ -88,6 +101,7 @@ export const useUi = create<UiState>((set, get) => ({
   writingFont: "",
   writingSize: 0,
   section: "composition",
+  settingsPage: "writing",
   focus: null,
   opening: false,
   report: null,
@@ -146,6 +160,9 @@ export const useUi = create<UiState>((set, get) => ({
     const railHidden = !get().railHidden;
     set({ railHidden });
     persist(get());
+  },
+  setSettingsPage(settingsPage) {
+    set({ settingsPage });
   },
   setSection(section) {
     const focus = get().focus;

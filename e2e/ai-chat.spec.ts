@@ -27,6 +27,7 @@ async function openDesk(page: Page) {
 
 async function openSettings(page: Page) {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "AI", exact: true }).click();
 }
 
 async function configureVault(page: Page) {
@@ -293,6 +294,7 @@ test("Pioneer imports into a new book and previews canon fill before saving a ca
   });
   await openDesk(page);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Import and backup", exact: true }).click();
   await page.getByLabel("Import a file").setInputFiles({
     name: "Courtyard.md",
     mimeType: "text/markdown",
@@ -301,6 +303,7 @@ test("Pioneer imports into a new book and previews canon fill before saving a ca
   await page.getByLabel("Add to book").selectOption({ label: "New book" });
   await page.getByRole("button", { name: "Add to this book" }).click();
   await expect(page.getByText("Added the chapters to this book.")).toBeVisible();
+  await page.getByRole("button", { name: "AI", exact: true }).click();
   await page.getByLabel("Where AI runs").selectOption("vault");
   await page.getByLabel("Model host").selectOption("ollama");
   await page.getByLabel("Model name").fill("story");
@@ -815,14 +818,19 @@ test("a model is picked and tested, and its reply is shown as it is written", as
     ollama.release();
     await expect(thread).toContainText("Ada would keep the lamp, because");
     await expect(thread).toContainText("This reply was cut short. The model ran out of room.");
-    const chat = ollama.requests.at(-1)?.body as { options: { num_ctx: number } };
+    // The port is fixed, so a test running beside this one can reach the same stand-in.
+    const latest = () =>
+      ollama.requests
+        .filter(({ body }) => JSON.stringify(body).includes("What would Ada keep?"))
+        .at(-1)?.body;
+    const chat = latest() as { options: { num_ctx: number } };
     expect(chat.options.num_ctx).toBe(8192);
 
     await page.getByRole("button", { name: "Continue the reply" }).click();
     await expect(thread.getByText("Ada would", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Stop", exact: true }).click();
     await expect(thread).toContainText("You stopped this reply.");
-    const sent = ollama.requests.at(-1)?.body as { messages: { role: string }[] };
+    const sent = latest() as { messages: { role: string }[] };
     expect(sent.messages.map(({ role }) => role)).toEqual(["system", "user", "assistant", "user"]);
 
     await openSettings(page);

@@ -120,9 +120,29 @@ Choices the product brief left open. The shortest option that keeps data on the 
 - A capitalised word used three times in a scene, at least once in the middle of a sentence, counts as a name.
 - "Ignore here" keeps a number made from the words around the finding, on this computer. It never keeps the text.
 
+## Page design
+
+- Page Design changes the print PDF and the EPUB. A Word file stays in standard manuscript format, because that is what agents ask for.
+- The preview is drawn from the same code as the export, so what a writer sees is what prints.
+- Layout and drawing share one line grid from `layoutPrint`. They used to work the space out separately, and with a custom page height the last line of a chapter's first page could be lost.
+- A page never holds one stranded line of a paragraph at its top or foot, and a white-space scene break at a page edge prints as asterisks.
+- Ornaments are drawn paths and not characters, so they print in every typeface.
+- A designed ebook sets no fixed text size. The reader's own setting wins.
+- A book with no saved design keeps its older page style, read through `designFromInterior`.
+
+## Google Drive
+
+- Joy syncs whole files, compared by SHA-256 against what the last sync saw. Text is never merged, because a wrong merge in prose is hard to notice. When both sides changed a scene, the page here stays and the other text goes to Versions.
+- The scope is `drive.file`, so Joy sees only the files it made. There is no Joy server.
+- What a sync remembers is kept with the app and not in the project. A copied project folder must not think it was synced, or its missing files would be deleted in Drive.
+- If the project file is missing in Drive, the sync stops with a message and deletes nothing here.
+- A deletion moves a file to Drive's trash. A file deleted elsewhere that is not a scene goes to `.joy/copies` here first.
+- Open Yjs state, the index, window state and backup settings stay on each device.
+- The sign-in is kept in the password store on Windows and Mac. On Linux and phones it is a file only this user or app can read.
+
 ## Not chosen
 
 - A single binary that downloads the AI module later. That would be a network feature in the default build.
 - Storing the SQLite index in the app config directory. It would not travel with the project and could not be rebuilt from a copied folder without extra path logic.
 - Putting front matter fields inside the Yjs document. Sync would then have to merge titles and order as prose.
-- Accounts, telemetry, or a sample project with invented copyrighted text. A new project is blank.
+- Accounts or telemetry. A new project is blank. The sample book opens only when someone asks for it, and its story was written for Joy.

@@ -1,0 +1,437 @@
+//! The writer's own Google Drive. Besides the check for updates, this is the only place where
+//! the classic edition reaches the internet, and only after the writer connects an account.
+//!
+//! Joy asks for `drive.file`, which shows it the files it made and nothing else in the Drive.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use reqwest::{Client, Method, RequestBuilder, Response, StatusCode, Url};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::sync::{Listing, Remote, RemoteFile};
+use crate::error::{AppError, AppResult};
+
+pub const SIGN_IN: &str = "https://accounts.google.com/o/oauth2/v2/auth";
+pub const TOKEN: &str = "https://oauth2.googleapis.com/token";
+pub const REVOKE: &str = "https://oauth2.googleapis.com/revoke";
+pub const API: &str = "https://www.googleapis.com";
+pub const SCOPE: &str = "https://www.googleapis.com/auth/drive.file";
+
+const FOLDER: &str = "application/vnd.google-apps.folder";
+const FIELDS: &str = "id,name,parents,mimeType,sha256Checksum,appProperties";
+/// Above this, Drive wants the file and its name sent apart.
+const SMALL: usize = 4 * 1024 * 1024;
+
+#[derive(Clone)]
+pub struct Drive {
+    client: Client,
+    api: String,
+    token: String,
+    folder: String,
+    /// Folder path to its id. The project itself is "".
+    folders: BTreeMap<String, String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Item {
+    id: String,
+    name: String,
+    #[serde(default)]
+    parents: Vec<String>,
+    mime_type: String,
+    #[serde(default)]
+    sha256_checksum: String,
+    #[serde(default)]
+    app_properties: BTreeMap<String, String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Page {
+    #[serde(default)]
+    files: Vec<Item>,
+    next_page_token: Option<String>,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct Project {
+    /// Its folder in Drive.
+    pub folder: String,
+    pub name: String,
+}
+
+pub fn client() -> AppResult<Client> {
+    Client::builder()
+        .connect_timeout(Duration::from_secs(20))
+        .timeout(Duration::from_secs(180))
+        .build()
+        .map_err(offline)
+}
+
+pub fn offline(error: reqwest::Error) -> AppError {
+    AppError::new(
+        if error.is_timeout() || error.is_connect() || error.is_request() {
+            "Joy could not reach Google Drive. Your work is saved on this device, and will sync later."
+            .to_string()
+        } else {
+            format!(
+                "Google Drive gave an answer Joy could not read. {}",
+                error.without_url()
+            )
+        },
+    )
+}
+
+fn quoted(value: &str) -> String {
+    format!("'{}'", value.replace('\\', "\\\\").replace('\'', "\\'"))
+}
+
+async fn problem(response: Response) -> AppError {
+    let status = response.status();
+    let body: Value = response.json().await.unwrap_or_default();
+    let reason = body["error"]["errors"][0]["reason"].as_str().unwrap_or("");
+    let message = body["error"]["message"].as_str().unwrap_or("");
+    AppError::new(match (status.as_u16(), reason) {
+        (401, _) => "Google signed Joy out. Connect Google Drive again in Settings.".into(),
+        (404, _) => "Joy could not find this book in Google Drive. If you connected another account, turn sync off and on again to send the book there.".into(),
+        (_, "storageQuotaExceeded") => {
+            "Your Google Drive is full. Your work is saved on this device.".into()
+        }
+        _ => format!(
+            "Google Drive refused a request ({}). {message}",
+            status.as_u16()
+        ),
+    })
+}
+
+/// Asks again when Google is busy or the connection drops, which is common on a phone.
+async fn send(request: RequestBuilder) -> AppResult<Response> {
+    let mut wait = Duration::from_millis(600);
+    for attempt in 1.. {
+        let Some(copy) = request.try_clone() else {
+            return Err(AppError::new("That file could not be sent."));
+        };
+        let last = attempt == 4;
+        match copy.send().await {
+            Ok(response) => {
+                let status = response.status();
+                let busy = status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error();
+                if !busy || last {
+                    return Ok(response);
+                }
+            }
+            Err(error) if last => return Err(offline(error)),
+            Err(_) => {}
+        }
+        tokio::time::sleep(wait).await;
+        wait *= 2;
+    }
+    unreachable!()
+}
+
+async fn good(request: RequestBuilder) -> AppResult<Response> {
+    let response = send(request).await?;
+    if response.status().is_success() {
+        Ok(response)
+    } else {
+        Err(problem(response).await)
+    }
+}
+
+impl Drive {
+    pub fn new(client: Client, api: &str, token: String, folder: String) -> Self {
+        Self {
+            client,
+            api: api.into(),
+            token,
+            folders: BTreeMap::from([(String::new(), folder.clone())]),
+            folder,
+        }
+    }
+
+    fn ask(&self, method: Method, path: &str, query: &[(&str, &str)]) -> AppResult<RequestBuilder> {
+        let url = Url::parse_with_params(&format!("{}{path}", self.api), query)
+            .map_err(|_| AppError::new("That Google Drive address is not valid."))?;
+        Ok(self.client.request(method, url).bearer_auth(&self.token))
+    }
+
+    async fn find(&self, query: &str) -> AppResult<Vec<Item>> {
+        let fields = format!("nextPageToken,files({FIELDS})");
+        let mut found = Vec::new();
+        let mut page = String::new();
+        loop {
+            let mut ask = vec![
+                ("q", query),
+                ("fields", fields.as_str()),
+                ("pageSize", "1000"),
+                ("orderBy", "createdTime"),
+            ];
+            if !page.is_empty() {
+                ask.push(("pageToken", page.as_str()));
+            }
+            let answer: Page = good(self.ask(Method::GET, "/drive/v3/files", &ask)?)
+                .await?
+                .json()
+                .await
+                .map_err(offline)?;
+            found.extend(answer.files);
+            match answer.next_page_token {
+                Some(next) => page = next,
+                None => return Ok(found),
+            }
+        }
+    }
+
+    async fn make_folder(
+        &self,
+        name: &str,
+        parent: Option<&str>,
+        tags: Value,
+    ) -> AppResult<String> {
+        let mut about = json!({ "name": name, "mimeType": FOLDER, "appProperties": tags });
+        if let Some(parent) = parent {
+            about["parents"] = json!([parent]);
+        }
+        let made: Value = good(
+            self.ask(Method::POST, "/drive/v3/files", &[("fields", "id")])?
+                .json(&about),
+        )
+        .await?
+        .json()
+        .await
+        .map_err(offline)?;
+        made["id"]
+            .as_str()
+            .map(String::from)
+            .ok_or_else(|| AppError::new("Google Drive did not make the folder."))
+    }
+
+    /// The address of the account, so the writer can see which Drive this is.
+    pub async fn account(&self) -> AppResult<String> {
+        let about: Value = good(self.ask(
+            Method::GET,
+            "/drive/v3/about",
+            &[("fields", "user(emailAddress)")],
+        )?)
+        .await?
+        .json()
+        .await
+        .map_err(offline)?;
+        Ok(about["user"]["emailAddress"].as_str().unwrap_or("").into())
+    }
+
+    /// Every Joy project in this Drive, oldest first.
+    pub async fn projects(&self) -> AppResult<Vec<Project>> {
+        let found = self
+            .find("appProperties has { key='joyKind' and value='project' } and trashed=false")
+            .await?;
+        let mut seen = std::collections::BTreeSet::new();
+        Ok(found
+            .into_iter()
+            .filter(|item| {
+                let id = item.app_properties.get("joyProject").cloned();
+                seen.insert(id.unwrap_or_else(|| item.id.clone()))
+            })
+            .map(|item| Project {
+                folder: item.id,
+                name: item.name,
+            })
+            .collect())
+    }
+
+    /// The project's folder, inside one called Joy. Both are made the first time.
+    pub async fn project_folder(&self, id: &str, name: &str) -> AppResult<String> {
+        let query = format!(
+            "appProperties has {{ key='joyProject' and value={} }} and trashed=false",
+            quoted(id)
+        );
+        if let Some(found) = self.find(&query).await?.into_iter().next() {
+            return Ok(found.id);
+        }
+        let home = self
+            .find("appProperties has { key='joyKind' and value='home' } and trashed=false")
+            .await?;
+        let home = match home.into_iter().next() {
+            Some(home) => home.id,
+            None => {
+                self.make_folder("Joy", None, json!({ "joyKind": "home" }))
+                    .await?
+            }
+        };
+        self.make_folder(
+            name,
+            Some(&home),
+            json!({ "joyKind": "project", "joyProject": id }),
+        )
+        .await
+    }
+
+    async fn unchanged(&self, file: &RemoteFile) -> AppResult<bool> {
+        let path = format!("/drive/v3/files/{}", file.id);
+        let query = [("fields", "sha256Checksum,trashed")];
+        let response = send(self.ask(Method::GET, &path, &query)?).await?;
+        if response.status() == StatusCode::NOT_FOUND {
+            return Ok(false);
+        }
+        if !response.status().is_success() {
+            return Err(problem(response).await);
+        }
+        let now: Value = response.json().await.map_err(offline)?;
+        Ok(now["trashed"] != json!(true) && now["sha256Checksum"].as_str() == Some(&file.sha))
+    }
+
+    async fn put(&self, method: Method, path: &str, about: Value, bytes: Vec<u8>) -> AppResult<()> {
+        if bytes.len() > SMALL {
+            let start = self
+                .ask(
+                    method,
+                    path,
+                    &[("uploadType", "resumable"), ("fields", "id")],
+                )?
+                .json(&about);
+            let place = good(start)
+                .await?
+                .headers()
+                .get("location")
+                .and_then(|value| value.to_str().ok())
+                .map(String::from)
+                .ok_or_else(|| AppError::new("Google Drive did not take a large file."))?;
+            good(self.client.put(place).bearer_auth(&self.token).body(bytes)).await?;
+            return Ok(());
+        }
+        let edge = uuid::Uuid::new_v4().simple().to_string();
+        let mut body = format!(
+            "--{edge}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{about}\r\n--{edge}\r\nContent-Type: application/octet-stream\r\n\r\n"
+        )
+        .into_bytes();
+        body.extend(bytes);
+        body.extend(format!("\r\n--{edge}--\r\n").into_bytes());
+        good(
+            self.ask(
+                method,
+                path,
+                &[("uploadType", "multipart"), ("fields", "id")],
+            )?
+            .header(
+                "Content-Type",
+                format!("multipart/related; boundary={edge}"),
+            )
+            .body(body),
+        )
+        .await?;
+        Ok(())
+    }
+}
+
+fn split(path: &str) -> (&str, &str) {
+    path.rsplit_once('/').unwrap_or(("", path))
+}
+
+impl Remote for Drive {
+    async fn list(&mut self) -> AppResult<Listing> {
+        let mut listing = Listing::default();
+        // A folder's id to its path. One path can have two folders, if two devices made it at once.
+        let mut names = BTreeMap::from([(self.folder.clone(), String::new())]);
+        self.folders = BTreeMap::from([(String::new(), self.folder.clone())]);
+        let mut next = vec![self.folder.clone()];
+        while !next.is_empty() {
+            let mut deeper = Vec::new();
+            for group in next.chunks(30) {
+                let inside: Vec<String> = group
+                    .iter()
+                    .map(|id| format!("{} in parents", quoted(id)))
+                    .collect();
+                let query = format!("({}) and trashed=false", inside.join(" or "));
+                for item in self.find(&query).await? {
+                    let Some(dir) = item.parents.iter().find_map(|id| names.get(id)) else {
+                        continue;
+                    };
+                    let path = if dir.is_empty() {
+                        item.name
+                    } else {
+                        format!("{dir}/{}", item.name)
+                    };
+                    if item.mime_type == FOLDER {
+                        self.folders
+                            .entry(path.clone())
+                            .or_insert_with(|| item.id.clone());
+                        names.insert(item.id.clone(), path);
+                        deeper.push(item.id);
+                        continue;
+                    }
+                    let file = RemoteFile {
+                        id: item.id,
+                        sha: item.sha256_checksum,
+                    };
+                    if listing.files.contains_key(&path) {
+                        listing.doubles.push((path, file));
+                    } else {
+                        listing.files.insert(path, file);
+                    }
+                }
+            }
+            next = deeper;
+        }
+        Ok(listing)
+    }
+
+    async fn download(&self, file: &RemoteFile) -> AppResult<Vec<u8>> {
+        let path = format!("/drive/v3/files/{}", file.id);
+        let response = good(self.ask(Method::GET, &path, &[("alt", "media")])?).await?;
+        Ok(response.bytes().await.map_err(offline)?.to_vec())
+    }
+
+    async fn make_folders(&mut self, paths: &[String]) -> AppResult<()> {
+        for path in paths {
+            let mut dir = String::new();
+            for part in split(path).0.split('/').filter(|part| !part.is_empty()) {
+                let parent = self.folders[&dir].clone();
+                if !dir.is_empty() {
+                    dir.push('/');
+                }
+                dir.push_str(part);
+                if !self.folders.contains_key(&dir) {
+                    let id = self.make_folder(part, Some(&parent), json!({})).await?;
+                    self.folders.insert(dir.clone(), id);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    async fn create(&self, path: &str, bytes: Vec<u8>) -> AppResult<()> {
+        let (dir, name) = split(path);
+        let about = json!({ "name": name, "parents": [self.folders[dir]] });
+        self.put(Method::POST, "/upload/drive/v3/files", about, bytes)
+            .await
+    }
+
+    async fn replace(&self, old: &RemoteFile, bytes: Vec<u8>) -> AppResult<bool> {
+        if !self.unchanged(old).await? {
+            return Ok(false);
+        }
+        let path = format!("/upload/drive/v3/files/{}", old.id);
+        self.put(Method::PATCH, &path, json!({}), bytes).await?;
+        Ok(true)
+    }
+
+    async fn trash(&self, old: &RemoteFile) -> AppResult<bool> {
+        if !self.unchanged(old).await? {
+            return Ok(false);
+        }
+        let path = format!("/drive/v3/files/{}", old.id);
+        good(
+            self.ask(Method::PATCH, &path, &[("fields", "id")])?
+                .json(&json!({ "trashed": true })),
+        )
+        .await?;
+        Ok(true)
+    }
+}
+
+#[cfg(test)]
+#[path = "google_tests.rs"]
+mod tests;

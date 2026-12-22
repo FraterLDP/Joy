@@ -24,6 +24,9 @@ const NETWORK = [
   /https?:\/\/(?!www\.w3\.org\/|www\.idpf\.org\/|purl\.org\/dc\/)/,
 ];
 
+/** Google Drive sync, which runs only after the writer connects an account. */
+const DRIVE = path.join(root, "src-tauri/src/drive");
+
 describe("classic offline", () => {
   it("has no network call in the classic sources", () => {
     const hits: string[] = [];
@@ -31,11 +34,26 @@ describe("classic offline", () => {
       ...filesUnder(path.join(root, "src")),
       ...filesUnder(path.join(root, "src-tauri/src")),
     ]) {
+      if (file.startsWith(DRIVE)) continue;
       const text = readFileSync(file, "utf8");
       for (const pattern of NETWORK) {
         if (pattern.test(text)) hits.push(`${path.relative(root, file)} matches ${pattern}`);
       }
     }
     expect(hits).toEqual([]);
+  });
+
+  it("reaches nothing but Google from the Drive sync", () => {
+    const hosts = new Set<string>();
+    for (const file of filesUnder(DRIVE)) {
+      const text = readFileSync(file, "utf8");
+      for (const found of text.matchAll(/https?:\/\/([^/"\s{:]+)/g)) hosts.add(found[1]);
+    }
+    expect([...hosts].sort()).toEqual([
+      "127.0.0.1",
+      "accounts.google.com",
+      "oauth2.googleapis.com",
+      "www.googleapis.com",
+    ]);
   });
 });

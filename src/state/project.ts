@@ -2,8 +2,14 @@ import { create } from "zustand";
 import { normalizeDictionary } from "@/data/proofread";
 import { normalizeName, proposalsFromReading } from "@/data/canonFill";
 import { readManuscript } from "@/data/extract";
-import { addImportedChapters, mergeNodes, type ImportTarget } from "@/data/importTarget";
+import {
+  addImportedChapters,
+  lostPicturesNote,
+  mergeNodes,
+  type ImportTarget,
+} from "@/data/importTarget";
 import type { ImportedChapter } from "@/data/importText";
+import type { PlotBoard } from "@/data/plot";
 import type { ScrivenerProject } from "@/data/scrivener";
 import { sessionDelta, countWords } from "@/data/words";
 import { emptyHistory, recordWords, todayKey, type WritingHistory } from "@/data/history";
@@ -58,7 +64,7 @@ interface ProjectState {
   setNodes: (nodes: NodeMeta[]) => void;
   loadRecent: () => Promise<void>;
   /** With a manuscript, the book is filled before it opens, and opens at its first page. */
-  createProject: (name: string, manuscript?: NewManuscript) => Promise<void>;
+  createProject: (name: string, manuscript?: NewManuscript, folder?: string) => Promise<void>;
   /** Adds chapters to a book and makes their first scene the open one. */
   importChapters: (target: ImportTarget, chapters: ImportedChapter[]) => Promise<boolean>;
   openProject: (path?: string) => Promise<void>;
@@ -188,11 +194,11 @@ export const useProject = create<ProjectState>((set, get) => ({
       set({ error: errorMessage(error) });
     }
   },
-  async createProject(name, manuscript) {
+  async createProject(name, manuscript, folder) {
     set({ busy: true, error: null });
     try {
       const client = await api();
-      const parent = await client.pickDirectory();
+      const parent = folder ?? (await client.pickDirectory());
       if (!parent) {
         set({ busy: false });
         return;
@@ -201,7 +207,9 @@ export const useProject = create<ProjectState>((set, get) => ({
       let failure: string | null = null;
       if (manuscript) {
         try {
-          created = await fillNewProject(client, created, manuscript);
+          const filled = await fillNewProject(client, created, manuscript);
+          created = filled.project;
+          failure = lostPicturesNote(filled.lostPictures);
         } catch (error) {
           // The folder is there and may hold some of the book, so it still opens.
           failure = `The import stopped early. ${errorMessage(error)}`;
@@ -237,7 +245,15 @@ export const useProject = create<ProjectState>((set, get) => ({
     await flushEditor();
     const client = await api();
     try {
-      const added = await addImportedChapters(client, opened.path, target, chapters, opened.nodes);
+      const { storePicture } = await import("@/state/pictures");
+      const added = await addImportedChapters(
+        client,
+        opened.path,
+        target,
+        chapters,
+        opened.nodes,
+        (file) => storePicture(client, opened.path, file),
+      );
       const nodes = mergeNodes(opened.nodes, added.nodes);
       const scene = added.firstSceneId
         ? await client.readScene(opened.path, added.firstSceneId)
@@ -255,6 +271,7 @@ export const useProject = create<ProjectState>((set, get) => ({
         baselines: scene ? withSceneBaseline(baselines, scene, nodes) : baselines,
         liveWords: nodes.find((node) => node.id === scene?.id)?.wordCount ?? 0,
         busy: false,
+        error: lostPicturesNote(added.lostPictures),
       });
       await refreshDesks(opened.path);
       return true;
@@ -887,6 +904,8 @@ export const useProject = create<ProjectState>((set, get) => ({
 export interface NewManuscript extends Partial<Pick<ScrivenerProject, "library" | "entries">> {
   title: string;
   chapters: ImportedChapter[];
+  /** Makes the plot board once the chapters and scenes have their places. */
+  board?: (nodes: NodeMeta[]) => PlotBoard;
 }
 
 /** Puts a manuscript into a new project, and leaves the names it found for World to review. */
@@ -894,9 +913,10 @@ async function fillNewProject(
   client: ProjectApi,
   created: OpenedProject,
   manuscript: NewManuscript,
-): Promise<OpenedProject> {
+): Promise<{ project: OpenedProject; lostPictures: number }> {
   const book = created.nodes.find((node) => node.kind === "book");
-  if (!book) return created;
+  if (!book) return { project: created, lostPictures: 0 };
+  const { storePicture } = await import("@/state/pictures");
   const renamed = await client.renameNode(created.path, book.id, manuscript.title);
   const added = await addImportedChapters(
     client,
@@ -904,12 +924,14 @@ async function fillNewProject(
     { kind: "book", bookId: book.id },
     manuscript.chapters,
     created.nodes,
+    (file) => storePicture(client, created.path, file),
   );
   if (added.firstSceneId) {
     await client.updateProject(created.path, { lastSceneId: added.firstSceneId });
   }
   const reading = readManuscript(manuscript.chapters.filter((chapter) => !chapter.frontMatter));
   for (const doc of manuscript.library ?? []) await client.createLibraryDoc(created.path, doc);
+  if (manuscript.board) await client.writeBoard(created.path, manuscript.board(added.nodes));
   const known = new Set<string>();
   for (const { entryType, title, body } of manuscript.entries ?? []) {
     const now = new Date().toISOString();
@@ -935,9 +957,12 @@ async function fillNewProject(
     links: reading.links,
   });
   return {
-    ...created,
-    nodes: mergeNodes(created.nodes, [renamed, ...added.nodes]),
-    lastSceneId: added.firstSceneId ?? created.lastSceneId,
+    project: {
+      ...created,
+      nodes: mergeNodes(created.nodes, [renamed, ...added.nodes]),
+      lastSceneId: added.firstSceneId ?? created.lastSceneId,
+    },
+    lostPictures: added.lostPictures,
   };
 }
 

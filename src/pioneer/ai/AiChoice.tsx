@@ -5,6 +5,7 @@ import { useUi } from "@/state/ui";
 import { withPrivacy } from "./ModelSetup";
 
 export function openAiSettings() {
+  useUi.getState().setSettingsPage("ai");
   useUi.getState().setSection("settings");
   requestAnimationFrame(() => {
     const section = document.getElementById("ai-settings");

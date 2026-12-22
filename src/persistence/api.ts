@@ -1,3 +1,4 @@
+import type { DriveProject, DriveReport, DriveStatus } from "@/data/drive";
 import type { TrashItem } from "@/data/trash";
 import type {
   BookExport,
@@ -34,6 +35,20 @@ import type {
   WorldBundle,
 } from "@/data/worldTypes";
 
+/** The writer's own Google Drive. See `src-tauri/src/drive`. */
+export interface DriveApi {
+  driveStatus(path: string | null): Promise<DriveStatus>;
+  /** Opens the browser to sign in, and gives back the account's address. */
+  driveConnect(): Promise<string>;
+  driveDisconnect(): Promise<void>;
+  driveTurnOn(path: string): Promise<void>;
+  driveTurnOff(path: string): Promise<void>;
+  driveSync(path: string): Promise<DriveReport>;
+  driveProjects(): Promise<DriveProject[]>;
+  /** Copies a project from Drive into a folder here, and gives back where it is. */
+  driveOpen(folder: string, name: string, parentDir: string): Promise<string>;
+}
+
 export interface ProjectUpdate {
   name?: string;
   features?: Manifest["features"];
@@ -44,11 +59,13 @@ export interface ProjectUpdate {
   spelling?: Manifest["spelling"];
 }
 
-export interface ProjectApi {
+export interface ProjectApi extends DriveApi {
   /** The files of a Scrivener project the writer picks, or null when they pick nothing. */
   pickScrivener(): Promise<ProjectFiles | null>;
   recent(): Promise<RecentProject[]>;
   pickDirectory(): Promise<string | null>;
+  /** Where the phone app keeps its projects. */
+  phoneFolder(): Promise<string>;
   pickSave(defaultName: string): Promise<string | null>;
   createProject(parentDir: string, name: string): Promise<OpenedProject>;
   openProject(path: string): Promise<OpenedProject>;

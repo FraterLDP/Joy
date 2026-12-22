@@ -1,0 +1,110 @@
+name: Phone app
+
+on:
+  pull_request:
+    paths:
+      [
+        "src-tauri/**",
+        "src/mobile/**",
+        "package-lock.json",
+        "scripts/run-tauri.mjs",
+        ".github/workflows/phone.yml",
+      ]
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Without these the app is built with no Google Drive sync. See docs/GOOGLE_DRIVE.md.
+  JOY_GOOGLE_CLIENT_ID: ${{ vars.JOY_GOOGLE_CLIENT_ID }}
+  JOY_GOOGLE_CLIENT_SECRET: ${{ secrets.JOY_GOOGLE_CLIENT_SECRET }}
+
+jobs:
+  android:
+    name: Android app
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - run: npm ci
+      - run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      # A debug build signs itself, so it can be installed on a phone without a store account.
+      - run: npm run build:android -- --target aarch64 --target x86_64 --apk --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: joy-android-test
+          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and open Joy on an Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash scripts/android-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: joy-android-screens
+          path: phone-screens
+          if-no-files-found: ignore
+
+  ios:
+    name: iPhone app (simulator)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim
+      - run: npm ci
+      - run: npm run tauri ios init -- --ci
+      - run: npm run build:ios -- --target aarch64-sim --debug
+      - name: Install and open Joy on an iPhone simulator
+        run: |
+          device=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; print(next(d["udid"] for group in json.load(sys.stdin)["devices"].values() for d in group if d["name"].startswith("iPhone")))')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          app=$(find src-tauri/gen/apple ~/Library/Developer/Xcode/DerivedData -name Joy.app -type d | head -1)
+          xcrun simctl install "$device" "$app"
+          xcrun simctl launch "$device" app.joy.writer
+          sleep 15
+          mkdir -p phone-screens
+          xcrun simctl io "$device" screenshot phone-screens/iphone.png
+          xcrun simctl spawn "$device" launchctl list | grep app.joy.writer
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: joy-iphone-screens
+          path: phone-screens
+          if-no-files-found: ignore

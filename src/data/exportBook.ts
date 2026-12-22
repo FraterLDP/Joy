@@ -2,6 +2,7 @@ import fontkit from "@pdf-lib/fontkit";
 import {
   degrees,
   PDFDocument,
+  rgb,
   popGraphicsState,
   pushGraphicsState,
   setLineWidth,
@@ -28,8 +29,24 @@ import {
 } from "docx";
 import { bookFontData, bookFontPackage, type BookFontFace } from "./bookFonts";
 import { matterFrom, type BookCompile } from "./compile";
-import { interiorStyle } from "./interior";
-import { layoutPrint, type PrintBox, type PrintLine } from "./printBook";
+import {
+  chapterHeading,
+  countChapters,
+  dropCapOf,
+  leadLength,
+  ornamentPath,
+  ornamentSvg,
+  type BookDesign,
+  type OrnamentId,
+} from "./bookDesign";
+import {
+  designFor,
+  layoutPrint,
+  markFor,
+  type PrintBox,
+  type PrintLayout,
+  type PrintLine,
+} from "./printBook";
 import { pictureMime, printedSize, type Picture, type Pictures } from "./pictures";
 import { plainProse, readProse, runsText, sliceRuns, type ProseRun } from "./manuscriptText";
 import type { BookExport, MarginNote } from "./types";
@@ -69,6 +86,8 @@ export interface ManuscriptOptions {
   };
   /** Plain interior for the EPUB and the print PDF. Omitted means Plain. */
   interior?: "plain" | "novel" | "compact" | "large";
+  /** The whole look of the pages. Takes the place of `interior`. */
+  design?: BookDesign;
   /**
    * Body face for the print PDF and the EPUB. Omitted means Literata.
    * The manuscript page (no trim) stays the monospace proof face.
@@ -161,6 +180,7 @@ export function optionsFor(book: BookCompile): ManuscriptOptions {
     sceneBreakMark: book.sceneBreakMark,
     matter: matterFrom(book),
     interior: book.interior || "plain",
+    design: book.design,
     bodyFont: book.bodyFont,
     headingFont: book.headingFont,
     print: book.trim
@@ -482,27 +502,42 @@ function wordRuns(runs: ProseRun[]): TextRun[] {
 }
 
 /** Book CSS lives inside the EPUB, not in the app. Kept plain on purpose. */
-function epubCss(
-  style: ReturnType<typeof interiorStyle>,
-  bodyName: string,
-  bodyGeneric: string,
-  headingName: string,
-  headingGeneric: string,
-  fontRules: string,
-): string {
+function epubCss(options: ManuscriptOptions, fonts: ReturnType<typeof bookFontPackage>): string {
+  const design = designFor(options);
+  const { body, heading } = fonts;
+  // A designed ebook leaves the size to the reader, and sets everything else against it.
+  const own = options.design !== undefined;
+  const title = own
+    ? `${(design.titleSize / design.bodySize).toFixed(2)}em`
+    : `${design.titleSize}pt`;
+  const spaced = design.paragraphs === "space";
+  const drop = { top: 0, some: 12, deep: 25 }[design.titleDrop];
+  const weight = design.titleFace === "bold" ? 700 : "normal";
+  const slant = design.titleFace === "italic" ? "italic" : "normal";
   return [
-    fontRules,
-    `body { font-family: "${bodyName}", ${bodyGeneric}; font-size: ${style.bodySize}pt; line-height: ${(style.leading / style.bodySize).toFixed(2)}; margin: 5%; }`,
-    `h1, h2 { font-family: "${headingName}", ${headingGeneric}; font-weight: normal; text-align: center; }`,
-    `h1 { font-size: ${style.titleSize}pt; }`,
-    `h2 { font-size: ${style.bodySize}pt; }`,
+    fonts.rules,
+    `body { font-family: "${body.name}", ${body.generic}; font-size: ${own ? "1em" : `${design.bodySize}pt`}; line-height: ${design.spacing.toFixed(2)}; margin: 5%; }`,
+    `h1, h2, p.number, p.by { font-family: "${heading.name}", ${heading.generic}; }`,
+    `h1, h2 { font-weight: ${weight}; font-style: ${slant}; line-height: 1.2; text-align: center; }`,
+    `h1 { font-size: ${title}; margin: 1em 0 1.6em; }`,
+    `h2 { font-size: ${own ? "1em" : `${design.bodySize}pt`}; }`,
+    `div.opening { margin: ${drop}% 0 1.6em; text-align: ${design.titleAlign}; }`,
+    `div.opening h1 { margin: 0; text-align: ${design.titleAlign};${design.titleCase === "upper" ? " text-transform: uppercase;" : ""} }`,
+    "div.opening p { text-indent: 0; }",
+    "div.opening p.number { margin-bottom: 0.4em; }",
+    "div.opening img { margin-top: 0.8em; }",
     "em { font-style: italic; }",
     "strong { font-weight: 700; }",
+    `p { margin: ${spaced ? "0 0 0.8em" : "0"}; text-indent: ${spaced ? "0" : "1.4em"}; text-align: ${design.align}; }`,
     "p.by, p.break { text-align: center; }",
-    "p { margin: 0; text-indent: 1.4em; }",
-    "p.by, p.break, p.first, p.item, h1 + p, h2 + p, h3 + p, p.break + p { text-indent: 0; }",
+    "p.by, p.break, p.first, p.item, h1 + p, h2 + p, h3 + p, p.break + p, div.opening + p { text-indent: 0; }",
     "p.break { margin: 1.4em 0; }",
+    "p.break img { width: 7.5em; height: 1em; }",
+    "p.space { margin: 0; height: 1.6em; }",
     "p.item { margin-left: 1.4em; }",
+    "span.drop { float: left; font-size: 3.4em; line-height: 0.8; padding: 0.06em 0.06em 0 0; }",
+    "div.centered { margin-top: 25%; }",
+    "div.centered p { text-align: center; text-indent: 0; }",
     "div.picture { margin: 1.4em 0; text-align: center; }",
     "div.picture img { max-width: 100%; max-height: 95vh; }",
     "div.picture + p { text-indent: 0; }",
@@ -510,6 +545,47 @@ function epubCss(
     "blockquote { margin: 1em 1.4em; }",
     "nav ol { list-style: none; padding: 0; }",
   ].join("\n");
+}
+
+/** What stands between two scenes, as a whole paragraph of the ebook. */
+function epubBreak(design: BookDesign, mark: string): string {
+  if (design.sceneBreak === "mark") return `<p class="break">${escapeXml(mark)}</p>`;
+  // An e-reader may drop an empty line, so the space is a real paragraph.
+  if (design.sceneBreak === "space") return `<p class="break space">\u00a0</p>`;
+  return `<p class="break"><img src="ornament-${design.sceneBreak}.svg" alt="* * *"/></p>`;
+}
+
+function epubOpening(design: BookDesign, title: string, number: number | null): string {
+  const heading = chapterHeading(design, title, number);
+  const main = heading.title || heading.number;
+  if (!main.trim()) return "";
+  const above = heading.title ? heading.number : "";
+  return [
+    `<div class="opening">`,
+    above ? `<p class="number">${escapeXml(above)}</p>` : "",
+    `<h1>${escapeXml(main)}</h1>`,
+    design.titleRule ? `<p><img src="ornament-line.svg" alt=""/></p>` : "",
+    "</div>",
+  ].join("");
+}
+
+/** The first paragraph of a chapter, with its drop cap or capitals. */
+function epubLead(design: BookDesign, runs: ProseRun[]): string {
+  const text = runsText(runs);
+  if (design.firstLine === "dropcap") {
+    const letter = dropCapOf(text);
+    if (!letter) return inlineHtml(runs);
+    return `<span class="drop">${escapeXml(letter)}</span>${inlineHtml(sliceRuns(runs, letter.length, text.length))}`;
+  }
+  if (design.firstLine === "caps") {
+    const lead = leadLength(text);
+    const capitals = sliceRuns(runs, 0, lead).map((run) => ({
+      ...run,
+      text: run.text.toUpperCase(),
+    }));
+    return inlineHtml([...capitals, ...sliceRuns(runs, lead, text.length)]);
+  }
+  return inlineHtml(runs);
 }
 
 interface EpubDoc {
@@ -521,15 +597,54 @@ interface EpubDoc {
   inToc: boolean;
 }
 
+interface BookFile {
+  name: string;
+  data: Uint8Array;
+}
+
 export function bookToEpub(
   book: BookExport,
   options: ManuscriptOptions = defaultManuscript,
 ): Uint8Array {
+  return zipStored(epubFiles(book, options));
+}
+
+/** One chapter of the ebook as a page of its own, with its type and pictures inside it. */
+export function epubChapter(book: BookExport, options: ManuscriptOptions, chapter = 0): string {
+  const files = new Map(epubFiles(book, options).map((file) => [file.name, file.data]));
+  const read = (name: string) => new TextDecoder().decode(files.get(`OEBPS/${name}`));
+  const inline = (href: string) => {
+    const data = files.get(`OEBPS/${href}`);
+    if (!data) return href;
+    const end = href.split(".").pop() ?? "";
+    const type = { svg: "image/svg+xml", jpg: "image/jpeg", woff: "font/woff" }[end];
+    let binary = "";
+    for (let at = 0; at < data.length; at += 8192) {
+      binary += String.fromCharCode(...data.subarray(at, at + 8192));
+    }
+    return `data:${type ?? `image/${end}`};base64,${btoa(binary)}`;
+  };
+  const css = read("style.css").replace(
+    /url\("([^"]+)"\)/gu,
+    (_, href: string) => `url("${inline(href)}")`,
+  );
+  return read(`chapter-${chapter + 1}.xhtml`)
+    .replace(/<link [^>]*>/u, () => `<style>${css}</style>`)
+    .replace(/(<img src=")([^"]+)/gu, (_, start: string, href: string) => start + inline(href));
+}
+
+function epubFiles(book: BookExport, options: ManuscriptOptions): BookFile[] {
   const title = escapeXml(book.title);
   const author = options.penName.trim();
-  const style = interiorStyle(options.interior);
+  const design = designFor(options);
   const fonts = bookFontPackage(options.bodyFont, options.headingFont);
-  const mark = escapeXml(style.sceneBreak || options.sceneBreakMark?.trim() || "#");
+  const mark = epubBreak(design, markFor(options));
+  const ornaments = new Set<OrnamentId>();
+  if (design.titleRule) ornaments.add("line");
+  if (design.sceneBreak !== "mark" && design.sceneBreak !== "space") {
+    ornaments.add(design.sceneBreak);
+  }
+  const numbers = countChapters(book.chapters.map((chapter) => chapter.title));
   const docs: EpubDoc[] = [];
   const pictures = book.pictures ?? {};
 
@@ -566,25 +681,36 @@ export function bookToEpub(
       id: page.id,
       href: page.href,
       title: page.title,
-      html: xhtmlPage(page.title, page.type, proseHtml(text, mark, page.title)),
-      inToc: true,
+      html: xhtmlPage(
+        page.title,
+        page.type,
+        page.id === "dedication"
+          ? `<div class="centered">${proseHtml(text, mark)}</div>`
+          : proseHtml(text, mark, page.title),
+      ),
+      inToc: page.id !== "dedication",
     });
   }
 
   const tocDocs: EpubDoc[] = [];
   book.chapters.forEach((chapter, index) => {
     const n = index + 1;
-    const heading = options.chapterHeadings ? `<h1>${escapeXml(chapter.title)}</h1>` : "";
+    const heading = options.chapterHeadings
+      ? epubOpening(design, chapter.title, numbers[index] ?? null)
+      : "";
+    let opens = design.firstLine !== "plain";
     const synopsis = options.synopses ? proseHtml(chapter.synopsis, mark) : "";
     const scenes = chapter.scenes
       .map((scene, sceneIndex) => {
         const bits: string[] = [];
         if (options.sceneBreaks) {
-          if (sceneIndex > 0) bits.push(`<p class="break">${mark}</p>`);
+          if (sceneIndex > 0) bits.push(mark);
         } else if (scene.title.trim()) {
           bits.push(`<h2>${escapeXml(scene.title)}</h2>`);
         }
-        bits.push(proseHtml(scene.body, mark, undefined, pictures));
+        const lead = opens ? (runs: ProseRun[]) => epubLead(design, runs) : undefined;
+        bits.push(proseHtml(scene.body, mark, undefined, pictures, lead));
+        if (scene.body.trim()) opens = false;
         return bits.join("\n");
       })
       .join("\n");
@@ -668,6 +794,9 @@ export function bookToEpub(
     ...fonts.files.map(
       (file) => `<item id="${file.id}" href="${file.href}" media-type="${file.mediaType}"/>`,
     ),
+    ...[...ornaments].map(
+      (id) => `<item id="ornament-${id}" href="ornament-${id}.svg" media-type="image/svg+xml"/>`,
+    ),
     ...Object.entries(pictures).map(
       ([src, picture], index) =>
         `<item id="picture-${index + 1}" href="${src}" media-type="${pictureMime(picture)}"/>`,
@@ -691,32 +820,35 @@ export function bookToEpub(
     { name: "OEBPS/content.opf", data: textBytes(opf) },
     {
       name: "OEBPS/style.css",
-      data: textBytes(
-        epubCss(
-          style,
-          fonts.body.name,
-          fonts.body.generic,
-          fonts.heading.name,
-          fonts.heading.generic,
-          fonts.rules,
-        ),
-      ),
+      data: textBytes(epubCss(options, fonts)),
     },
     ...fonts.files.map((file) => ({ name: `OEBPS/${file.href}`, data: file.bytes })),
+    ...[...ornaments].map((id) => ({
+      name: `OEBPS/ornament-${id}.svg`,
+      data: textBytes(ornamentSvg(id)),
+    })),
     ...Object.entries(pictures).map(([src, picture]) => ({
       name: `OEBPS/${src}`,
       data: picture.bytes,
     })),
     ...spine.map((doc) => ({ name: `OEBPS/${doc.href}`, data: textBytes(doc.html) })),
   ];
-  return zipStored(files);
+  return files;
 }
 
-/** `mark` is already escaped. It stands where the writer broke a scene inside the text. */
-function proseHtml(text: string, mark: string, heading?: string, pictures: Pictures = {}): string {
+/** `mark` is a whole paragraph. It stands where the writer broke a scene inside the text. */
+function proseHtml(
+  text: string,
+  mark: string,
+  heading?: string,
+  pictures: Pictures = {},
+  /** Writes the first paragraph, when it opens a chapter. */
+  lead?: (runs: ProseRun[]) => string,
+): string {
   const parts: string[] = [];
   if (heading) parts.push(`<h1>${escapeXml(heading)}</h1>`);
   let quoting = false;
+  let first = lead;
   for (const block of readProse(text)) {
     if (quoting !== (block.kind === "quote")) {
       quoting = !quoting;
@@ -730,11 +862,12 @@ function proseHtml(text: string, mark: string, heading?: string, pictures: Pictu
           ? `<div class="picture"><img src="${src}" alt="${escapeXml(alt)}"/></div>`
           : `<p class="break">[Picture: ${escapeXml(alt || "missing")}]</p>`,
       );
-    } else if (block.kind === "rule") parts.push(`<p class="break">${mark}</p>`);
+    } else if (block.kind === "rule") parts.push(mark);
     else if (block.kind === "heading") parts.push(`<h3>${html}</h3>`);
     else if (block.kind === "item")
       parts.push(`<p class="item">${block.marker ? `${block.marker} ` : ""}${html}</p>`);
-    else parts.push(`<p>${html}</p>`);
+    else parts.push(`<p>${first ? first(block.runs) : html}</p>`);
+    if (block.kind !== "rule" && !block.image) first = undefined;
   }
   if (quoting) parts.push("</blockquote>");
   return parts.join("\n");
@@ -760,6 +893,8 @@ function xhtmlPage(title: string, epubType: string, body: string): string {
 export async function bookToPdf(
   book: BookExport,
   options: ManuscriptOptions = defaultManuscript,
+  /** Hears where every page went, for a preview. Only a print page has a layout. */
+  onLayout?: (layout: PrintLayout) => void,
 ): Promise<Uint8Array> {
   const document = await PDFDocument.create();
   document.setTitle(book.title);
@@ -768,12 +903,14 @@ export async function bookToPdf(
   if (options.print?.trim) {
     const body = await embedFamily(document, options.bodyFont, "literata");
     const heading = await embedFamily(document, options.headingFont, "source-sans-3");
-    const measure = (text: string, size: number, run?: ProseRun) =>
-      faceFor(body, run ?? { text, bold: false, italic: false }, false).widthOfTextAtSize(
-        text,
-        size,
-      );
+    const measure = (text: string, size: number, run?: ProseRun, title?: boolean) =>
+      faceFor(
+        title ? heading : body,
+        run ?? { text, bold: false, italic: false },
+      ).widthOfTextAtSize(text, size);
+    const design = designFor(options);
     const layout = layoutPrint(book, options, measure);
+    onLayout?.(layout);
     const drawn = new Map<string, PDFImage>();
     for (const [src, picture] of Object.entries(book.pictures ?? {})) {
       if (picture.type === "png") drawn.set(src, await document.embedPng(picture.bytes));
@@ -784,24 +921,33 @@ export async function bookToPdf(
     for (const [index, sheet] of layout.sheets.entries()) {
       const page = document.addPage([layout.pageWidth, layout.pageHeight]);
       const box = (index + 1) % 2 === 1 ? layout.recto : layout.verso;
+      const recto = (index + 1) % 2 === 1;
+      const small = (text: string, y: number, align: "left" | "center" | "right") => {
+        assertGlyphs(text, heading.chars.get(heading.regular)!);
+        const width = headingMeasure(text, 9);
+        const x =
+          align === "left"
+            ? box.left
+            : align === "right"
+              ? box.right - width
+              : (box.left + box.right - width) / 2;
+        page.drawText(text, { x, y, font: heading.regular, size: 9 });
+      };
+      const outside = recto ? "right" : "left";
       if (sheet.header) {
-        const header = fit(sheet.header, 9, box.right - box.left, headingMeasure);
-        assertGlyphs(header, heading.chars.get(heading.regular)!);
-        page.drawText(header, { x: box.left, y: box.top - 10, font: heading.regular, size: 9 });
+        // A page number at the top takes the outer corner, and the header the inner one.
+        const beside = design.folio === "top";
+        const room = box.right - box.left - (beside ? 36 : 0);
+        const header = fit(sheet.header, 9, room, headingMeasure);
+        small(header, box.top - 9, beside ? (recto ? "left" : "right") : "center");
       }
       if (sheet.number !== null) {
-        const folio = String(sheet.number);
-        const folioWidth = heading.regular.widthOfTextAtSize(folio, 9);
-        assertGlyphs(folio, heading.chars.get(heading.regular)!);
-        page.drawText(folio, {
-          x: (box.left + box.right - folioWidth) / 2,
-          y: box.bottom + 2,
-          font: heading.regular,
-          size: 9,
-        });
+        const top = design.folio === "top";
+        const align = design.folio === "center" ? "center" : outside;
+        small(String(sheet.number), top ? box.top - 9 : box.bottom + 2, align);
       }
-      const leading = interiorStyle(options.interior).leading;
-      const start = box.top - (sheet.kind === "text" ? leading + 12 : leading);
+      const { leading } = layout;
+      const start = box.top - layout.firstLine;
       sheet.lines.forEach((line, row) => {
         const y = start - leading * row;
         const image = line.picture && drawn.get(line.picture.src);
@@ -812,8 +958,21 @@ export async function bookToPdf(
           page.drawImage(image, { x, y: y + leading * 0.75 - slack - height, width, height });
           return;
         }
-        if (!line.text || y < box.bottom + 16) return;
-        drawBookLine(page, line, y, box, body, heading);
+        if (line.ornament) {
+          drawOrnament(page, line, y, box);
+          return;
+        }
+        if (line.drop) {
+          const { text, size, rows, run } = line.drop;
+          const font = faceFor(body, run);
+          assertGlyphs(text, body.chars.get(font)!);
+          page.drawText(text, { x: box.left, y: y - leading * (rows - 1), font, size });
+        }
+        if (line.end) {
+          const width = body.regular.widthOfTextAtSize(line.end, line.size);
+          page.drawText(line.end, { x: box.right - width, y, font: body.regular, size: line.size });
+        }
+        if (line.text) drawBookLine(page, line, y, box, body, heading);
       });
     }
     if (layout.sheets.length === 0) document.addPage([layout.pageWidth, layout.pageHeight]);
@@ -945,8 +1104,20 @@ async function embedFamily(
   return { regular, italic, bold, boldItalic, chars };
 }
 
-function faceFor(family: EmbeddedFamily, run: ProseRun, heading: boolean): PDFFont {
-  if (heading) return family.regular;
+function drawOrnament(page: PDFPage, line: PrintLine, y: number, box: PrintBox) {
+  const path = ornamentPath(line.ornament ?? "");
+  if (!path) return;
+  // A rule under a title at the side starts where the title does.
+  const x =
+    line.align === "left"
+      ? box.left - 36
+      : line.align === "right"
+        ? box.right - 84
+        : (box.left + box.right) / 2 - 60;
+  page.drawSvgPath(path, { x, y: y + 8 + line.size * 0.3, color: rgb(0, 0, 0) });
+}
+
+function faceFor(family: EmbeddedFamily, run: ProseRun): PDFFont {
   if (run.bold && run.italic) return family.boldItalic;
   if (run.bold) return family.bold;
   if (run.italic) return family.italic;
@@ -963,9 +1134,7 @@ function drawBookLine(
 ) {
   const family = line.role === "heading" ? heading : body;
   const runs = line.runs?.length ? line.runs : [{ text: line.text, bold: false, italic: false }];
-  const pieces = runs
-    .filter((run) => run.text)
-    .map((run) => ({ run, font: faceFor(family, run, line.role === "heading") }));
+  const pieces = runs.filter((run) => run.text).map((run) => ({ run, font: faceFor(family, run) }));
   if (pieces.length === 0) return;
   for (const { run, font } of pieces) assertGlyphs(run.text, family.chars.get(font)!);
   const width = pieces.reduce(
@@ -978,7 +1147,12 @@ function drawBookLine(
   const spread = line.justify && gaps ? Math.max(0, room - width) / gaps : 0;
   // A line too short to spread without holes in it stays ragged.
   const gap = spread > line.size * 0.6 ? 0 : spread;
-  let x = line.align === "center" ? (box.left + box.right - width) / 2 : box.left + inset;
+  let x =
+    line.align === "center"
+      ? (box.left + box.right - width) / 2
+      : line.align === "right"
+        ? box.right - width
+        : box.left + inset;
   for (const { run, font } of pieces) {
     const from = x;
     const words = gap ? run.text.split(/(?<= )/u) : [run.text];

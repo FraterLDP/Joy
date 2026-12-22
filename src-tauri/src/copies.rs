@@ -63,23 +63,25 @@ pub fn settle(root: &Path) -> AppResult<Vec<String>> {
     Ok(notices)
 }
 
-fn set_aside(root: &Path, path: &Path) -> AppResult<()> {
+/// Moves a file out of the book without losing it.
+pub fn set_aside(root: &Path, path: &Path) -> AppResult<()> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    fs::rename(path, free_name(root, &name)?)?;
+    Ok(())
+}
+
+/// A path in `.joy/copies` that holds nothing yet.
+pub fn free_name(root: &Path, name: &str) -> AppResult<PathBuf> {
     let dir = root.join(".joy/copies");
     fs::create_dir_all(&dir)?;
-    let name = path
-        .file_name()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .to_string();
-    let mut dest: PathBuf = dir.join(&name);
+    let mut dest = dir.join(name);
     for number in 2.. {
         if !dest.exists() {
             break;
         }
         dest = dir.join(format!("{number}-{name}"));
     }
-    fs::rename(path, dest)?;
-    Ok(())
+    Ok(dest)
 }
 
 #[cfg(test)]

@@ -38,13 +38,16 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Margin notes on a text range
 - [x] Optional scene synopsis, status, and labels in front matter. Older files still open, and the format version stays 1. A chapter synopsis is a planning note: export leaves it out unless "Print chapter synopses" is ticked in Publish. Search includes these fields. The margin list is a plain placeholder.
 - [x] Manuscript outline: each chapter and scene with its synopsis, word count, status, and labels, plus totals. Click to open, write a synopsis in place, and drag or use the keyboard to reorder
-- [x] Settings with a toggle for every module
+- [x] Settings with a toggle for every module, in six groups: Writing, This project, Desks, Import and backup, AI or suggestions when there are any, and Help
+- [x] A sample book to try, from the welcome screen: scenes, margin notes, a plot board, people, a place and a Library page. The story was written for Joy
+- [x] Report a problem writes a short report to copy, with what the writer typed and facts about the app. Joy sends nothing, and nothing from a book is in it
+- [x] Pictures in a Word file come in with the manuscript and are kept with the project. One that cannot be read is left out, and Joy says how many. A picture missing from an editor's returned file stays in the book
 - [x] Export a book as Markdown, DOCX, EPUB, or PDF, with local compile presets (standard manuscript, ebook, print trim) and optional dedication, copyright, acknowledgments, and about-the-author pages. Choices live in `.joy/compile.json`. The binder has no part level, so a chapter titled Part stays a chapter
 - [x] EPUB 3 for Kindle and other ebook stores: a title page, copyright, dedication, a contents document, one file per chapter, then acknowledgments, also by, and about the author when those pages have text. Scene breaks stay inside the chapter. No MOBI and no upload
 - [x] Print-ready PDF when a trim is chosen: 5×8, 5.25×8, 5.5×8.5, 6×9, or a custom size. Inside margin follows KDP's page-count table, with optional 0.125 in bleed. Chapters start on a right-hand page. Page numbers and running headers stay off chapter openings and blank pages. The chosen book font is embedded. Nothing is uploaded
 - [x] Publish desk: choose what the book is for (agent or editor, ebook, paperback), see the first pages as they will look, check, and export
 - [x] Check before export: straight quotes, double spaces, empty chapters and scenes, missing titles, a very long paragraph, images under 300 dpi or with an unknown size, and a missing copyright page. A plain checklist for KDP print, Kindle, and Apple, Kobo, and Google Play. Fix quotes and double spaces in one step, and undo it
-- [x] Three plain interiors for the EPUB and the print PDF: Plain, Novel (spaced scene break and a running header), and Compact (smaller type). They do not restyle the writing screen
+- [x] Books saved with the older page styles (Plain, Novel, Compact, Large print) keep their pages until a design is chosen
 - [x] Body and heading fonts for the print PDF and the EPUB. The default body is Literata and the default headings are Source Sans 3. DejaVu Sans Mono stays available as a proof face. The manuscript page (no trim) stays monospace. Faces are stored in the app
 - [x] The writing page can use one of those same faces, or stay on Newsreader. The choice and an optional size live on this computer, not in the book. Other screens stay as they are
 - [x] A cover size for a paperback: spine width and the full wrap, in inches, millimetres, and pixels at 300 dpi, from KDP's published paper factors. The page count can be typed or taken from the print PDF. A plain guide PDF can be saved. Nothing is uploaded
@@ -53,7 +56,6 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] A new project can start from a Scrivener project, version 2 or 3, picked as it is or zipped: chapters, scenes, italics, synopses, statuses, labels, comments, footnotes, and document notes. Research goes to the Library, and pages in folders called Characters or Places go to World. Joy lists what it cannot hold, such as pictures, and never writes to the Scrivener project
 - [x] A Word file back from an editor is reviewed one edit at a time, tracked or not, with who made it. Taken edits go into the scene and the old text stays as a snapshot. Word comments become margin notes on the words they point at, and margin notes can go out as Word comments (off unless ticked in Publish)
 - [x] Pictures in a scene: paste, drop, or View, Add a picture. They live in the project's assets folder, print at up to the page width, and go into EPUB, print PDF, Word, and the reader copy. A manuscript PDF says where each one goes. Photos from a phone are stored without the place they were taken
-- [x] Large print: 16 point pages for the print PDF
 - [x] Blurb, synopsis, and query letter pages in Publish, with the questions each one answers and the usual length
 - [x] A copy for beta readers: one HTML file that opens in a browser, loads nothing, and calls nothing. Readers comment on any paragraph, answer the writer's questions, and send back a small file. Joy puts the comments in the margins on the words they are about, with who said it, and never twice. On an iPhone the file can be read but not commented on
 - [x] Two computers, one synced folder: Joy says when the project is open elsewhere, and reads the book again when the writer comes back to the window. Unsaved words are never replaced. Joy has no server of its own, so the folder is synced by Dropbox, OneDrive, or iCloud
@@ -153,10 +155,22 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Send to a book in one click: as a draft scene (in a chosen chapter, or a new chapter called From Blank Slate), a plot card, or a canon card. The idea is copied; the session is never changed
 - [x] Pull it apart (Pioneer): the model splits a session into ideas, which land in the idea bank. Same send preview, Stop, and gates as the other AI desks: Never use AI and AI off block it, and the model never edits the session or a book. Classic has no button and no AI
 
+## Page design
+
+- [x] Page Design, a step before Publish: six looks to start from, then the page size, margins, fonts, sizes, line spacing, chapter openings, drop caps, chapter numbers, scene breaks, headers, page numbers, a contents page, and front and back pages
+- [x] A live view of facing pages as they will print, with a jump to any chapter, and a view of the ebook
+
+## Phone and Google Drive
+
+- [x] A phone app of the classic edition for Android and iPhone: Write, Book, World, Search and More. See [MOBILE.md](MOBILE.md)
+- [x] Google Drive sync, off until the writer connects an account and turns it on for a project. It runs when a project opens, after a pause in writing, on return to the app, every five minutes, and at close
+- [x] A scene written on two devices before they sync keeps both texts: one on the page and one in Versions
+- [x] Open from Google Drive on the welcome screen, to carry on with a book on another device
+
 ## Explicitly out of scope
 
-- [ ] Accounts, servers, cloud sync, co-writing, phone apps, payments
+- [ ] Joy accounts, servers, co-writing, payments
 - [ ] Social features: likes, followers, streaks, badges, gamification
 - [ ] Telemetry or analytics
 
-The file format and the Yjs sidecar are the hooks those later sync and co-writing designs will use. They are not features yet.
+The file format and the Yjs sidecar are the hooks a later co-writing design will use. It is not a feature yet.

@@ -7,9 +7,12 @@ if (!["classic", "pioneer"].includes(edition) || !["dev", "build"].includes(comm
   throw new Error("Use run-tauri.mjs classic|pioneer dev|build.");
 }
 
-const tauriArgs = [command];
+const mobile =
+  edition === "classic" && ["ios", "android"].includes(args[0]) ? args.shift() : undefined;
+const tauriArgs = mobile ? [mobile, command] : [command];
 const publicKey = process.env.JOY_UPDATER_PUBLIC_KEY?.trim();
-const signedWindowsBuild = command === "build" && process.platform === "win32" && !!publicKey;
+const signedWindowsBuild =
+  !mobile && command === "build" && process.platform === "win32" && !!publicKey;
 if (edition === "pioneer") {
   tauriArgs.push("--features", "pioneer", "--config", "src-tauri/tauri.pioneer.conf.json");
 }
@@ -40,6 +43,7 @@ const result = spawnSync(
     env: {
       ...process.env,
       JOY_EDITION: edition,
+      JOY_MOBILE_DEV: mobile && command === "dev" ? "1" : "0",
       JOY_SIGNED_UPDATES: signedWindowsBuild ? "1" : "0",
     },
   },
