@@ -806,9 +806,10 @@ export async function bookToPdf(
         const y = start - leading * row;
         const image = line.picture && drawn.get(line.picture.src);
         if (line.picture && image) {
-          const { width, height } = line.picture;
+          const { width, height, rows } = line.picture;
           const x = (box.left + box.right - width) / 2;
-          page.drawImage(image, { x, y: y + leading * 0.6 - height, width, height });
+          const slack = Math.max(0, rows * leading - height) / 2;
+          page.drawImage(image, { x, y: y + leading * 0.75 - slack - height, width, height });
           return;
         }
         if (!line.text || y < box.bottom + 16) return;
