@@ -152,6 +152,8 @@ export interface ProjectApi {
   loadCompile(path: string): Promise<CompileFile>;
   writeCompile(path: string, file: CompileFile): Promise<CompileFile>;
   /** Named lists of scenes. Missing file means none. */
+  /** Opens the computer's own dictation over the page. */
+  startDictation(): Promise<void>;
   loadRevision(path: string): Promise<RevisionFile>;
   writeRevision(path: string, file: RevisionFile): Promise<RevisionFile>;
   loadCollections(path: string): Promise<CollectionFile>;

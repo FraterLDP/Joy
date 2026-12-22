@@ -2056,6 +2056,8 @@ dependencies = [
  "chrono",
  "dunce",
  "keyring",
+ "objc2",
+ "objc2-app-kit",
  "ring",
  "serde",
  "serde_json",

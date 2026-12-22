@@ -10,6 +10,7 @@ mod commands;
 mod compile;
 mod continuity;
 mod copies;
+mod dictation;
 mod error;
 mod frontmatter;
 mod history;
@@ -131,6 +132,7 @@ pub fn run() {
             commands::write_history,
             commands::load_compile,
             commands::write_compile,
+            dictation::start_dictation,
             commands::load_revision,
             commands::write_revision,
             commands::load_collections,

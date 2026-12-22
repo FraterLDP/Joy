@@ -813,6 +813,9 @@ export const memoryApi: ProjectApi = {
   async writeContinuity(path: string, state: ContinuityState) {
     continuityMemory.set(path, structuredClone(state));
   },
+  async startDictation() {
+    throw new Error("Dictation works in the desktop app.");
+  },
   async loadRevision(path) {
     requireProject(path);
     return structuredClone(revisionMemory.get(path) ?? emptyRevision());

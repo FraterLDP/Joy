@@ -25,6 +25,8 @@ import { SceneEditor } from "./SceneEditor";
 import { SceneSynopsis } from "./SceneSynopsis";
 import { RevisionDesk } from "./RevisionDesk";
 import { flushEditor } from "@/state/editorBridge";
+import { projectApi } from "@/persistence/api";
+import { errorMessage } from "@/lib/message";
 import { ManuscriptOutline } from "./ManuscriptOutline";
 import { VersionReview } from "./VersionReview";
 import { useAiOn } from "@/state/aiOn";
@@ -365,6 +367,19 @@ export function Composition() {
                     Split view
                   </button>
                 ) : null}
+                {scene && !desk && dictationNote() ? (
+                  <button
+                    className="menu-item dictate"
+                    type="button"
+                    onClick={() => {
+                      close();
+                      void dictate();
+                    }}
+                  >
+                    Dictate
+                    <span className="hint">{dictationNote()}</span>
+                  </button>
+                ) : null}
                 {scene && !editingChapterId ? (
                   <ReadAloudItem pageText={scene.body} onDone={close} />
                 ) : null}
@@ -591,6 +606,27 @@ function siblingScenes(nodes: NodeMeta[], scene: NodeMeta): NodeMeta[] {
   return nodes
     .filter((node) => node.kind === "scene" && node.parentId === scene.parentId)
     .sort((a, b) => a.order - b.order);
+}
+
+/** Whose dictation it is, and where the voice goes. Empty where there is none to start. */
+function dictationNote(): string {
+  if (navigator.userAgent.includes("Windows")) {
+    return "Uses Windows voice typing, which sends your voice to Microsoft.";
+  }
+  if (navigator.userAgent.includes("Mac")) {
+    return "Uses your Mac's dictation. System Settings says if it stays on the Mac.";
+  }
+  return "";
+}
+
+/** The words go where the caret is, so the page has to hold it first. */
+async function dictate() {
+  document.querySelector<HTMLElement>(".manuscript")?.focus({ preventScroll: true });
+  try {
+    await (await projectApi()).startDictation();
+  } catch (error) {
+    useProject.setState({ error: errorMessage(error) });
+  }
 }
 
 /** What else the writing desk can show. Kept in one menu so the bar stays quiet. */

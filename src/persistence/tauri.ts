@@ -282,6 +282,7 @@ export const tauriApi: ProjectApi = {
     invoke<WritingHistory>("write_history", { path, history }),
   loadCompile: (path) => invoke<CompileFile>("load_compile", { path }),
   writeCompile: (path, file: CompileFile) => invoke<CompileFile>("write_compile", { path, file }),
+  startDictation: () => invoke<void>("start_dictation"),
   loadRevision: (path) => invoke<RevisionFile>("load_revision", { path }),
   writeRevision: (path, file) => invoke<RevisionFile>("write_revision", { path, file }),
   loadCollections: (path) => invoke<CollectionFile>("load_collections", { path }),

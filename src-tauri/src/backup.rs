@@ -27,7 +27,9 @@ pub fn backup_project(root: &Path, dest: &Path) -> AppResult<()> {
     }
     let mut files = Vec::new();
     let mut seen = HashSet::new();
-    collect(&root_canon, root, &mut seen, &mut files)?;
+    // Walked from the real folder. The path Joy was given may pass through a shortcut, and on
+    // Windows the real path is always spelled differently, so the two never match.
+    collect(&root_canon, &root_canon, &mut seen, &mut files)?;
     // Written under another name first, so a backup cut short never looks like a whole one.
     let mut partial = dest.as_os_str().to_owned();
     partial.push(".partial");
@@ -445,6 +447,20 @@ mod tests {
     use crate::project::create_project;
     use std::io::Read;
     use zip::ZipArchive;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_project_reached_through_a_shortcut_is_backed_up() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("real")).unwrap();
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(dir.path().join("real"), &link).unwrap();
+        let project = create_project(&link, "Linked").unwrap();
+        let dest = dir.path().join("linked.zip");
+        backup_project(Path::new(&project.path), &dest).unwrap();
+        let mut archive = ZipArchive::new(File::open(dest).unwrap()).unwrap();
+        assert!(archive.by_name("joy.project.json").is_ok());
+    }
 
     #[test]
     fn zip_contains_the_project_file_and_a_scene() {

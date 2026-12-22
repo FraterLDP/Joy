@@ -64,18 +64,22 @@ jobs:
           if-no-files-found: ignore
 
   rust:
-    name: Rust tests (${{ matrix.edition }})
-    runs-on: ubuntu-latest
+    name: Rust tests (${{ matrix.edition }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
+        # File paths behave differently on each system, and books live in files.
         include:
-          - { edition: classic, args: "" }
-          - { edition: pioneer, args: "--features pioneer" }
+          - { edition: classic, os: ubuntu-latest, args: "" }
+          - { edition: pioneer, os: ubuntu-latest, args: "--features pioneer" }
+          - { edition: pioneer, os: windows-2022, args: "--features pioneer" }
+          - { edition: classic, os: macos-15, args: "" }
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - if: runner.os == 'Linux'
+        run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
       - uses: dtolnay/rust-toolchain@stable
