@@ -37,6 +37,7 @@ export function App() {
   const toggleRail = useUi((state) => state.toggleRail);
   const opened = useProject((state) => state.opened);
   const error = useProject((state) => state.error);
+  const dismissNotice = useProject((state) => state.dismissNotice);
   const loadRecent = useProject((state) => state.loadRecent);
   const features = opened?.manifest.features;
   const projectPath = opened?.path;
@@ -155,13 +156,21 @@ export function App() {
           onToggle={toggleRail}
         />
       )}
-      <div className="main-pane">
+      <main className="main-pane">
         <FocusBar />
         {error ? (
           <p className="banner" role="alert">
             {error}
           </p>
         ) : null}
+        {opened.notices?.map((notice) => (
+          <div className="banner notice" role="status" key={notice}>
+            <p>{notice}</p>
+            <button className="texty" type="button" onClick={() => dismissNotice(notice)}>
+              OK
+            </button>
+          </div>
+        ))}
         {section === "composition" ? <Composition /> : null}
         {section === "slate" ? <SlateView /> : null}
         {section === "plot" ? <PlotView /> : null}
@@ -178,7 +187,7 @@ export function App() {
             <SettingsView />
           </Desk>
         ) : null}
-      </div>
+      </main>
       <OpeningScreen />
       <FocusReport />
     </div>

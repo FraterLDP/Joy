@@ -11,6 +11,7 @@ type Step = "choice" | "blank" | "import";
 export function Welcome() {
   const recent = useProject((state) => state.recent);
   const openProject = useProject((state) => state.openProject);
+  const restoreBackup = useProject((state) => state.restoreBackup);
   const error = useProject((state) => state.error);
   const busy = useProject((state) => state.busy);
   // Someone who has been here before sees their projects and the name field at once.
@@ -69,6 +70,16 @@ export function Welcome() {
               ))}
             </ul>
           </>
+        ) : null}
+        {step !== "import" ? (
+          <button
+            className="texty"
+            type="button"
+            disabled={busy}
+            onClick={() => void restoreBackup()}
+          >
+            Restore from a backup
+          </button>
         ) : null}
         <AppUpdates />
       </div>

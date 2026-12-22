@@ -12,7 +12,7 @@ import type {
 } from "@/data/types";
 import type { CollectionFile } from "@/data/collections";
 import type { CompileFile } from "@/data/compile";
-import type { AutoBackupSettings } from "@/data/autoBackup";
+import type { AutoBackupSettings, BackupFile } from "@/data/autoBackup";
 import type { WritingHistory } from "@/data/history";
 import type { BeatTemplate, PlotBoard } from "@/data/plot";
 import type { ContinuityState } from "@/data/continuityState";
@@ -112,6 +112,11 @@ export interface ProjectApi {
   readAutoBackup(path: string): Promise<AutoBackupSettings>;
   writeAutoBackup(path: string, settings: AutoBackupSettings): Promise<AutoBackupSettings>;
   runAutoBackup(path: string, moment: "open" | "close"): Promise<string | null>;
+  /** This project's automatic backups, newest first. */
+  listBackups(path: string): Promise<BackupFile[]>;
+  pickBackup(): Promise<string | null>;
+  /** Unpacks a backup as a new project in a folder and gives back its path. */
+  restoreBackup(zipPath: string, parentDir: string): Promise<string>;
   writeExportFile(dest: string, bytes: Uint8Array): Promise<void>;
   search(path: string, query: string): Promise<SearchHit[]>;
   rebuildIndex(path: string): Promise<void>;

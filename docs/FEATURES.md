@@ -30,7 +30,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Word count and a session word goal
 - [x] A book word target and optional deadline, and a plain count of words written each day in `.joy/history.json`. The day list is a placeholder.
 - [x] Margin notes on a text range
-- [x] Optional scene synopsis, status, and labels in front matter. Older files still open, and the format version stays 1. A chapter synopsis is the chapter's own text, which export already prints. Search includes these fields. The margin list is a plain placeholder.
+- [x] Optional scene synopsis, status, and labels in front matter. Older files still open, and the format version stays 1. A chapter synopsis is a planning note: export leaves it out unless "Print chapter synopses" is ticked in Publish. Search includes these fields. The margin list is a plain placeholder.
 - [x] Manuscript outline lists each chapter and scene with its synopsis, word count, status, and labels, plus chapter and book totals. It uses the plot outline's list.
 - [x] Settings with a toggle for every module
 - [x] Export a book as Markdown, DOCX, EPUB, or PDF, with local compile presets (standard manuscript, ebook, print trim) and optional dedication, copyright, acknowledgments, and about-the-author pages. Choices live in `.joy/compile.json`. The binder has no part level, so a chapter titled Part stays a chapter
@@ -44,7 +44,9 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] A cover size for a paperback: spine width and the full wrap, in inches, millimetres, and pixels at 300 dpi, from KDP's published paper factors. The page count can be typed or taken from the print PDF. A plain guide PDF can be saved. Nothing is uploaded
 - [x] A style report for a book: often-used words, repeated phrases, -ly adverbs, filter words, very long sentences, the share of dialogue, and a Flesch-Kincaid score, for each chapter and for the whole book. It only counts. Nothing is rewritten, and nothing leaves the computer
 - [x] Export the project folder as a zip
-- [x] Automatic local zip backups when a project opens or closes, into a chosen folder or the folder beside the project, keeping the last few
+- [x] Automatic local zip backups when a project opens and closes, on unless turned off, into a chosen folder or the folder beside the project. Joy keeps the last ten and the last one of each of the 14 most recent days, and skips a backup when nothing changed. Any backup can be restored as a second project, from Settings or the welcome screen
+- [x] Every project file is written beside the old one, flushed to disk, and swapped in, so a crash cannot leave half a file. A side file that cannot be read is copied aside before it is replaced
+- [x] A second copy of a page left by Dropbox, OneDrive, or iCloud never stops a project from opening. Its words go into the scene's Versions, the file moves to `.joy/copies`, and Joy says so. A page that cannot be read is named
 - [x] Classic and pioneer build targets, with the AI module only on pioneer. Classic shows nothing about AI
 - [x] Vitest and `cargo test` for the data layer
 - [x] ESLint and Prettier

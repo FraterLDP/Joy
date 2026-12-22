@@ -11,7 +11,7 @@ import {
 } from "@/data/library";
 import { normalizeDictionary } from "@/data/proofread";
 import { emptySuggestions, type SuggestionFile } from "@/data/suggestions";
-import { normalizeAutoBackup, type AutoBackupSettings } from "@/data/autoBackup";
+import { normalizeAutoBackup, type AutoBackupSettings, type BackupFile } from "@/data/autoBackup";
 import { emptyBoard, type BeatTemplate, type PlotBoard } from "@/data/plot";
 import { restoreParent, type TrashItem } from "@/data/trash";
 import { parseLabels, searchableSceneText } from "@/data/sceneMeta";
@@ -84,7 +84,7 @@ interface MemoryProject {
 
 const projects = new Map<string, MemoryProject>();
 const autoBackupSettings = new Map<string, AutoBackupSettings>();
-const autoBackupZips = new Map<string, string[]>();
+const autoBackupZips = new Map<string, { file: BackupFile; project: MemoryProject }[]>();
 const slateMemory = new Map<string, Map<string, SlateSession>>();
 const ideaMemory = new Map<string, IdeaBank>();
 const recent: RecentProject[] = [];
@@ -670,13 +670,30 @@ export const memoryApi: ProjectApi = {
   async runAutoBackup(path, moment) {
     const project = requireProject(path);
     const settings = normalizeAutoBackup(autoBackupSettings.get(path));
-    if (settings.when !== moment) return null;
+    if (settings.when !== moment && settings.when !== "both") return null;
     const folder = settings.folder || `${path} backups`;
-    const count = (autoBackupZips.get(path)?.length ?? 0) + 1;
-    const name = `${folder}/${project.manifest.name}-${count}.zip`;
-    const kept = [...(autoBackupZips.get(path) ?? []), name].slice(-settings.keep);
-    autoBackupZips.set(path, kept);
+    const name = `${folder}/${project.manifest.name}-${id().slice(0, 8)}.zip`;
+    const file = { path: name, saved: stamp(), bytes: 0 };
+    const kept = [{ file, project: structuredClone(project) }, ...(autoBackupZips.get(path) ?? [])];
+    autoBackupZips.set(path, kept.slice(0, settings.keep));
     return name;
+  },
+  async listBackups(path) {
+    return (autoBackupZips.get(path) ?? []).map((item) => ({ ...item.file }));
+  },
+  async pickBackup() {
+    return [...autoBackupZips.values()].flat()[0]?.file.path ?? null;
+  },
+  async restoreBackup(zipPath) {
+    const found = [...autoBackupZips.values()].flat().find((item) => item.file.path === zipPath);
+    if (!found) throw new Error("That file is not a Joy backup, or it is damaged.");
+    const project = structuredClone(found.project);
+    const base = `${project.manifest.name.split(" restored ")[0]} restored ${stamp().slice(0, 10)}`;
+    let name = base;
+    for (let number = 2; projects.has(`/memory/${name}`); number += 1) name = `${base} ${number}`;
+    project.manifest.name = name;
+    projects.set(`/memory/${name}`, project);
+    return `/memory/${name}`;
   },
   async writeExportFile(dest, bytes) {
     const name = dest.split("/").pop() || "export";

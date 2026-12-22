@@ -77,13 +77,7 @@ pub struct CompileFile {
 pub fn load_compile(root: &Path) -> AppResult<CompileFile> {
     ensure_project(root)?;
     let path = root.join(".joy").join("compile.json");
-    if !path.is_file() {
-        return Ok(CompileFile::default());
-    }
-    match serde_json::from_str(&fs::read_to_string(path)?) {
-        Ok(file) => Ok(normalize(file)),
-        Err(_) => Ok(CompileFile::default()),
-    }
+    Ok(normalize(crate::store::read_json_or_default(&path)?))
 }
 
 pub fn write_compile(root: &Path, file: &CompileFile) -> AppResult<CompileFile> {
@@ -97,7 +91,7 @@ pub fn write_compile(root: &Path, file: &CompileFile) -> AppResult<CompileFile> 
     if text.len() > 512 * 1024 {
         return Err(AppError::new("The compile pages are too large to store."));
     }
-    fs::write(path, text)?;
+    crate::store::write_atomic(&path, text.as_bytes())?;
     Ok(file)
 }
 
@@ -216,6 +210,7 @@ mod tests {
             "book-1".into(),
             BookCompile {
                 preset: "not-a-preset".into(),
+                synopses: false,
                 pen_name: " A. Writer ".into(),
                 dedication: "For Ada.".into(),
                 copyright: "Copyright 2026.".into(),

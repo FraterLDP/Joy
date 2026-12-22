@@ -83,7 +83,11 @@ export function LibraryView() {
     if (failures.length > 0) {
       setNotice(failures.join(" "));
     } else if (added > 0) {
-      setNotice(added === 1 ? "Added 1 document to the Library." : `Added ${added} documents to the Library.`);
+      setNotice(
+        added === 1
+          ? "Added 1 document to the Library."
+          : `Added ${added} documents to the Library.`,
+      );
     }
   }
 
@@ -330,11 +334,7 @@ export function LibraryView() {
                 >
                   Choose files
                 </button>
-                <button
-                  className="ghost"
-                  type="button"
-                  onClick={() => setCreating(true)}
-                >
+                <button className="ghost" type="button" onClick={() => setCreating(true)}>
                   New note
                 </button>
               </div>
@@ -352,7 +352,12 @@ function LibraryDocumentEditor({
   onDelete,
 }: {
   doc: LibraryDoc;
-  onSave: (patch: { title?: string; tags?: string[]; useInChat?: boolean; body?: string }) => Promise<LibraryDoc | null>;
+  onSave: (patch: {
+    title?: string;
+    tags?: string[];
+    useInChat?: boolean;
+    body?: string;
+  }) => Promise<LibraryDoc | null>;
   onDelete: () => Promise<void>;
 }) {
   const [title, setTitle] = useState(doc.title);
@@ -499,11 +504,7 @@ function LibraryDocumentEditor({
             Save changes
           </button>
           <span className="spacer" />
-          <button
-            className="ghost"
-            type="button"
-            onClick={() => setConfirmDelete(true)}
-          >
+          <button className="ghost" type="button" onClick={() => setConfirmDelete(true)}>
             Move to trash
           </button>
         </div>

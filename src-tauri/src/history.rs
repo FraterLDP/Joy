@@ -28,13 +28,7 @@ pub struct WritingHistory {
 pub fn load_history(root: &Path) -> AppResult<WritingHistory> {
     ensure_project(root)?;
     let path = root.join(".joy").join("history.json");
-    if !path.is_file() {
-        return Ok(WritingHistory::default());
-    }
-    match serde_json::from_str(&fs::read_to_string(path)?) {
-        Ok(history) => Ok(normalize(history)),
-        Err(_) => Ok(WritingHistory::default()),
-    }
+    Ok(normalize(crate::store::read_json_or_default(&path)?))
 }
 
 pub fn write_history(root: &Path, history: &WritingHistory) -> AppResult<WritingHistory> {
@@ -48,7 +42,7 @@ pub fn write_history(root: &Path, history: &WritingHistory) -> AppResult<Writing
     if text.len() > 512 * 1024 {
         return Err(AppError::new("The writing history is too large to store."));
     }
-    fs::write(path, text)?;
+    crate::store::write_atomic(&path, text.as_bytes())?;
     Ok(history)
 }
 
@@ -84,9 +78,10 @@ fn is_day(value: &str) -> bool {
     bytes.len() == 10
         && bytes[4] == b'-'
         && bytes[7] == b'-'
-        && bytes.iter().enumerate().all(|(index, byte)| {
-            index == 4 || index == 7 || byte.is_ascii_digit()
-        })
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit())
 }
 
 #[cfg(test)]

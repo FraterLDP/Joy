@@ -106,6 +106,9 @@ interface ProjectState {
   closeCompare: () => void;
   restoreSnapshot: (snapshotId: string) => Promise<void>;
   backup: () => Promise<void>;
+  /** Opens a backup as a second project. Without a path, asks for the file. */
+  restoreBackup: (zipPath?: string) => Promise<void>;
+  dismissNotice: (notice: string) => void;
   /** Saves the open scene, then returns to the welcome screen. The folder stays on disk. */
   closeProject: () => Promise<void>;
   exportBook: (
@@ -771,14 +774,41 @@ export const useProject = create<ProjectState>((set, get) => ({
       set({ error: errorMessage(error) });
     }
   },
+  async restoreBackup(zipPath) {
+    try {
+      const client = await api();
+      const zip = zipPath ?? (await client.pickBackup());
+      if (!zip) return;
+      const parent = await client.pickDirectory();
+      if (!parent) return;
+      set({ busy: true, error: null });
+      const path = await client.restoreBackup(zip, parent);
+      if (get().opened) await get().closeProject();
+      if (get().opened) return;
+      await get().openProject(path);
+    } catch (error) {
+      set({ busy: false, error: errorMessage(error) });
+    }
+  },
+  dismissNotice(notice) {
+    const opened = get().opened;
+    if (!opened) return;
+    set({
+      opened: { ...opened, notices: opened.notices?.filter((item) => item !== notice) },
+    });
+  },
   async closeProject() {
-    if (!get().opened) return;
+    const closing = get().opened;
+    if (!closing) return;
     set({ busy: true, error: null });
     try {
       const { flushEditor } = await import("@/state/editorBridge");
       await flushEditor();
+      await settleSaves();
       const { useSlate } = await import("@/state/slate");
       await useSlate.getState().flush();
+      // The book is saved. A backup folder that is missing must not keep the project open.
+      await (await api()).runAutoBackup(closing.path, "close").catch(() => null);
       useSlate.getState().clear();
       const { useUi } = await import("@/state/ui");
       useUi.setState({

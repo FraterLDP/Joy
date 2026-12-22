@@ -19,7 +19,7 @@ import {
 import { searchableSceneText } from "@/data/sceneMeta";
 import type { CollectionFile } from "@/data/collections";
 import type { CompileFile } from "@/data/compile";
-import type { AutoBackupSettings } from "@/data/autoBackup";
+import type { AutoBackupSettings, BackupFile } from "@/data/autoBackup";
 import { sqliteUrl } from "@/data/sqliteUrl";
 import type { TrashItem } from "@/data/trash";
 import type {
@@ -215,6 +215,16 @@ export const tauriApi: ProjectApi = {
   writeAutoBackup: (path, settings) =>
     invoke<AutoBackupSettings>("write_auto_backup", { path, settings }),
   runAutoBackup: (path, moment) => invoke<string | null>("run_auto_backup", { path, moment }),
+  listBackups: (path) => invoke<BackupFile[]>("list_backups", { path }),
+  async pickBackup() {
+    const result = await open({
+      multiple: false,
+      title: "Choose a Joy backup",
+      filters: [{ name: "Joy backup", extensions: ["zip"] }],
+    });
+    return typeof result === "string" ? result : null;
+  },
+  restoreBackup: (zipPath, parentDir) => invoke<string>("restore_backup", { zipPath, parentDir }),
   async writeExportFile(dest, bytes) {
     await invoke("write_export_file", { destPath: dest, bytesBase64: encodeBase64(bytes) });
   },

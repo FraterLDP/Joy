@@ -2,6 +2,7 @@ import { Placeholder } from "@tiptap/extension-placeholder";
 import { Markdown } from "@tiptap/markdown";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { SafeParagraph } from "@/data/safeParagraph";
 import { useEffect, useRef } from "react";
 import type { MentionEntry } from "@/data/mentions";
 import { registerPending } from "@/state/editorBridge";
@@ -27,7 +28,8 @@ export function ProseField({
     content: value,
     contentType: "markdown",
     extensions: [
-      StarterKit.configure({ link: false }),
+      StarterKit.configure({ link: false, paragraph: false }),
+      SafeParagraph,
       Markdown,
       Placeholder.configure({ placeholder: "Write what is true, for now." }),
       mentionExtension(

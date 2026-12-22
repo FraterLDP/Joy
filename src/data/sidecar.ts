@@ -1,9 +1,10 @@
+import { withoutLeadEscapes } from "./safeParagraph";
 import * as Y from "yjs";
 import { decodeBase64 } from "@/lib/base64";
 
 /** Line endings and blank space at either end are not a change to the prose. */
 export function sameText(left: string, right: string): boolean {
-  const clean = (text: string) => text.replace(/\r\n/g, "\n").trim();
+  const clean = (text: string) => withoutLeadEscapes(text.replace(/\r\n/g, "\n")).trim();
   return clean(left) === clean(right);
 }
 

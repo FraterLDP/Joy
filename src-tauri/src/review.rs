@@ -12,7 +12,9 @@ fn review_file(kind: &str) -> AppResult<&'static str> {
     match kind {
         "canon" => Ok("canon-review.json"),
         "plot" => Ok("plot-drafts.json"),
-        _ => Err(AppError::new("That review list is not part of the project.")),
+        _ => Err(AppError::new(
+            "That review list is not part of the project.",
+        )),
     }
 }
 
@@ -26,10 +28,9 @@ pub fn load_review(root: &Path, kind: &str) -> AppResult<Value> {
     if !path.is_file() {
         return Ok(serde_json::json!({ "proposals": [] }));
     }
-    let text = fs::read_to_string(path)?;
-    match serde_json::from_str::<Value>(&text) {
-        Ok(value) => Ok(value),
-        Err(_) => Ok(serde_json::json!({ "proposals": [] })),
+    match crate::store::read_json_or_default::<Value>(&path)? {
+        Value::Null => Ok(serde_json::json!({ "proposals": [] })),
+        value => Ok(value),
     }
 }
 
@@ -43,7 +44,7 @@ pub fn write_review(root: &Path, kind: &str, value: &Value) -> AppResult<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(path, text)?;
+    crate::store::write_atomic(&path, text.as_bytes())?;
     Ok(())
 }
 
@@ -64,7 +65,12 @@ mod tests {
         write_review(&root, "canon", &cards).unwrap();
         let loaded = load_review(&root, "canon").unwrap();
         assert_eq!(loaded["proposals"][0]["name"], "Ada");
-        assert!(load_review(&root, "plot").unwrap()["proposals"].as_array().unwrap().is_empty());
+        assert!(
+            load_review(&root, "plot").unwrap()["proposals"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
         assert!(write_review(&root, "../joy.project.json", &cards).is_err());
     }
 }

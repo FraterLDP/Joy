@@ -4,6 +4,7 @@ import { Placeholder } from "@tiptap/extension-placeholder";
 import { Markdown } from "@tiptap/markdown";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { SafeParagraph } from "@/data/safeParagraph";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProsemirrorJSON } from "@tiptap/y-tiptap";
 import * as Y from "yjs";
@@ -164,7 +165,8 @@ export function SceneEditor({
     immediatelyRender: true,
     shouldRerenderOnTransaction: true,
     extensions: [
-      StarterKit.configure({ undoRedo: false, link: false }),
+      StarterKit.configure({ undoRedo: false, link: false, paragraph: false }),
+      SafeParagraph,
       Markdown,
       Placeholder.configure({ placeholder: "The page is blank. Begin when you are ready." }),
       Collaboration.configure({ document: ydoc }),

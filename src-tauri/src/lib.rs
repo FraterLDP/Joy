@@ -1,18 +1,19 @@
+mod backup;
 #[cfg(feature = "pioneer")]
 mod chat;
 #[cfg(feature = "pioneer")]
 #[path = "pioneer/chatgpt.rs"]
 mod chatgpt;
-mod backup;
-mod collections;
-mod compile;
 mod claude_desktop;
-mod keychain;
+mod collections;
 mod commands;
+mod compile;
 mod continuity;
-mod history;
+mod copies;
 mod error;
 mod frontmatter;
+mod history;
+mod keychain;
 mod library;
 mod model;
 mod paths;
@@ -20,6 +21,7 @@ mod plot;
 mod project;
 mod review;
 mod slate;
+mod store;
 mod suggestions;
 mod trash;
 mod world;
@@ -36,7 +38,9 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
 
     #[cfg(feature = "pioneer")]
-    let builder = builder.plugin(tauri_plugin_http::init()).manage(chatgpt::ChatGpt::default());
+    let builder = builder
+        .plugin(tauri_plugin_http::init())
+        .manage(chatgpt::ChatGpt::default());
 
     let app = builder
         .manage(commands::Connector::default())
@@ -93,6 +97,8 @@ pub fn run() {
             commands::read_auto_backup,
             commands::write_auto_backup,
             commands::run_auto_backup,
+            commands::list_backups,
+            commands::restore_backup,
             commands::write_export_file,
             commands::load_world,
             commands::write_entry,

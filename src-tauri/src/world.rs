@@ -349,12 +349,12 @@ pub fn write_entry(root: &Path, entry: &CanonEntry, yjs_base64: Option<&str>) ->
     } else {
         format!("---\n{yaml}---\n{body}\n")
     };
-    fs::write(&path, text)?;
+    crate::store::write_atomic(&path, text.as_bytes())?;
     if let Some(encoded) = yjs_base64 {
         let bytes = STANDARD
             .decode(encoded.trim())
             .map_err(|_| AppError::new("The entry state could not be saved."))?;
-        fs::write(path.with_extension("yjs"), bytes)?;
+        crate::store::write_atomic(&path.with_extension("yjs"), &bytes)?;
     }
     Ok(())
 }
@@ -455,7 +455,7 @@ pub fn write_map_image(
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(&path, bytes)?;
+    crate::store::write_atomic(&path, &bytes)?;
     let mut map = read_one::<StoryMap>(&root.join("maps").join(id).join("map.json"))?;
     map.image_name = Some(stored.clone());
     write_map(root, &map)?;
@@ -743,8 +743,7 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> AppResult<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(path, serde_json::to_string_pretty(value)?)?;
-    Ok(())
+    crate::store::write_json(path, value)
 }
 
 fn split_front(text: &str) -> Option<(String, String)> {

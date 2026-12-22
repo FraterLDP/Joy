@@ -128,8 +128,7 @@ pub fn write_board(root: &Path, board: &PlotBoard) -> AppResult<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(path, serde_json::to_string_pretty(board)?)?;
-    Ok(())
+    crate::store::write_json(&path, board)
 }
 
 pub fn load_plot_templates(root: &Path) -> AppResult<Vec<BeatTemplate>> {
@@ -148,9 +147,7 @@ pub fn write_plot_templates(root: &Path, templates: &[BeatTemplate]) -> AppResul
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let owned = templates.to_vec();
-    fs::write(path, serde_json::to_string_pretty(&owned)?)?;
-    Ok(())
+    crate::store::write_json(&path, templates)
 }
 
 #[cfg(test)]

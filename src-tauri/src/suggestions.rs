@@ -61,19 +61,16 @@ pub fn write_suggestions(root: &Path, file: &SuggestionFile) -> AppResult<()> {
             return Err(AppError::new("Joy does not know that kind of suggestion."));
         }
         if item.status != "open" && item.status != "accepted" && item.status != "rejected" {
-            return Err(AppError::new("A suggestion is open, accepted, or rejected."));
+            return Err(AppError::new(
+                "A suggestion is open, accepted, or rejected.",
+            ));
         }
     }
     let path = root.join(".joy/suggestions.json");
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let mut temporary = path.as_os_str().to_owned();
-    temporary.push(".partial");
-    let temporary = std::path::PathBuf::from(temporary);
-    fs::write(&temporary, serde_json::to_string_pretty(file)?)?;
-    fs::rename(temporary, path)?;
-    Ok(())
+    crate::store::write_json(&path, file)
 }
 
 #[cfg(test)]
@@ -110,7 +107,10 @@ mod tests {
         write_suggestions(&root, &file).unwrap();
         let loaded = load_suggestions(&root).unwrap();
         assert_eq!(loaded.items[0].status, "rejected");
-        assert_eq!(read_scene(&root, &scene).unwrap().body, "The lamp stayed lit.");
+        assert_eq!(
+            read_scene(&root, &scene).unwrap().body,
+            "The lamp stayed lit."
+        );
     }
 
     #[test]
@@ -126,7 +126,10 @@ mod tests {
         write_suggestions(&root, &file).unwrap();
         let loaded = load_suggestions(&root).unwrap();
         assert_eq!(loaded.items[0].extra["sceneId"], "s1");
-        assert_eq!(loaded.items[0].extra["edits"][0]["replace"], "stumbled down");
+        assert_eq!(
+            loaded.items[0].extra["edits"][0]["replace"],
+            "stumbled down"
+        );
         let unknown: SuggestionFile =
             serde_json::from_str(r#"{"items":[{"id":"x","kind":"poem","title":"","body":""}]}"#)
                 .unwrap();

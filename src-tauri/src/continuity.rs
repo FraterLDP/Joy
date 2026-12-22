@@ -58,8 +58,7 @@ pub fn write_continuity(root: &Path, state: &ContinuityState) -> AppResult<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(path, serde_json::to_string_pretty(state)?)?;
-    Ok(())
+    crate::store::write_json(&path, state)
 }
 
 pub fn write_asset(root: &Path, file_name: &str, bytes_base64: &str) -> AppResult<String> {
@@ -93,7 +92,7 @@ pub fn write_asset(root: &Path, file_name: &str, bytes_base64: &str) -> AppResul
     let stored = format!("{stem}-{}.{ext}", &uuid_tail());
     let path = root.join("assets").join(&stored);
     fs::create_dir_all(root.join("assets"))?;
-    fs::write(path, bytes)?;
+    crate::store::write_atomic(&path, &bytes)?;
     Ok(stored)
 }
 

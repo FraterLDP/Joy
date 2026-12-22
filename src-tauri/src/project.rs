@@ -12,9 +12,9 @@ use crate::model::*;
 use crate::paths::inside;
 
 #[derive(Clone)]
-struct Stored {
-    front: FrontMatter,
-    body: String,
+pub(crate) struct Stored {
+    pub(crate) front: FrontMatter,
+    pub(crate) body: String,
 }
 
 /// The first book of a new project. Matches the binder, which names the next one "Book 2".
@@ -98,7 +98,11 @@ pub fn create_project(parent: &Path, name: &str) -> AppResult<OpenedProject> {
 pub fn open_project(root: &Path) -> AppResult<OpenedProject> {
     ensure_project(root)?;
     fs::create_dir_all(root.join(".joy"))?;
-    opened(root)
+    let notices = crate::copies::settle(root)?;
+    Ok(OpenedProject {
+        notices,
+        ..opened(root)?
+    })
 }
 
 pub fn update_project(root: &Path, update: ProjectUpdate) -> AppResult<Manifest> {
@@ -1039,7 +1043,7 @@ pub fn remember_recent(file: &Path, path: &str, name: &str) -> AppResult<Vec<Rec
     if let Some(parent) = file.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(file, serde_json::to_string_pretty(&projects)?)?;
+    crate::store::write_json(file, &projects)?;
     Ok(projects)
 }
 
@@ -1052,6 +1056,7 @@ fn opened(root: &Path) -> AppResult<OpenedProject> {
         manifest,
         nodes: tree_nodes(&docs),
         last_scene_id: ui.last_scene_id,
+        notices: Vec::new(),
     })
 }
 
@@ -1211,26 +1216,62 @@ fn find_mut<'a>(docs: &'a mut [Stored], id: &str) -> AppResult<&'a mut Stored> {
 }
 
 fn scan_docs(root: &Path) -> AppResult<Vec<Stored>> {
+    Ok(scan_files(root)?
+        .kept
+        .into_iter()
+        .map(|(_, doc)| doc)
+        .collect())
+}
+
+/// Every Joy page in the folder. A sync program can leave a second copy of a page; the copy is
+/// listed apart, so one stray file never locks a writer out of the book.
+#[derive(Default)]
+pub(crate) struct Scan {
+    pub(crate) kept: Vec<(PathBuf, Stored)>,
+    pub(crate) copies: Vec<(PathBuf, Stored)>,
+    pub(crate) unreadable: Vec<PathBuf>,
+}
+
+pub(crate) fn scan_files(root: &Path) -> AppResult<Scan> {
     let mut found = Vec::new();
     let mut seen = HashSet::new();
-    walk_markdown(root, root, &mut seen, &mut found)?;
+    let mut scan = Scan::default();
+    walk_markdown(root, root, &mut seen, &mut found, &mut scan.unreadable)?;
+    found.sort_by(|(a_path, a), (b_path, b)| {
+        at_home(b_path, b)
+            .cmp(&at_home(a_path, a))
+            .then_with(|| b.front.updated.cmp(&a.front.updated))
+            .then_with(|| a_path.cmp(b_path))
+    });
     let mut ids = HashSet::new();
-    for doc in &found {
-        if !ids.insert(doc.front.id.clone()) {
-            return Err(AppError::new(format!(
-                "Two files share the id {}.",
-                doc.front.id
-            )));
+    for (path, doc) in found {
+        if ids.insert(doc.front.id.clone()) {
+            scan.kept.push((path, doc));
+        } else {
+            scan.copies.push((path, doc));
         }
     }
-    Ok(found)
+    Ok(scan)
+}
+
+/// Joy names a page after its id, or puts a book or chapter in a folder named after it.
+/// A sync program's copy has something added to the name.
+fn at_home(path: &Path, doc: &Stored) -> bool {
+    let id = doc.front.id.as_str();
+    let stem = path.file_stem().and_then(|name| name.to_str());
+    let folder = path
+        .parent()
+        .and_then(|dir| dir.file_name())
+        .and_then(|name| name.to_str());
+    stem == Some(id) || (stem == Some(doc.front.kind.as_str()) && folder == Some(id))
 }
 
 fn walk_markdown(
     root: &Path,
     dir: &Path,
     seen: &mut HashSet<PathBuf>,
-    found: &mut Vec<Stored>,
+    found: &mut Vec<(PathBuf, Stored)>,
+    unreadable: &mut Vec<PathBuf>,
 ) -> AppResult<()> {
     let canon = dir.canonicalize()?;
     let root_canon = root.canonicalize()?;
@@ -1249,9 +1290,9 @@ fn walk_markdown(
                 continue;
             }
             if target.is_dir() {
-                walk_markdown(root, &path, seen, found)?;
+                walk_markdown(root, &path, seen, found, unreadable)?;
             } else if target.is_file() {
-                try_read_markdown(&path, found);
+                try_read_markdown(&path, found, unreadable);
             }
             continue;
         }
@@ -1262,25 +1303,30 @@ fn walk_markdown(
             ) {
                 continue;
             }
-            walk_markdown(root, &path, seen, found)?;
+            walk_markdown(root, &path, seen, found, unreadable)?;
         } else if meta.is_file() && path.extension().and_then(|ext| ext.to_str()) == Some("md") {
-            try_read_markdown(&path, found);
+            try_read_markdown(&path, found, unreadable);
         }
     }
     Ok(())
 }
 
-fn try_read_markdown(path: &Path, found: &mut Vec<Stored>) {
-    let Ok(text) = fs::read_to_string(path) else {
-        return;
-    };
-    let Ok((front, body)) = frontmatter::split_document(&text) else {
-        return;
-    };
-    if front.id.is_empty() || front.kind.is_empty() {
-        return;
+fn try_read_markdown(
+    path: &Path,
+    found: &mut Vec<(PathBuf, Stored)>,
+    unreadable: &mut Vec<PathBuf>,
+) {
+    // Everything under series/ is a page of a book, so one that will not open is worth saying.
+    let page = path.components().any(|part| part.as_os_str() == "series");
+    let read = fs::read_to_string(path)
+        .ok()
+        .and_then(|text| frontmatter::split_document(&text).ok())
+        .filter(|(front, _)| !front.id.is_empty() && !front.kind.is_empty());
+    match read {
+        Some((front, body)) => found.push((path.to_path_buf(), Stored { front, body })),
+        None if page => unreadable.push(path.to_path_buf()),
+        None => {}
     }
-    found.push(Stored { front, body });
 }
 
 fn write_stored(root: &Path, rel: &str, doc: &Stored) -> AppResult<()> {
@@ -1297,15 +1343,7 @@ fn write_at(root: &Path, rel: &str, front: &FrontMatter, body: &str) -> AppResul
 }
 
 pub(crate) fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> AppResult<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let mut temporary = path.as_os_str().to_owned();
-    temporary.push(".partial");
-    let temporary = PathBuf::from(temporary);
-    fs::write(&temporary, bytes)?;
-    fs::rename(&temporary, path)?;
-    Ok(())
+    crate::store::write_atomic(path, bytes)
 }
 
 fn move_container(root: &Path, old_rel: &str, new_rel: &str) -> AppResult<()> {
@@ -1410,11 +1448,7 @@ pub(crate) fn read_manifest(root: &Path) -> AppResult<Manifest> {
 }
 
 fn write_manifest(root: &Path, manifest: &Manifest) -> AppResult<()> {
-    fs::write(
-        root.join("joy.project.json"),
-        serde_json::to_string_pretty(manifest)?,
-    )?;
-    Ok(())
+    crate::store::write_json(&root.join("joy.project.json"), manifest)
 }
 
 fn touch_manifest(root: &Path) -> AppResult<()> {
@@ -1433,9 +1467,7 @@ fn read_ui(root: &Path) -> AppResult<UiState> {
 }
 
 fn write_ui(root: &Path, ui: &UiState) -> AppResult<()> {
-    fs::create_dir_all(root.join(".joy"))?;
-    fs::write(root.join(".joy/ui.json"), serde_json::to_string_pretty(ui)?)?;
-    Ok(())
+    crate::store::write_json(&root.join(".joy/ui.json"), ui)
 }
 
 pub(crate) fn ensure_project(root: &Path) -> AppResult<()> {

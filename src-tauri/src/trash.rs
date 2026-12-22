@@ -40,14 +40,7 @@ fn item_dir(root: &Path, id: &str) -> PathBuf {
 
 fn read_index(root: &Path) -> AppResult<TrashIndex> {
     let path = index_path(root);
-    if !path.exists() {
-        return Ok(TrashIndex { items: Vec::new() });
-    }
-    let text = fs::read_to_string(path)?;
-    match serde_json::from_str(&text) {
-        Ok(index) => Ok(index),
-        Err(_) => Ok(TrashIndex { items: Vec::new() }),
-    }
+    crate::store::read_json_or_default(&path)
 }
 
 fn write_index(root: &Path, index: &TrashIndex) -> AppResult<()> {
@@ -55,8 +48,7 @@ fn write_index(root: &Path, index: &TrashIndex) -> AppResult<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(path, serde_json::to_string_pretty(index)?)?;
-    Ok(())
+    crate::store::write_json(&path, index)
 }
 
 pub(crate) fn safe_rel(rel: &str) -> AppResult<PathBuf> {

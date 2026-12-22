@@ -107,6 +107,8 @@ export interface OpenedProject {
   manifest: Manifest;
   nodes: NodeMeta[];
   lastSceneId: string | null;
+  /** What Joy put right, or could not read, while opening the folder. */
+  notices?: string[];
 }
 
 export interface IndexDocument {
