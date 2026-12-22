@@ -3,6 +3,8 @@ import { readEditedWord, type EditedWord } from "@/data/editedWord";
 import { scenesIn } from "@/data/importTarget";
 import { splitManuscript } from "@/data/importText";
 import {
+  chapterOrder,
+  orderDiffers,
   chapterImportText,
   isMatterPage,
   placeComments,
@@ -46,6 +48,12 @@ interface VersionImportState {
   /** Who tracked changes in the file, when Word recorded it. */
   editors: string[];
   busy: boolean;
+  /** The file has the book's own chapters in another order. */
+  moved: boolean;
+  /** Put them in the file's order when the changes are applied. */
+  reorder: boolean;
+  /** The chapter being written while changes are applied. */
+  progress: string;
   error: string | null;
   /** Shown after applying, until the review is closed. */
   done: string | null;
@@ -54,6 +62,7 @@ interface VersionImportState {
   setAll: (value: boolean) => void;
   /** Takes or leaves some edits or comments. */
   leave: (ids: string[], value: boolean) => void;
+  setReorder: (value: boolean) => void;
   apply: () => Promise<void>;
   close: () => void;
 }
@@ -92,6 +101,19 @@ export function defaultChoices(plans: ChapterPlan[]): Record<string, boolean> {
   return chosen;
 }
 
+/** New chapters beside their neighbours, with the book's own chapters left in the order they had. */
+function placeNew(old: string[], plans: ChapterPlan[], created: Record<string, string>): string[] {
+  const order = [...old];
+  let before: string | null = null;
+  for (const plan of plans) {
+    if (plan.status === "missing") continue;
+    const id = created[plan.key];
+    if (id) order.splice(before ? order.indexOf(before) + 1 : 0, 0, id);
+    before = plan.existingId ?? id ?? before;
+  }
+  return order;
+}
+
 export const useVersionImport = create<VersionImportState>((set, get) => ({
   target: null,
   fileName: "",
@@ -101,6 +123,9 @@ export const useVersionImport = create<VersionImportState>((set, get) => ({
   left: {},
   editors: [],
   busy: false,
+  moved: false,
+  reorder: true,
+  progress: "",
   error: null,
   done: null,
   async load(target, file) {
@@ -115,6 +140,9 @@ export const useVersionImport = create<VersionImportState>((set, get) => ({
       left: {},
       editors: [],
       busy: true,
+      moved: false,
+      reorder: true,
+      progress: "",
       error: null,
       done: null,
     });
@@ -157,12 +185,18 @@ export const useVersionImport = create<VersionImportState>((set, get) => ({
       set({
         plans,
         chosen: defaultChoices(plans),
+        moved:
+          target.kind === "book" &&
+          orderDiffers(
+            book.map((chapter) => chapter.id),
+            plans,
+          ),
         comments: placeComments(version.comments, plans, book),
         editors: [...new Set(version.changes.map((change) => change.author).filter(Boolean))],
         busy: false,
       });
     } catch (error) {
-      set({ busy: false, error: errorMessage(error) });
+      set({ busy: false, progress: "", error: errorMessage(error) });
     }
   },
   toggle(key) {
@@ -176,15 +210,24 @@ export const useVersionImport = create<VersionImportState>((set, get) => ({
     }
     set({ chosen });
   },
+  setReorder(value) {
+    set({ reorder: value });
+  },
   leave(ids, value) {
     set({ left: { ...get().left, ...Object.fromEntries(ids.map((id) => [id, value])) } });
   },
   async apply() {
-    const { target, plans, chosen, comments, left, fileName } = get();
+    const { target, plans, chosen, comments, left, fileName, moved, reorder } = get();
     const project = useProject.getState();
     const opened = project.opened;
     if (!target || !opened) return;
-    set({ busy: true, error: null });
+    set({ busy: true, error: null, progress: "" });
+    const steps = plans.filter((plan) => chosen[plan.key] && plan.status !== "missing").length;
+    let at = 0;
+    const step = (title: string) => {
+      at += 1;
+      set({ progress: `${at} of ${steps}: ${title}` });
+    };
     const label = versionLabel(fileName);
     const path = opened.path;
     const openId = project.scene?.id ?? null;
@@ -218,6 +261,7 @@ export const useVersionImport = create<VersionImportState>((set, get) => ({
         if (plan.status === "missing" || !plan.existingId) continue;
         const taken = Boolean(chosen[plan.key]) && plan.status === "changed";
         let touched = false;
+        if (taken) step(plan.title);
         for (const update of plan.scenes) {
           const edited =
             taken && update.pieces.some((piece) => piece.kind === "edit" && !left[piece.id]);
@@ -269,27 +313,25 @@ export const useVersionImport = create<VersionImportState>((set, get) => ({
         }
         if (touched || plan.body || plan.newTitle) updated += 1;
       }
+      let ordered = false;
       if (target.kind === "book") {
-        const placeAfter = (key: string | null): string | null => {
-          if (key === null) return null;
-          if (!key.startsWith("new-")) return key;
-          if (created[key]) return created[key]!;
-          return placeAfter(plans.find((plan) => plan.key === key)?.afterId ?? null);
-        };
         for (const plan of plans) {
           if (!chosen[plan.key] || plan.status !== "new") continue;
+          step(plan.title);
           const chapter = await client.createNode(path, target.id, "chapter", plan.title);
           nodes = [...nodes, chapter];
           created[plan.key] = chapter.id;
           await writeNew(chapter.id, plan);
-          const siblings = childrenOf(nodes, target.id)
-            .map((item) => item.id)
-            .filter((id) => id !== chapter.id);
-          const after = placeAfter(plan.afterId);
-          const at = after ? siblings.indexOf(after) + 1 : 0;
-          siblings.splice(at, 0, chapter.id);
-          nodes = await client.moveNode(path, chapter.id, target.id, siblings);
           added += 1;
+        }
+        // One move puts every chapter in its place, however many were added.
+        const have = childrenOf(nodes, target.id).map((item) => item.id);
+        const fresh = new Set(Object.values(created));
+        const old = have.filter((id) => !fresh.has(id));
+        const wanted = reorder ? chapterOrder(old, plans, created) : placeNew(old, plans, created);
+        if (wanted.some((id, i) => id !== have[i])) {
+          nodes = await client.moveNode(path, wanted[0]!, target.id, wanted);
+          ordered = reorder && moved;
         }
       }
       const latest = useProject.getState().opened;
@@ -308,15 +350,23 @@ export const useVersionImport = create<VersionImportState>((set, get) => ({
         await after.selectScene(openId);
       }
       if (brought) await record(path, { kind: "imported", words: brought });
-      set({ busy: false, done: summary(updated, added, trashed, label, noted) });
+      set({
+        busy: false,
+        done: summary(updated, added, trashed, label, noted, ordered),
+        progress: "",
+        moved: false,
+      });
     } catch (error) {
       const latest = useProject.getState().opened;
       if (latest) useProject.setState({ opened: { ...latest, nodes } });
-      set({ busy: false, error: errorMessage(error) });
+      set({ busy: false, progress: "", error: errorMessage(error) });
     }
   },
   close() {
     set({
+      moved: false,
+      reorder: true,
+      progress: "",
       target: null,
       fileName: "",
       plans: [],
@@ -340,12 +390,14 @@ export function summary(
   trashed: number,
   label: string,
   noted = 0,
+  ordered = false,
 ): string {
   const parts: string[] = [];
   if (updated) parts.push(`updated ${count(updated, "chapter")}`);
   if (added) parts.push(`added ${count(added, "chapter")}`);
   if (trashed) parts.push(`moved ${count(trashed, "chapter")} to the trash`);
   if (noted) parts.push(`added ${count(noted, "margin note")}`);
+  if (ordered) parts.push("put the chapters in the file's order");
   if (!parts.length) return "Nothing was changed.";
   const text = parts.join(", ");
   const said = `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;

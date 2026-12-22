@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  chapterOrder,
+  orderDiffers,
   alignScenes,
   chapterImportText,
   looseKey,
@@ -111,7 +113,8 @@ describe("planVersion", () => {
       ["Interlude", "new"],
       ["Chapter 3", "missing"],
     ]);
-    expect(plans[2]!.afterId).toBe("b");
+    expect(chapterOrder(["a", "b", "c"], plans, { "new-2": "d" })).toEqual(["a", "b", "d", "c"]);
+    expect(orderDiffers(["a", "b", "c"], plans)).toBe(false);
     expect(plans[1]!.scenes[0]!.after).toBe("New text here.");
   });
 
@@ -146,6 +149,23 @@ describe("planVersion", () => {
       ["Chapter One", "changed", "a"],
       ["Chapter Two", "changed", "b"],
     ]);
+  });
+
+  it("follows the file's order, and keeps a chapter it lacks beside the one before it", () => {
+    const existing = [
+      one("a", "One", "The first page."),
+      one("b", "Two", "The second page."),
+      one("lost", "Cut", "Only here."),
+      one("c", "Three", "The third page."),
+    ];
+    const plans = planVersion(existing, [
+      { title: "Three", body: "The third page." },
+      { title: "One", body: "The first page." },
+      { title: "Two", body: "The second page." },
+    ]);
+    const current = existing.map((chapter) => chapter.id);
+    expect(orderDiffers(current, plans)).toBe(true);
+    expect(chapterOrder(current, plans)).toEqual(["c", "a", "b", "lost"]);
   });
 
   it("notes a renamed chapter", () => {
