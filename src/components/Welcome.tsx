@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { OpenFromDrive } from "@/components/DriveSync";
 import { AppUpdates } from "@/components/AppUpdates";
 import { ChapterList } from "@/components/ChapterList";
 import { bookTitleFromFile } from "@/data/importTarget";
@@ -77,6 +78,9 @@ export function Welcome() {
               ))}
             </ul>
           </>
+        ) : null}
+        {step !== "import" ? (
+          <OpenFromDrive folder={async () => (await projectApi()).pickDirectory()} />
         ) : null}
         {step !== "import" ? (
           <button

@@ -153,10 +153,17 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Send to a book in one click: as a draft scene (in a chosen chapter, or a new chapter called From Blank Slate), a plot card, or a canon card. The idea is copied; the session is never changed
 - [x] Pull it apart (Pioneer): the model splits a session into ideas, which land in the idea bank. Same send preview, Stop, and gates as the other AI desks: Never use AI and AI off block it, and the model never edits the session or a book. Classic has no button and no AI
 
+## Phone and Google Drive
+
+- [x] A phone app of the classic edition for Android and iPhone: Write, Book, World, Search and More. See [MOBILE.md](MOBILE.md)
+- [x] Google Drive sync, off until the writer connects an account and turns it on for a project. It runs when a project opens, after a pause in writing, on return to the app, every five minutes, and at close
+- [x] A scene written on two devices before they sync keeps both texts: one on the page and one in Versions
+- [x] Open from Google Drive on the welcome screen, to carry on with a book on another device
+
 ## Explicitly out of scope
 
-- [ ] Accounts, servers, cloud sync, co-writing, phone apps, payments
+- [ ] Joy accounts, servers, co-writing, payments
 - [ ] Social features: likes, followers, streaks, badges, gamification
 - [ ] Telemetry or analytics
 
-The file format and the Yjs sidecar are the hooks those later sync and co-writing designs will use. They are not features yet.
+The file format and the Yjs sidecar are the hooks a later co-writing design will use. It is not a feature yet.

@@ -3849,3 +3849,18 @@ textarea {
     margin-top: 14px;
   }
 }
+
+#drive .actions,
+#drive .actions + .quiet {
+  margin-top: 12px;
+}
+.from-drive {
+  margin: 12px 0;
+}
+.from-drive .phone-hit {
+  display: block;
+  width: 100%;
+  padding: 10px 0;
+  text-align: start;
+  border-bottom: 1px solid var(--line);
+}

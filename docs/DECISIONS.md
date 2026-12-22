@@ -120,6 +120,16 @@ Choices the product brief left open. The shortest option that keeps data on the 
 - A capitalised word used three times in a scene, at least once in the middle of a sentence, counts as a name.
 - "Ignore here" keeps a number made from the words around the finding, on this computer. It never keeps the text.
 
+## Google Drive
+
+- Joy syncs whole files, compared by SHA-256 against what the last sync saw. Text is never merged, because a wrong merge in prose is hard to notice. When both sides changed a scene, the page here stays and the other text goes to Versions.
+- The scope is `drive.file`, so Joy sees only the files it made. There is no Joy server.
+- What a sync remembers is kept with the app and not in the project. A copied project folder must not think it was synced, or its missing files would be deleted in Drive.
+- If the project file is missing in Drive, the sync stops with a message and deletes nothing here.
+- A deletion moves a file to Drive's trash. A file deleted elsewhere that is not a scene goes to `.joy/copies` here first.
+- Open Yjs state, the index, window state and backup settings stay on each device.
+- The sign-in is kept in the password store on Windows and Mac. On Linux and phones it is a file only this user or app can read.
+
 ## Not chosen
 
 - A single binary that downloads the AI module later. That would be a network feature in the default build.

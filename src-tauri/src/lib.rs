@@ -11,6 +11,7 @@ mod compile;
 mod continuity;
 mod copies;
 mod dictation;
+mod drive;
 mod error;
 mod frontmatter;
 mod history;
@@ -36,6 +37,7 @@ use tauri::Manager;
 pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_sql::Builder::default().build());
 
     #[cfg(desktop)]
@@ -48,6 +50,7 @@ pub fn run() {
 
     let app = builder
         .manage(commands::Connector::default())
+        .manage(drive::DriveAccess::default())
         .setup(|app| {
             let dir = app.path().app_config_dir()?;
             std::fs::create_dir_all(dir)?;
@@ -71,6 +74,14 @@ pub fn run() {
             #[cfg(feature = "pioneer")]
             chatgpt::chatgpt_stop,
             commands::recent_projects,
+            drive::drive_status,
+            drive::drive_connect,
+            drive::drive_disconnect,
+            drive::drive_turn_on,
+            drive::drive_turn_off,
+            drive::drive_sync,
+            drive::drive_projects,
+            drive::drive_open,
             commands::phone_folder,
             commands::create_project,
             commands::open_project,

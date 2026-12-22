@@ -2,7 +2,7 @@
 
 The phone app is the classic edition with five tabs: Write, Book, World, Search and More. It uses the same page, wiki, settings and project files as the computer. Plot, maps, timelines, the library, import and export stay on the computer, and there is no AI.
 
-On an iPhone, projects are in the app's Documents folder. On Android they are in the app's own storage, so deleting the app deletes them.
+On an iPhone, projects are in the app's Documents folder. On Android they are in the app's own storage, so deleting the app deletes them. [Google Drive sync](GOOGLE_DRIVE.md) keeps a copy and carries a book between the phone and the computer.
 
 A page is saved 0.7 seconds after the last key, when the tab changes, and when the app leaves the screen.
 

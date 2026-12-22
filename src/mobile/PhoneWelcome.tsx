@@ -1,12 +1,15 @@
 import { useState } from "react";
+import { OpenFromDrive } from "@/components/DriveSync";
 import { JoyMark } from "@/components/JoyMark";
 import { errorMessage } from "@/lib/message";
 import { projectApi } from "@/persistence/api";
+import { useDrive } from "@/state/drive";
 import { useProject } from "@/state/project";
 
 /** A phone has no folders to choose from, so new projects go where the app keeps its files. */
 export function PhoneWelcome() {
   const { recent, busy, error, createProject, openProject } = useProject();
+  const drive = useDrive((state) => state.status.available);
   const [name, setName] = useState("Untitled novel");
   return (
     <main className="welcome">
@@ -57,9 +60,12 @@ export function PhoneWelcome() {
             New project
           </button>
           <p className="quiet">
-            It is kept on this phone only. If you delete the app, the project goes with it.
+            {drive
+              ? "It is kept on this phone only until you turn on Google Drive in Settings."
+              : "It is kept on this phone only. If you delete the app, the project goes with it."}
           </p>
         </form>
+        <OpenFromDrive folder={async () => (await projectApi()).phoneFolder()} />
       </div>
     </main>
   );

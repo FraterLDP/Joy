@@ -1,3 +1,4 @@
+import { DriveSync } from "./DriveSync";
 import { useRef, useState } from "react";
 import { Backups } from "@/components/Backups";
 import { AiSettings, aiAvailable } from "@joy/ai";
@@ -311,6 +312,7 @@ export function SettingsView({ phone = false }: { phone?: boolean }) {
           <Backups />
         </>
       )}
+      <DriveSync />
       <section>
         <h2>This project</h2>
         <label className="field">

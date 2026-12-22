@@ -24,6 +24,8 @@ import { memoryWorldMethods } from "./memoryWorld";
 /** Matches the Rust side and the binder, which names the next book "Book 2". */
 export const FIRST_BOOK_TITLE = "Book 1";
 
+/** A stand-in for Google Drive, so its screens can be used and tested in a browser. */
+const driveMemory = { connected: false, on: new Map<string, string>() };
 const plotBoards = new Map<string, PlotBoard>();
 const plotTemplates = new Map<string, BeatTemplate[]>();
 const continuityMemory = new Map<string, ContinuityState>();
@@ -245,6 +247,40 @@ async function restoreDesk(path: string, record: MemoryTrash) {
 export const memoryApi: ProjectApi = {
   async recent() {
     return recent.map((item) => ({ ...item }));
+  },
+  async driveStatus(path) {
+    return {
+      available: true,
+      connected: driveMemory.connected,
+      on: path !== null && driveMemory.on.has(path),
+      synced: driveMemory.on.get(path ?? "") ?? "",
+    };
+  },
+  async driveConnect() {
+    driveMemory.connected = true;
+    return "writer@example.com";
+  },
+  async driveDisconnect() {
+    driveMemory.connected = false;
+  },
+  async driveTurnOn(path) {
+    driveMemory.on.set(path, "");
+  },
+  async driveTurnOff(path) {
+    driveMemory.on.delete(path);
+  },
+  async driveSync(path) {
+    driveMemory.on.set(path, new Date().toISOString());
+    return { sent: 0, received: 0, changed: false, again: false, notices: [] };
+  },
+  async driveProjects() {
+    return [...driveMemory.on.keys()].map((folder) => ({
+      folder,
+      name: folder.split("/").pop() ?? folder,
+    }));
+  },
+  async driveOpen(folder) {
+    return folder;
   },
   async phoneFolder() {
     return "/projects";

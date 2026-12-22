@@ -1,4 +1,5 @@
 import { projectApi } from "@/persistence/api";
+import { syncBeforeClosing } from "@/state/drive";
 import { flushEditor, flushPending } from "@/state/editorBridge";
 import { leaveProject } from "@/state/otherComputers";
 import { settleSaves, useProject } from "@/state/project";
@@ -41,6 +42,7 @@ export async function prepareToClose(): Promise<boolean> {
   } catch {
     // The book is saved. A backup folder that is missing must not hold the window open.
   }
+  await syncBeforeClosing();
   await leaveProject(opened.path);
   return true;
 }

@@ -1,6 +1,6 @@
 # Joy
 
-Joy is a private desktop app for drafting a novel and keeping the world behind it. Your project is a folder of Markdown files on your computer. There is no account or analytics. Joy does not contact a server at startup.
+Joy is a private desktop app for drafting a novel and keeping the world behind it. Your project is a folder of Markdown files on your computer. There is no Joy account and no analytics. If you choose to, you can keep a project in your own Google Drive and write in it on your phone. Joy does not contact a server at startup.
 
 Classic has no AI module. Pioneer has optional AI that stays off until you enable it per project. Its local MCP connector requires Node.js on PATH. The writing desk itself runs without Node.js after installation.
 
