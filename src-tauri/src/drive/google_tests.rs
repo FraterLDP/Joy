@@ -302,7 +302,7 @@ fn a_book_moves_to_an_encrypted_folder_and_back() {
             for (about, bytes) in shelf.items.values() {
                 if about["parents"][0] == json!(folder) {
                     let seen = format!("{about} {}", String::from_utf8_lossy(bytes));
-                    assert!(!seen.contains("Mara") && !seen.contains("Lantern"));
+                    assert!(!seen.contains("Mara crossed") && !seen.contains("Lantern"));
                 }
             }
         }

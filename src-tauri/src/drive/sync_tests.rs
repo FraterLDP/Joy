@@ -455,7 +455,15 @@ fn an_encrypted_book_syncs_like_any_other_and_nothing_in_it_can_be_read() {
     assert_eq!(desk.versions(&scene), ["From the desk."]);
     for (_, name, bytes) in &shelf.0.borrow().files {
         let seen = format!("{name} {}", String::from_utf8_lossy(bytes));
-        for word in ["Mara", "From", "scene", "Lantern", "joy", ".md", &scene] {
+        // Long enough that random letters cannot spell one by chance.
+        for word in [
+            "Mara crossed",
+            "From the",
+            "scenes/",
+            "Lantern",
+            "joy.project",
+            &scene,
+        ] {
             assert!(!seen.contains(word), "{word} in {name}");
         }
     }

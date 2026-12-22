@@ -29,7 +29,8 @@ tap() {
     sleep 2
   done
   shot "missing"
-  echo "Never saw: $1"
+  echo "Never saw: $1. On the screen:"
+  adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc|package)="[^"]+"' | sort | uniq -c || true
   adb logcat -d | grep -iE "joy|rust|chromium|AndroidRuntime" | tail -60
   exit 1
 }
