@@ -15,6 +15,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Find and replace across scenes, with case, whole word, and project, book, or chapter scope. A preview lists the count in each scene and replaces only the checked matches. Each changed scene is snapshotted first, and the Markdown and editor state are written in the same step. The preview list is a plain placeholder.
 - [x] Saved collections: named lists of scenes, built by hand or from a search, stored in `.joy/collections.json`. A saved search can be refreshed. Removing a scene from a list does not delete the scene
 - [x] Distraction-free TipTap editor with autosave
+- [x] The writing bar holds the goal ring, View, Versions, and Focus. View holds the manuscript outline, the whole chapter, split view, and read aloud. Clicking a chapter in the binder opens it as one page
 - [x] Read aloud uses the computer's own speech. It speaks the selection, or the open page when nothing is selected. No network and no AI
 - [x] Typewriter scrolling is a setting on this computer. The caret stays near the middle of the writing pane
 - [x] A custom dictionary for the offline spell checker. Words are added in Settings and stored on the project, and the checker leaves them alone
@@ -28,10 +29,11 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Snapshots and a side-by-side compare
 - [x] Split view: the open scene beside another scene or a wiki page, using the same two-column compare layout. Nothing is synced or published
 - [x] Word count and a session word goal
-- [x] A book word target and optional deadline, and a plain count of words written each day in `.joy/history.json`. The day list is a placeholder.
+- [x] A daily plan: give a book a length and a date, with days off if wanted, and the words left are shared over the writing days left. A missed day is spread over the rest. The goal ring counts today's words, with the last 14 days as bars and the date the current pace would finish. Days follow the writer's own clock. Kept in `.joy/history.json`
+- [x] Where you left off: opening a project shows the scene, its last line, the last day written, and what today needs. Continue puts the caret back where it was, on this computer
 - [x] Margin notes on a text range
 - [x] Optional scene synopsis, status, and labels in front matter. Older files still open, and the format version stays 1. A chapter synopsis is a planning note: export leaves it out unless "Print chapter synopses" is ticked in Publish. Search includes these fields. The margin list is a plain placeholder.
-- [x] Manuscript outline lists each chapter and scene with its synopsis, word count, status, and labels, plus chapter and book totals. It uses the plot outline's list.
+- [x] Manuscript outline: each chapter and scene with its synopsis, word count, status, and labels, plus totals. Click to open, write a synopsis in place, and drag or use the keyboard to reorder
 - [x] Settings with a toggle for every module
 - [x] Export a book as Markdown, DOCX, EPUB, or PDF, with local compile presets (standard manuscript, ebook, print trim) and optional dedication, copyright, acknowledgments, and about-the-author pages. Choices live in `.joy/compile.json`. The binder has no part level, so a chapter titled Part stays a chapter
 - [x] EPUB 3 for Kindle and other ebook stores: a title page, copyright, dedication, a contents document, one file per chapter, then acknowledgments, also by, and about the author when those pages have text. Scene breaks stay inside the chapter. No MOBI and no upload
@@ -104,7 +106,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 
 ## Phase 5 — Focus mode, first run, opening screen
 
-- [x] Focus mode for drafting, editing, or worldbuilding, with other areas locked until exit
+- [x] Focus mode for drafting, editing, or worldbuilding, with other areas locked until exit. Drafting and editing show only the page and one quiet line
 - [x] End focus by word count, page count, timer, or an End Focus button
 - [x] Quick-capture margin note inside focus mode
 - [x] On exit, show what changed and offer to log new facts to the bible

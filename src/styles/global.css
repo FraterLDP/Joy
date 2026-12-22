@@ -565,8 +565,8 @@ input[type="radio"] {
 .tree-row .twisty,
 .tree-row .dot {
   display: inline-grid;
-  width: 18px;
-  min-width: 18px;
+  width: 24px;
+  min-width: 24px;
   min-height: 32px;
   flex: none;
   place-items: center;
@@ -1085,6 +1085,229 @@ textarea {
 .focus-popover select,
 .focus-popover input:not([type="checkbox"]) {
   width: 100%;
+}
+
+/* A quiet page: only the words, and a faint line that wakes when it is needed. */
+.focus-drafting .topbar,
+.focus-editing .topbar,
+.focus-drafting .margin,
+.focus-drafting .gutter > *,
+.focus-editing .gutter > * {
+  display: none;
+}
+
+.focus-drafting .work {
+  grid-template-columns: minmax(1.5rem, 1fr) minmax(0, 40rem) minmax(1.5rem, 1fr);
+}
+
+.focus-drafting .focus-bar,
+.focus-editing .focus-bar {
+  border-bottom-color: transparent;
+  background: transparent;
+  opacity: 0.55;
+  transition: opacity 160ms ease-out;
+}
+
+.focus-drafting .focus-bar:hover,
+.focus-drafting .focus-bar:focus-within,
+.focus-editing .focus-bar:hover,
+.focus-editing .focus-bar:focus-within {
+  opacity: 1;
+}
+
+/* ---------- Word goals ---------- */
+
+.goal-popover {
+  display: grid;
+  width: 21rem;
+  gap: 8px;
+}
+
+.goal-popover p {
+  margin: 0;
+}
+
+.goal-title {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 10px;
+}
+
+.days-off {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.days-off legend {
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--ink-soft);
+}
+
+.days-off button {
+  min-width: 0;
+  flex: 1;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--paper);
+  padding: 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.days-off button[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--wash);
+  color: var(--wash-ink);
+  font-weight: 600;
+}
+
+.last-days {
+  margin: 4px 0 0;
+}
+
+.last-days > div {
+  display: flex;
+  height: 40px;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.last-days span {
+  flex: 1;
+  border-radius: 2px 2px 0 0;
+  background: var(--ember);
+}
+
+.last-days figcaption {
+  margin-top: 5px;
+  font-size: 12px;
+}
+
+/* ---------- Manuscript outline ---------- */
+
+.book-outline {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 24px 34px 5rem;
+}
+
+.book-outline > section,
+.book-outline > p {
+  max-width: 44rem;
+  margin: 0 auto 2rem;
+}
+
+.book-outline h1 {
+  margin: 0 0 8px 28px;
+  font-family: var(--font-serif);
+  font-size: 26px;
+  font-weight: 500;
+}
+
+.book-outline h1 .quiet {
+  font-family: var(--font-sans);
+  font-size: 13px;
+}
+
+.outline-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 4px;
+  border-radius: 8px;
+  padding: 4px 8px 4px 0;
+}
+
+.outline-row.is-chapter {
+  margin-top: 18px;
+}
+
+.outline-row:hover,
+.outline-row:focus-within {
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
+}
+
+.outline-row.dragging {
+  z-index: 2;
+  position: relative;
+  background: var(--paper);
+  box-shadow: var(--shadow-pop);
+}
+
+.outline-row .grip {
+  min-width: 24px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+}
+
+.outline-row h2,
+.outline-row h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.outline-row h2 {
+  font-family: var(--font-serif);
+  font-size: 20px;
+}
+
+.outline-row h2 .quiet,
+.outline-row h3 .quiet {
+  flex: none;
+  max-width: 50%;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 400;
+  text-align: right;
+}
+
+.outline-title {
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.outline-title:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.outline-row textarea {
+  width: 100%;
+  min-height: 30px;
+  field-sizing: content;
+  resize: none;
+  border-color: transparent;
+  background: transparent;
+  margin-left: -8px;
+  padding: 4px 8px;
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.outline-row textarea:hover,
+.outline-row textarea:focus {
+  border-color: var(--field-line);
+  background: var(--paper);
 }
 
 /* ---------- Writing screen ---------- */

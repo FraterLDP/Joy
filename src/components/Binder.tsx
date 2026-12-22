@@ -38,6 +38,7 @@ const childLabel: Record<string, string> = {
 export function BinderTree() {
   const nodes = useProject((state) => state.opened?.nodes ?? []);
   const activeId = useProject((state) => state.scene?.id ?? null);
+  const editingId = useProject((state) => state.editingChapterId);
   const selectScene = useProject((state) => state.selectScene);
   const createNode = useProject((state) => state.createNode);
   const renameNode = useProject((state) => state.renameNode);
@@ -89,7 +90,7 @@ export function BinderTree() {
               key={node.id}
               node={node}
               depth={depth(nodes, node)}
-              active={node.id === activeId}
+              active={node.id === (editingId ?? activeId)}
               open={open.has(node.id)}
               confirming={confirmId === node.id}
               onOpen={() =>
@@ -102,6 +103,8 @@ export function BinderTree() {
               }
               onSelect={() => {
                 if (node.kind === "scene") void selectScene(node.id);
+                // A chapter opens as one page: that is what its name asks for.
+                else if (node.kind === "chapter") void editChapter(node.id);
                 else
                   setClosed((current) => {
                     const next = new Set(current);

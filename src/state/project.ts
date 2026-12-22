@@ -91,7 +91,12 @@ interface ProjectState {
   unignoreWord: (word: string) => Promise<void>;
   updateSpelling: (spelling: SpellingVariety) => Promise<void>;
   updateGoal: (words: number) => Promise<void>;
-  updateBookGoal: (bookId: string, target: number, deadline: string) => Promise<void>;
+  updateBookGoal: (
+    bookId: string,
+    target: number,
+    deadline: string,
+    off?: number[],
+  ) => Promise<void>;
   renameProject: (name: string) => Promise<void>;
   search: (query: string) => Promise<void>;
   clearSearch: () => void;
@@ -639,7 +644,7 @@ export const useProject = create<ProjectState>((set, get) => ({
   async updateGoal(words) {
     await patchManifest(set, get, { sessionGoalWords: words });
   },
-  async updateBookGoal(bookId, target, deadline) {
+  async updateBookGoal(bookId, target, deadline, off) {
     const opened = get().opened;
     if (!opened) return;
     const history = {
@@ -649,6 +654,7 @@ export const useProject = create<ProjectState>((set, get) => ({
         [bookId]: {
           target: Math.min(5_000_000, Math.max(0, Math.round(target) || 0)),
           deadline: deadline.trim(),
+          off: off ?? get().history.books[bookId]?.off ?? [],
         },
       },
     };

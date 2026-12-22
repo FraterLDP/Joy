@@ -131,11 +131,13 @@ export function App() {
   }, [features, section, setSection]);
 
   if (!opened || !features) return <Welcome />;
+  // A sitting at the page has nothing else on the screen.
+  const quiet = focus !== null && focus.mode !== "worldbuilding";
 
   return (
-    <div className={focus ? "app-shell focus-lock" : "app-shell"}>
+    <div className={focus ? `app-shell focus-lock focus-${focus.mode}` : "app-shell"}>
       <AiBackground />
-      {railHidden ? (
+      {quiet ? null : railHidden ? (
         <button
           className="rail-reveal"
           type="button"

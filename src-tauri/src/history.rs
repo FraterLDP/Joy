@@ -14,6 +14,9 @@ pub struct BookGoal {
     pub target: u32,
     #[serde(default)]
     pub deadline: String,
+    /// Weekdays the writer does not write on. 0 is Sunday.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub off: Vec<u8>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -56,11 +59,15 @@ fn normalize(history: WritingHistory) -> WritingHistory {
         if !deadline.is_empty() && !is_day(&deadline) {
             continue;
         }
+        let mut off: Vec<u8> = goal.off.into_iter().filter(|day| *day <= 6).collect();
+        off.sort_unstable();
+        off.dedup();
         books.insert(
             id,
             BookGoal {
                 target: goal.target.min(5_000_000),
                 deadline,
+                off,
             },
         );
     }
@@ -101,6 +108,7 @@ mod tests {
             BookGoal {
                 target: 80000,
                 deadline: "2027-06-01".into(),
+                off: vec![6, 0, 9],
             },
         );
         history.days.insert("2026-12-12".into(), 400);

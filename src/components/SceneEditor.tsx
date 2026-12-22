@@ -17,6 +17,7 @@ import { encodeBase64 } from "@/lib/base64";
 import { documentFromSidecar, sameText } from "@/data/sidecar";
 import { useProofreading } from "@/modules/proofread/useProofreading";
 import { mentionExtension } from "@/modules/world/mentions";
+import { keepPlace, placeIn } from "@/data/place";
 import { anchorNotes } from "@/data/noteAnchors";
 import { registerEditor, registerSplitReader } from "@/state/editorBridge";
 import { useUi } from "@/state/ui";
@@ -151,6 +152,7 @@ export function SceneEditor({
     onIgnoreWord,
   });
   const timer = useRef(0);
+  const placeTimer = useRef(0);
   const saveRef = useRef<(editor: Editor | null) => Promise<void>>(async () => undefined);
   const schedule = () => {
     dirtyRef.current = true;
@@ -184,7 +186,14 @@ export function SceneEditor({
     editorProps: {
       attributes: { class: "manuscript", "aria-label": "Manuscript", spellcheck: "false" },
     },
-    onSelectionUpdate: ({ editor: current }) => placeBar(current),
+    onSelectionUpdate: ({ editor: current }) => {
+      placeBar(current);
+      if (readyRef.current && current.isFocused) {
+        window.clearTimeout(placeTimer.current);
+        const at = current.state.selection.head;
+        placeTimer.current = window.setTimeout(() => keepPlace(scene.id, at), 400);
+      }
+    },
     onFocus: ({ editor: current }) => placeBar(current),
     onBlur: ({ event }) => {
       const next = event.relatedTarget;
@@ -289,6 +298,19 @@ export function SceneEditor({
   );
 
   proofreading.useEditorMarks(editor, columnRef);
+
+  // Opens the scene where the writer was, not at its first line.
+  useEffect(() => {
+    const at = editor ? placeIn(scene.id) : null;
+    if (!editor || at === null) return;
+    const frame = window.requestAnimationFrame(() => {
+      if (editor.isDestroyed || editor.isFocused) return;
+      const end = editor.state.doc.content.size;
+      editor.commands.setTextSelection(Math.min(at, Math.max(0, end - 1)));
+      editor.commands.scrollIntoView();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [editor, scene.id]);
 
   useEffect(() => {
     if (!editor) return;
