@@ -598,7 +598,7 @@ function EntryForm({
           key={entry.id}
           value={entry.body}
           mentions={mentions}
-          onChange={(body) => void onSave({ ...entry, body })}
+          onChange={(body) => onSave({ ...entry, body })}
         />
         <div className="entry-foot">
           <label className="field">

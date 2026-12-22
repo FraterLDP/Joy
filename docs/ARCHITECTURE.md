@@ -110,7 +110,7 @@ Each scene's body is a `Y.Doc` in the editor, bound with TipTap's collaboration 
 
 Front matter is not inside the Yjs document. Titles, order, and ids are structured data. The Yjs file is the body, which is the part a future sync engine has to merge.
 
-If the `.yjs` file is missing, the editor seeds itself from the Markdown body and writes a `.yjs` on the next save. If both exist, the `.yjs` file wins for the editing session, because it still holds marks (such as margin-note anchors) that Markdown does not.
+If the `.yjs` file is missing, the editor seeds itself from the Markdown body and writes a `.yjs` on the next save. If both exist and hold the same prose, the editor opens the `.yjs` file, because it still holds marks (such as margin-note anchors) that Markdown does not. If the prose differs, another program changed the Markdown: the Markdown wins, and the text from the `.yjs` file is kept as a snapshot. Each save also sends the body the editor last knew was on disk. If the file holds anything else, `save_scene` snapshots that text before writing.
 
 ### Snapshots and margin notes
 

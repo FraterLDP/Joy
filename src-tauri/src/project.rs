@@ -392,6 +392,35 @@ pub fn write_scene(
     Ok(())
 }
 
+/// Saves the editor's text. `known` holds the bodies the editor believes are on disk. When the
+/// file holds something else, it was changed outside Joy, so that text is kept as a version first.
+pub fn save_scene(
+    root: &Path,
+    id: &str,
+    body: &str,
+    words: u32,
+    yjs_base64: Option<&str>,
+    notes: &[MarginNote],
+    known: Option<&[String]>,
+) -> AppResult<Option<SnapshotMeta>> {
+    let mut kept = None;
+    if let Some(known) = known {
+        let on_disk = find(&scan_docs(root)?, id)?.body.clone();
+        let expected =
+            same_text(&on_disk, body) || known.iter().any(|item| same_text(&on_disk, item));
+        if !expected && !on_disk.trim().is_empty() {
+            kept = Some(snapshot_text(root, id, &on_disk, "Changed outside Joy")?);
+        }
+    }
+    write_scene(root, id, body, words, yjs_base64, notes)?;
+    Ok(kept)
+}
+
+/// Line endings and blank space at either end are not a change to the prose.
+fn same_text(left: &str, right: &str) -> bool {
+    left.replace("\r\n", "\n").trim() == right.replace("\r\n", "\n").trim()
+}
+
 /// Replaces a scene's text from outside the editor, such as an accepted revision.
 /// Takes a snapshot first so the writer can go back, and drops the editor state so
 /// the editor rebuilds itself from the new text.
@@ -773,8 +802,31 @@ fn safe_project_rel(rel: &str) -> AppResult<PathBuf> {
 }
 
 pub fn take_snapshot(root: &Path, scene_id: &str, label: &str) -> AppResult<SnapshotMeta> {
-    let mut docs = scan_docs(root)?;
+    let docs = scan_docs(root)?;
     let scene = find(&docs, scene_id)?.clone();
+    store_snapshot(root, docs, scene_id, &scene.body, scene.front.words, label)
+}
+
+/// Keeps text that is not the scene's current body as one of its versions.
+pub fn snapshot_text(
+    root: &Path,
+    scene_id: &str,
+    body: &str,
+    label: &str,
+) -> AppResult<SnapshotMeta> {
+    let words = body.split_whitespace().count() as u32;
+    store_snapshot(root, scan_docs(root)?, scene_id, body, words, label)
+}
+
+fn store_snapshot(
+    root: &Path,
+    mut docs: Vec<Stored>,
+    scene_id: &str,
+    body: &str,
+    words: u32,
+    label: &str,
+) -> AppResult<SnapshotMeta> {
+    let scene = find(&docs, scene_id)?;
     if scene.front.kind != "scene" {
         return Err(AppError::new("Snapshots belong to a scene."));
     }
@@ -797,7 +849,7 @@ pub fn take_snapshot(root: &Path, scene_id: &str, label: &str) -> AppResult<Snap
             order: 0,
             created: now.clone(),
             updated: now.clone(),
-            words: scene.front.words,
+            words,
             scene: Some(scene_id.to_string()),
             label: Some(label.clone()),
             group: None,
@@ -805,7 +857,7 @@ pub fn take_snapshot(root: &Path, scene_id: &str, label: &str) -> AppResult<Snap
             status: None,
             labels: Vec::new(),
         },
-        body: scene.body.clone(),
+        body: body.to_string(),
     });
     let rel = canonical_rel(&docs, &id)?;
     let snap = docs.last().expect("snapshot just pushed").clone();
@@ -814,7 +866,7 @@ pub fn take_snapshot(root: &Path, scene_id: &str, label: &str) -> AppResult<Snap
         id,
         scene_id: scene_id.to_string(),
         label,
-        word_count: scene.front.words,
+        word_count: words,
         created: now,
         group: None,
     })
@@ -1654,6 +1706,51 @@ mod tests {
         let again = read_scene(&root, &scene_id(&opened)).unwrap();
         assert_eq!(again.body, "The lamp stayed lit.");
         assert!(again.yjs_base64.is_some());
+    }
+
+    #[test]
+    fn a_save_keeps_text_that_was_changed_outside_joy() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = create_project(dir.path(), "Outside").unwrap();
+        let root = PathBuf::from(&project.path);
+        let scene = scene_id(&project);
+        let known = |text: &str| vec![text.to_string()];
+        write_scene(&root, &scene, "First line.", 2, None, &[]).unwrap();
+
+        let quiet = save_scene(
+            &root,
+            &scene,
+            "Second line.",
+            2,
+            None,
+            &[],
+            Some(&known("First line.\r\n")),
+        )
+        .unwrap();
+        assert!(quiet.is_none());
+
+        // Another program writes the file while the scene is open.
+        write_scene(&root, &scene, "Written in another app.", 4, None, &[]).unwrap();
+        let kept = save_scene(
+            &root,
+            &scene,
+            "Third line.",
+            2,
+            None,
+            &[],
+            Some(&known("Second line.")),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(kept.label, "Changed outside Joy");
+        assert_eq!(kept.word_count, 4);
+        assert_eq!(
+            read_snapshot(&root, &kept.id).unwrap().1,
+            "Written in another app."
+        );
+        let read = read_scene(&root, &scene).unwrap();
+        assert_eq!(read.body, "Third line.");
+        assert_eq!(read.snapshots.len(), 1);
     }
 
     #[test]

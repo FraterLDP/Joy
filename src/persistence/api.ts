@@ -49,6 +49,10 @@ export interface ProjectApi {
   openProject(path: string): Promise<OpenedProject>;
   updateProject(path: string, update: ProjectUpdate): Promise<Manifest>;
   readScene(path: string, id: string): Promise<SceneContent>;
+  /**
+   * `known` holds the bodies the editor believes are on disk. If the file holds other text, it was
+   * changed outside Joy: that text is kept as a version first, and the version is returned.
+   */
   writeScene(
     path: string,
     id: string,
@@ -57,7 +61,8 @@ export interface ProjectApi {
     yjsBase64: string | null,
     notes: MarginNote[],
     node: NodeMeta,
-  ): Promise<void>;
+    known?: string[],
+  ): Promise<SnapshotMeta | null>;
   writeSceneMeta(
     path: string,
     id: string,
@@ -94,6 +99,8 @@ export interface ProjectApi {
   restoreTrash(path: string, trashId: string): Promise<NodeMeta[]>;
   restoreAllTrash(path: string): Promise<NodeMeta[]>;
   takeSnapshot(path: string, sceneId: string, label: string): Promise<SnapshotMeta>;
+  /** Keeps text that is not the scene's current body as one of its versions. */
+  snapshotText(path: string, sceneId: string, body: string, label: string): Promise<SnapshotMeta>;
   snapshotChapter(path: string, chapterId: string, label: string): Promise<SnapshotMeta[]>;
   snapshotProject(path: string, label: string): Promise<SnapshotMeta[]>;
   deleteSnapshot(path: string, snapshotId: string): Promise<void>;

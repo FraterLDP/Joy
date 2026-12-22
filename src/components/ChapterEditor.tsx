@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { joinChapter, splitChapter, type ChapterPiece } from "@/data/chapterDraft";
 import type { MarginNote, NodeMeta } from "@/data/types";
 import { countWords } from "@/data/words";
+import { errorMessage } from "@/lib/message";
 import { projectApi } from "@/persistence/api";
 import { registerEditor } from "@/state/editorBridge";
 import { useProject } from "@/state/project";
@@ -32,6 +33,8 @@ export function ChapterEditor({
   const snapshotted = useRef(new Set<string>());
   const heldRef = useRef(false);
   const readyRef = useRef(false);
+  const dirtyRef = useRef(false);
+  const savingRef = useRef<Promise<void>>(Promise.resolve());
   const timer = useRef(0);
   const saveRef = useRef<(current: Editor | null) => Promise<void>>(async () => undefined);
   const editorRef = useRef<Editor | null>(null);
@@ -63,6 +66,7 @@ export function ChapterEditor({
     },
     onUpdate: () => {
       markDirty();
+      dirtyRef.current = true;
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => void saveRef.current(null), 700);
     },
@@ -78,7 +82,7 @@ export function ChapterEditor({
     readyRef.current = false;
     void load().then((draft) => {
       if (!active) return;
-      editor.commands.setContent(draft, { contentType: "markdown" });
+      editor.commands.setContent(draft, { contentType: "markdown", emitUpdate: false });
       readyRef.current = true;
     });
     return () => {
@@ -88,20 +92,40 @@ export function ChapterEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, chapterId, path]);
 
-  const save = async (current: Editor | null = editor) => {
+  const save = (current: Editor | null = editor): Promise<void> => {
     const target = current ?? editorRef.current;
+    if (!target || heldRef.current || !readyRef.current || !dirtyRef.current)
+      return savingRef.current;
+    const draft = target.getMarkdown();
+    dirtyRef.current = false;
+    // One save at a time, so each one compares against what the last one wrote.
+    savingRef.current = savingRef.current.then(async () => {
+      try {
+        if (!(await write(draft))) dirtyRef.current = true;
+      } catch (error) {
+        dirtyRef.current = true;
+        useProject.setState({ error: errorMessage(error) });
+      }
+      useProject.setState({ saveState: dirtyRef.current ? "dirty" : "saved" });
+    });
+    return savingRef.current;
+  };
+
+  /** Writes each scene that changed. False when some of the page did not reach the disk. */
+  const write = async (draft: string): Promise<boolean> => {
     const pieces = piecesRef.current;
-    if (!target || heldRef.current || !readyRef.current || pieces.length === 0) return;
+    if (pieces.length === 0) return true;
     const split = splitChapter(
-      target.getMarkdown(),
+      draft,
       pieces.map((piece) => piece.id),
     );
     if (!split.ok) {
       setNotice(split.reason);
-      return;
+      return false;
     }
     setNotice("");
     const client = await projectApi();
+    let complete = true;
     for (const piece of split.scenes) {
       const previous = pieces.find((item) => item.id === piece.id);
       const node = sceneNodes.find((item) => item.id === piece.id);
@@ -126,7 +150,11 @@ export function ChapterEditor({
           snapshotted.current.add(piece.id);
           notesRef.current.set(piece.id, replaced.notes);
         } else {
-          await saveScene(piece.id, piece.body, words, null, notes);
+          const saved = await saveScene(piece.id, piece.body, words, null, notes, [previous.body]);
+          if (!saved) {
+            complete = false;
+            continue;
+          }
         }
         previous.body = piece.body;
       }
@@ -135,6 +163,7 @@ export function ChapterEditor({
         previous.title = title;
       }
     }
+    return complete;
   };
 
   useEffect(() => {
@@ -156,7 +185,7 @@ export function ChapterEditor({
         heldRef.current = true;
         void load()
           .then((draft) => {
-            editor.commands.setContent(draft, { contentType: "markdown" });
+            editor.commands.setContent(draft, { contentType: "markdown", emitUpdate: false });
             snapshotted.current.clear();
           })
           .finally(() => {

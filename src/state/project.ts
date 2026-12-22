@@ -63,7 +63,11 @@ interface ProjectState {
     words: number,
     yjsBase64: string | null,
     notes: MarginNote[],
-  ) => Promise<void>;
+    /** The bodies the editor believes are on disk. */
+    known?: string[],
+  ) => Promise<boolean>;
+  /** Keeps the text Joy had for a scene whose file was changed outside Joy. */
+  keepVersion: (sceneId: string, body: string) => Promise<boolean>;
   createNode: (parentId: string | null, kind: string, title: string) => Promise<void>;
   renameNode: (id: string, title: string) => Promise<void>;
   moveNode: (id: string, parentId: string | null, orderedIds: string[]) => Promise<void>;
@@ -98,6 +102,13 @@ interface ProjectState {
     format: "md" | "docx" | "epub" | "pdf",
     options?: import("@/data/exportBook").ManuscriptOptions,
   ) => Promise<void>;
+}
+
+const savesRunning = new Set<Promise<boolean>>();
+
+/** Waits for scene saves that already started, such as the one made when a scene is left. */
+export async function settleSaves(): Promise<void> {
+  while (savesRunning.size > 0) await Promise.all(savesRunning);
 }
 
 async function api(): Promise<ProjectApi> {
@@ -265,43 +276,29 @@ export const useProject = create<ProjectState>((set, get) => ({
   setLiveWords(words) {
     set({ liveWords: words });
   },
-  async saveScene(id, body, words, yjsBase64, notes) {
+  saveScene(id, body, words, yjsBase64, notes, known) {
+    const saving = writeOpenScene(set, get, id, body, words, yjsBase64, notes, known);
+    savesRunning.add(saving);
+    void saving.finally(() => savesRunning.delete(saving));
+    return saving;
+  },
+  async keepVersion(sceneId, body) {
     const opened = get().opened;
-    const node = opened?.nodes.find((item) => item.id === id);
-    if (!opened || !node) return;
-    set({ saveState: "saving" });
+    if (!opened) return false;
     try {
-      const client = await api();
-      await client.writeScene(opened.path, id, body, words, yjsBase64, notes, {
-        ...node,
-        title: get().opened?.nodes.find((item) => item.id === id)?.title ?? node.title,
-      });
-      const current = get().opened ?? opened;
-      const nodes = current.nodes.map((item) =>
-        item.id === id ? { ...item, wordCount: words } : item,
-      );
+      const meta = await (
+        await api()
+      ).snapshotText(opened.path, sceneId, body, "Before a change outside Joy");
       const scene = get().scene;
       set({
-        opened: { ...current, nodes },
-        scene: scene?.id === id ? { ...scene, body, yjsBase64, notes } : scene,
-        saveState: "saved",
+        scene: scene?.id === sceneId ? { ...scene, snapshots: [meta, ...scene.snapshots] } : scene,
+        error:
+          "This scene's file was changed outside Joy. The page shows the changed text. Joy's earlier text is in Versions.",
       });
-      const delta = words - node.wordCount;
-      if (delta !== 0) {
-        const history = recordWords(get().history, todayKey(), delta);
-        set({ history });
-        void client.writeHistory(opened.path, history).catch(() => undefined);
-      }
-      const world = useWorld.getState();
-      if (world.path === opened.path) {
-        const title = get().opened?.nodes.find((item) => item.id === id)?.title ?? node.title;
-        const prose = world.prose.some((item) => item.id === id)
-          ? world.prose.map((item) => (item.id === id ? { ...item, title, body } : item))
-          : [...world.prose, { id, title, kind: "scene", body }];
-        useWorld.setState({ prose });
-      }
+      return true;
     } catch (error) {
       set({ saveState: "dirty", error: errorMessage(error) });
+      return false;
     }
   },
   async createNode(parentId, kind, title) {
@@ -772,6 +769,79 @@ export const useProject = create<ProjectState>((set, get) => ({
     }
   },
 }));
+
+async function writeOpenScene(
+  set: (partial: Partial<ProjectState>) => void,
+  get: () => ProjectState,
+  id: string,
+  body: string,
+  words: number,
+  yjsBase64: string | null,
+  notes: MarginNote[],
+  known?: string[],
+): Promise<boolean> {
+  const opened = get().opened;
+  const node = opened?.nodes.find((item) => item.id === id);
+  if (!opened || !node) return false;
+  set({ saveState: "saving" });
+  try {
+    const client = await api();
+    const title = get().opened?.nodes.find((item) => item.id === id)?.title ?? node.title;
+    const kept = await client.writeScene(
+      opened.path,
+      id,
+      body,
+      words,
+      yjsBase64,
+      notes,
+      { ...node, title },
+      known,
+    );
+    const current = get().opened ?? opened;
+    const nodes = current.nodes.map((item) =>
+      item.id === id ? { ...item, wordCount: words } : item,
+    );
+    const scene = get().scene;
+    set({
+      opened: { ...current, nodes },
+      scene:
+        scene?.id === id
+          ? {
+              ...scene,
+              body,
+              yjsBase64,
+              notes,
+              snapshots: kept ? [kept, ...scene.snapshots] : scene.snapshots,
+            }
+          : scene,
+      saveState: "saved",
+      ...(kept
+        ? {
+            error:
+              "This scene's file was changed outside Joy while it was open. That text is in Versions, as Changed outside Joy.",
+          }
+        : {}),
+    });
+    const delta = words - node.wordCount;
+    if (delta !== 0) {
+      const history = recordWords(get().history, todayKey(), delta);
+      set({ history });
+      void client.writeHistory(opened.path, history).catch(() => undefined);
+    }
+    const world = useWorld.getState();
+    if (world.path === opened.path) {
+      const title = get().opened?.nodes.find((item) => item.id === id)?.title ?? node.title;
+      const prose = world.prose.some((item) => item.id === id)
+        ? world.prose.map((item) => (item.id === id ? { ...item, title, body } : item))
+        : [...world.prose, { id, title, kind: "scene", body }];
+      useWorld.setState({ prose });
+    }
+    return true;
+  } catch (error) {
+    set({ saveState: "dirty", error: errorMessage(error) });
+    return false;
+  }
+}
 
 async function patchManifest(
   set: (partial: Partial<ProjectState>) => void,

@@ -4,6 +4,7 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { useEffect, useRef } from "react";
 import type { MentionEntry } from "@/data/mentions";
+import { registerPending } from "@/state/editorBridge";
 import { mentionExtension } from "./mentions";
 
 export function ProseField({
@@ -13,10 +14,11 @@ export function ProseField({
 }: {
   value: string;
   mentions: MentionEntry[];
-  onChange: (markdown: string) => void;
+  onChange: (markdown: string) => Promise<void>;
 }) {
   const box = useRef({ mentions, onChange });
   const timer = useRef(0);
+  const unlist = useRef<() => void>(() => undefined);
   useEffect(() => {
     box.current = { mentions, onChange };
   }, [mentions, onChange]);
@@ -36,7 +38,14 @@ export function ProseField({
     ],
     onUpdate: ({ editor: current }) => {
       window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => box.current.onChange(current.getMarkdown()), 700);
+      unlist.current();
+      const save = () => {
+        window.clearTimeout(timer.current);
+        unlist.current();
+        return box.current.onChange(current.getMarkdown());
+      };
+      unlist.current = registerPending(save);
+      timer.current = window.setTimeout(() => void save(), 700);
     },
   });
   useEffect(() => {

@@ -116,7 +116,9 @@ describe("addImportedChapters", () => {
         created.push(made);
         return made;
       },
-      async writeScene() {},
+      async writeScene() {
+        return null;
+      },
     };
     await addImportedChapters(
       api,

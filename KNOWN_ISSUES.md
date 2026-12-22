@@ -12,6 +12,8 @@ None open.
 
 Fixed while hardening:
 
+- The desktop window could not be closed while a project was open. Joy listens for the close so it can back up first, and that needs the `core:window:allow-destroy` permission, which neither edition had. Closing now saves the open scene, a pending wiki or Library page, and Blank Slate, then backs up. A failed backup does not hold the window open. A failed save does, once, with the reason on screen.
+- A scene's Markdown changed by another program was ignored and then written over as soon as the scene was opened. The changed file now wins, and Joy's earlier text is kept in Versions. If the file changes while its scene is open, the text on screen is saved and the other text is kept in Versions. Opening a scene no longer writes it.
 - A torn `.yjs` sidecar used to throw while the scene opened, so a crash during that write could hide the manuscript. The editor now ignores a sidecar it cannot read and shows the Markdown. Markdown, the sidecar, and margin notes are written to a temporary file and renamed into place, so a crash mid-write keeps the previous file.
 - Focus mode's timer incremented a clock and then never looked at it, so a timed sitting did not end. It now ends when the minutes are up.
 - The continuity desk read scene text from the moment the project opened. A save now updates that text, so Warning and Proactive see the paragraph just written.

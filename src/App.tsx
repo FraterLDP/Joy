@@ -15,7 +15,7 @@ import { SlateView } from "@/modules/slate/SlateView";
 import { PlotView } from "@/modules/plot/PlotView";
 import { WorldView } from "@/modules/world/WorldView";
 import { useCanonFill } from "@/state/canonFill";
-import { projectApi } from "@/persistence/api";
+import { prepareToClose } from "@/state/closeWindow";
 import { useLibrary } from "@/state/library";
 import { usePlotFill } from "@/state/plotFill";
 import { useProject } from "@/state/project";
@@ -57,10 +57,8 @@ export function App() {
     void (async () => {
       try {
         const { getCurrentWindow } = await import("@tauri-apps/api/window");
-        const unlisten = await getCurrentWindow().onCloseRequested(async () => {
-          const opened = useProject.getState().opened;
-          if (!opened) return;
-          await (await projectApi()).runAutoBackup(opened.path, "close");
+        const unlisten = await getCurrentWindow().onCloseRequested(async (event) => {
+          if (!(await prepareToClose())) event.preventDefault();
         });
         if (cancelled) unlisten();
         else stop = unlisten;

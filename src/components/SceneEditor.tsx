@@ -5,7 +5,11 @@ import { Markdown } from "@tiptap/markdown";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { prosemirrorJSONToYXmlFragment, yUndoPluginKey } from "@tiptap/y-tiptap";
+import {
+  prosemirrorJSONToYXmlFragment,
+  yUndoPluginKey,
+  yXmlFragmentToProsemirrorJSON,
+} from "@tiptap/y-tiptap";
 import * as Y from "yjs";
 import type { MentionEntry } from "@/data/mentions";
 import { stripNoteMarkup } from "@/data/notes";
@@ -15,7 +19,7 @@ import type { MarginNote, SceneContent } from "@/data/types";
 import { typewriterDelta } from "@/data/typewriter";
 import { countWords } from "@/data/words";
 import { encodeBase64 } from "@/lib/base64";
-import { documentFromSidecar } from "@/data/sidecar";
+import { documentFromSidecar, sameText } from "@/data/sidecar";
 import { ProofreadPopover } from "@/modules/proofread/ProofreadPopover";
 import {
   PROOFREAD_REFRESH,
@@ -55,6 +59,7 @@ export function SceneEditor({
   dictionary = [],
   onIgnoreWord,
   onSave,
+  onKeepVersion,
   onDirty,
   onWords,
   mentions = [],
@@ -86,7 +91,10 @@ export function SceneEditor({
     words: number,
     yjsBase64: string,
     notes: MarginNote[],
-  ) => Promise<void>;
+    known: string[],
+  ) => Promise<boolean>;
+  /** Keeps Joy's own text when the scene's file was changed by another program. */
+  onKeepVersion: (id: string, body: string) => Promise<boolean>;
   onDirty: () => void;
   onWords: (words: number) => void;
 }) {
@@ -131,6 +139,15 @@ export function SceneEditor({
   const heldRef = useRef(false);
   /** Set once the editor holds the scene's text. A save before then would write an empty page. */
   const readyRef = useRef(false);
+  /** Set while the page holds something the disk does not. A clean page is never written. */
+  const dirtyRef = useRef(false);
+  /** The text last sent to the disk, or the page as it was opened. */
+  const cleanRef = useRef<string | null>(null);
+  /** What the file may hold if only Joy wrote it: the last saved text, and one that failed. */
+  const knownRef = useRef([scene.body]);
+  /** Joy's older text, waiting to be kept as a version before the sidecar is replaced. */
+  const olderRef = useRef<string | null>(null);
+  const savingRef = useRef<Promise<void>>(Promise.resolve());
   const capture = useUi((state) => state.capture);
   const mentionBox = useRef({ entries: mentions, open: onOpenMention });
   const [spellchecker, setSpellchecker] = useState<Spellchecker | null>(() =>
@@ -157,6 +174,7 @@ export function SceneEditor({
   const timer = useRef(0);
   const saveRef = useRef<(editor: Editor | null) => Promise<void>>(async () => undefined);
   const schedule = () => {
+    dirtyRef.current = true;
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => void saveRef.current(null), 700);
   };
@@ -215,6 +233,23 @@ export function SceneEditor({
       if (!(next instanceof Node) || !barRef.current?.contains(next)) setBar(null);
     },
     onCreate: ({ editor: created }) => {
+      const fragment = ydoc.getXmlFragment("default");
+      const pageText = () =>
+        stripNoteMarkup(created.markdown?.serialize(yXmlFragmentToProsemirrorJSON(fragment)) ?? "");
+      // The Markdown file is the book. If another program changed it, the sidecar is out of date.
+      if (created.markdown && sidecar.trusted) {
+        const older = pageText();
+        if (!sameText(older, scene.body)) {
+          const json = created.markdown.parse(scene.body);
+          if (older.trim()) olderRef.current = older;
+          ydoc.transact(() => {
+            fragment.delete(0, fragment.length);
+            prosemirrorJSONToYXmlFragment(created.schema, json, fragment);
+          });
+          onDirty();
+          schedule();
+        }
+      }
       if (
         !seeded.current &&
         !sidecar.trusted &&
@@ -226,35 +261,54 @@ export function SceneEditor({
         // here is undone moments later, when collaboration renders the (empty) document,
         // and the autosave then wipes the scene.
         const json = created.markdown?.parse(scene.body);
-        if (json)
-          prosemirrorJSONToYXmlFragment(created.schema, json, ydoc.getXmlFragment("default"));
+        if (json) prosemirrorJSONToYXmlFragment(created.schema, json, fragment);
         else created.commands.setContent(scene.body, { contentType: "markdown" });
       }
+      cleanRef.current = pageText();
       readyRef.current = true;
       queueMicrotask(() => onWords(countWords(stripNoteMarkup(created.getMarkdown()))));
     },
     onUpdate: ({ editor: current }) => {
       queueMicrotask(() => {
+        const markdown = stripNoteMarkup(current.getMarkdown());
+        onWords(countWords(markdown));
+        // The editor also reports updates that change no text, such as drawing the page.
+        if (!readyRef.current || (!dirtyRef.current && markdown === cleanRef.current)) return;
         onDirty();
-        onWords(countWords(stripNoteMarkup(current.getMarkdown())));
         schedule();
       });
     },
   });
 
-  const save = async (current: Editor | null = editor) => {
+  const save = (current: Editor | null = editor): Promise<void> => {
     const target = current ?? editor;
-    if (!target || heldRef.current || !readyRef.current) return;
+    if (!target || heldRef.current || !readyRef.current || !dirtyRef.current)
+      return savingRef.current;
+    // Read the page now. By the time an earlier save ends, the editor may be gone.
     const markdown = stripNoteMarkup(target.getMarkdown());
     const words = countWords(markdown);
+    const state = encodeBase64(Y.encodeStateAsUpdate(ydoc));
+    const savedNotes = notesRef.current;
+    dirtyRef.current = false;
+    cleanRef.current = markdown;
     onWords(words);
-    await onSave(
-      scene.id,
-      markdown,
-      words,
-      encodeBase64(Y.encodeStateAsUpdate(ydoc)),
-      notesRef.current,
-    );
+    savingRef.current = savingRef.current.then(async () => {
+      if (olderRef.current !== null) {
+        if (!(await onKeepVersion(scene.id, olderRef.current))) {
+          dirtyRef.current = true;
+          return;
+        }
+        olderRef.current = null;
+      }
+      const saved = await onSave(scene.id, markdown, words, state, savedNotes, knownRef.current);
+      if (saved) {
+        knownRef.current = [markdown];
+      } else {
+        dirtyRef.current = true;
+        knownRef.current = [knownRef.current[0] ?? "", markdown];
+      }
+    });
+    return savingRef.current;
   };
   useEffect(() => {
     saveRef.current = save;
@@ -333,6 +387,7 @@ export function SceneEditor({
     const next = [...notesRef.current, note];
     notesRef.current = next;
     setNotes(next);
+    dirtyRef.current = true;
     void saveRef.current(editor);
   }, [capture, editor]);
 
@@ -460,6 +515,7 @@ export function SceneEditor({
                 notesRef.current = next;
                 setAsking(false);
                 setDraft("");
+                dirtyRef.current = true;
                 void save();
               }}
             >
@@ -505,6 +561,7 @@ export function SceneEditor({
                       const next = notes.filter((item) => item.id !== note.id);
                       setNotes(next);
                       notesRef.current = next;
+                      dirtyRef.current = true;
                       void save();
                     }}
                   >

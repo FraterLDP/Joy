@@ -45,6 +45,7 @@ export function Composition() {
   const liveWords = useProject((state) => state.liveWords);
   const renameNode = useProject((state) => state.renameNode);
   const saveScene = useProject((state) => state.saveScene);
+  const keepVersion = useProject((state) => state.keepVersion);
   const markDirty = useProject((state) => state.markDirty);
   const setLiveWords = useProject((state) => state.setLiveWords);
   const takeSnapshot = useProject((state) => state.takeSnapshot);
@@ -402,6 +403,7 @@ export function Composition() {
                   onDirty={markDirty}
                   onWords={setLiveWords}
                   onSave={saveScene}
+                  onKeepVersion={keepVersion}
                   mentions={mentionList}
                   onOpenMention={(id) => {
                     useWorld.getState().openEntry(id);

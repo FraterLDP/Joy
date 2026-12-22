@@ -82,6 +82,7 @@ pub fn run() {
             commands::restore_trash,
             commands::restore_all_trash,
             commands::take_snapshot,
+            commands::snapshot_text,
             commands::snapshot_chapter,
             commands::snapshot_project,
             commands::delete_snapshot,
