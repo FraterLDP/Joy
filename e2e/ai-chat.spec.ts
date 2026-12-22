@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { createServer } from "node:http";
 import path from "node:path";
 
 const local = "http://127.0.0.1:11434/api/chat";
@@ -515,7 +516,7 @@ test("Connected sends to Google Gemini with the saved key and maps conversation 
     };
   }[] = [];
   await page.route(
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse",
     async (route) => {
       const headers = {
         "access-control-allow-origin": "*",
@@ -532,9 +533,8 @@ test("Connected sends to Google Gemini with the saved key and maps conversation 
         body: route.request().postDataJSON(),
       });
       await route.fulfill({
-        status: 200,
-        headers,
-        json: {
+        headers: { ...headers, "content-type": "text/event-stream" },
+        body: `data: ${JSON.stringify({
           candidates: [
             {
               content: {
@@ -543,7 +543,7 @@ test("Connected sends to Google Gemini with the saved key and maps conversation 
               },
             },
           ],
-        },
+        })}\r\n\r\n`,
       });
     },
   );
@@ -592,7 +592,7 @@ test("Library imports a markdown guide, surfaces it in search as Library, and fe
 
   const sentBodies: string[] = [];
   await page.route(
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse",
     async (route) => {
       const headers = {
         "access-control-allow-origin": "*",
@@ -605,9 +605,8 @@ test("Library imports a markdown guide, surfaces it in search as Library, and fe
       }
       sentBodies.push(route.request().postData() ?? "");
       await route.fulfill({
-        status: 200,
-        headers,
-        json: {
+        headers: { ...headers, "content-type": "text/event-stream" },
+        body: `data: ${JSON.stringify({
           candidates: [
             {
               content: {
@@ -620,7 +619,7 @@ test("Library imports a markdown guide, surfaces it in search as Library, and fe
               },
             },
           ],
-        },
+        })}\r\n\r\n`,
       });
     },
   );
@@ -735,4 +734,110 @@ test("Pioneer drafts plot cards from chapters behind a preview and adds only acc
   await expect(drafts).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Rename plot line Arabella" })).toHaveCount(0);
   expect(packets).toHaveLength(1);
+});
+
+/** A stand-in for Ollama that writes a little, then waits until it is told to go on. */
+async function slowOllama(first: string, rest: string) {
+  const requests: { path: string; body: Record<string, unknown> }[] = [];
+  let release: () => void = () => undefined;
+  const server = createServer((request, response) => {
+    response.setHeader("access-control-allow-origin", "*");
+    response.setHeader("access-control-allow-headers", "*");
+    if (request.method === "OPTIONS") {
+      response.end();
+      return;
+    }
+    let raw = "";
+    request.on("data", (chunk) => (raw += chunk));
+    request.on("end", () => {
+      const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+      const at = request.url ?? "";
+      requests.push({ path: at, body });
+      const line = (value: unknown) => response.write(`${JSON.stringify(value)}\n`);
+      if (at === "/api/tags") {
+        response.setHeader("content-type", "application/json");
+        response.end(JSON.stringify({ models: [{ name: "story:8b" }, { name: "tiny:1b" }] }));
+      } else if (at === "/api/show") {
+        response.setHeader("content-type", "application/json");
+        response.end(JSON.stringify({ model_info: { "llama.context_length": 131072 } }));
+      } else if (!body.stream) {
+        response.setHeader("content-type", "application/json");
+        response.end(JSON.stringify({ message: { content: "ready" }, done: true }));
+      } else {
+        response.setHeader("content-type", "application/x-ndjson");
+        line({ message: { content: first }, done: false });
+        release = () => {
+          line({ message: { content: rest }, done: false });
+          line({ message: { content: "" }, done: true, done_reason: "length" });
+          response.end();
+        };
+      }
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(11434, "127.0.0.1", resolve));
+  return {
+    requests,
+    release: () => release(),
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  };
+}
+
+test("a model is picked and tested, and its reply is shown as it is written", async ({ page }) => {
+  const ollama = await slowOllama("Ada would ", "keep the lamp, because");
+  try {
+    await openDesk(page);
+    await openSettings(page);
+    await expect(page.getByLabel("Model host")).toHaveCount(0);
+    await page.getByLabel("AI privacy").selectOption("vault");
+    await expect(page.getByLabel("Model host").locator("option")).toHaveText([
+      "None",
+      /Ollama/,
+      /LM Studio/,
+    ]);
+    await page.getByLabel("Model host").selectOption("ollama");
+    await expect(page.getByRole("button", { name: "Test the model" })).toBeDisabled();
+    await page.getByRole("button", { name: "Look for models" }).click();
+    await expect(page.getByText("2 models found.")).toBeVisible();
+    await page.getByLabel("Model", { exact: true }).selectOption("story:8b");
+    await page.getByRole("button", { name: "Test the model" }).click();
+    await expect(page.getByText(/^story:8b answered in/)).toBeVisible();
+    expect(JSON.stringify(ollama.requests.at(-1))).not.toContain("Scene");
+    await page.getByRole("switch", { name: "Show what will be sent", exact: true }).click();
+
+    await brainstorm(page);
+    const thread = page.getByRole("log");
+    const message = page.getByLabel("Message", { exact: true });
+    await message.fill("What would Ada keep?");
+    await page.getByRole("button", { name: "Send message" }).click();
+    await expect(thread).toContainText("Ada would");
+    await expect(page.getByRole("status")).toHaveText("Writing…");
+    ollama.release();
+    await expect(thread).toContainText("Ada would keep the lamp, because");
+    await expect(thread).toContainText("This reply was cut short. The model ran out of room.");
+    const chat = ollama.requests.at(-1)?.body as { options: { num_ctx: number } };
+    expect(chat.options.num_ctx).toBe(8192);
+
+    await page.getByRole("button", { name: "Continue the reply" }).click();
+    await expect(thread.getByText("Ada would", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(thread).toContainText("You stopped this reply.");
+    const sent = ollama.requests.at(-1)?.body as { messages: { role: string }[] };
+    expect(sent.messages.map(({ role }) => role)).toEqual(["system", "user", "assistant", "user"]);
+
+    await openSettings(page);
+    await page.getByLabel("AI privacy").selectOption("connected");
+    await expect(page.getByLabel("Model host")).toHaveValue("");
+    await expect(page.getByLabel("Model host").locator("option")).toHaveText([
+      "None",
+      "Anthropic",
+      "OpenAI",
+      "Google Gemini",
+    ]);
+  } finally {
+    await ollama.close();
+  }
 });

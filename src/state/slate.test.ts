@@ -5,6 +5,7 @@ import { defaultProjectAi, type ProjectAi } from "@/data/types";
 
 const sent: AiPacket[] = [];
 let answers: string[] = [];
+const cuts: ("length" | undefined)[] = [];
 
 vi.mock("@joy/ai", async () => {
   const policy = await import("@/data/aiPolicy");
@@ -16,7 +17,7 @@ vi.mock("@joy/ai", async () => {
     sendPacket: async (packet: AiPacket, options: { signal?: AbortSignal }) => {
       if (options.signal?.aborted) throw new Error("aborted");
       sent.push(packet);
-      return answers.shift() ?? '{"ideas":[]}';
+      return { text: answers.shift() ?? '{"ideas":[]}', cut: cuts.shift() };
     },
   };
 });

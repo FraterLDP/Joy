@@ -35,6 +35,25 @@ export interface SendOptions {
   model: string;
   apiKey: string | null;
   signal?: AbortSignal;
+  /** Asks for the reply as it is written. Called with all the text so far. */
+  onText?: (text: string) => void;
+}
+
+/** Why a reply is not whole: out of room, lost connection, declined partway, or stopped by the writer. */
+export type ReplyCut = "length" | "dropped" | "declined" | "stopped";
+
+export interface AiReply {
+  text: string;
+  cut?: ReplyCut;
+}
+
+export function cutNote(cut: ReplyCut): string {
+  return {
+    length: "This reply was cut short. The model ran out of room.",
+    dropped: "This reply was cut short. The connection was lost.",
+    declined: "The provider ended this reply early under its own rules.",
+    stopped: "You stopped this reply.",
+  }[cut];
 }
 
 export interface AiGateInput {

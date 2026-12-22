@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { currentKey, prepareAsk, rememberKey, sendPacket, type AiPacket } from "@joy/ai";
-import { selectById } from "@/data/aiPolicy";
+import { cutNote, selectById, type AiReply } from "@/data/aiPolicy";
 import { chaptersInOrder, chunkChapters, chunkLabel, type ChapterText } from "@/data/canonFill";
 import type { Plotline } from "@/data/plot";
 import {
@@ -273,9 +273,9 @@ export const usePlotFill = create<PlotFillState>((set, get) => {
           json: true,
           contextTokens: local ? 16_384 : undefined,
         };
-        let answer = "";
+        let reply: AiReply;
         try {
-          answer = await sendPacket(packet, {
+          reply = await sendPacket(packet, {
             host: now.host,
             model: now.model,
             apiKey,
@@ -294,8 +294,11 @@ export const usePlotFill = create<PlotFillState>((set, get) => {
         }
         if (get().controller !== controller) return;
         if (stale()) return;
-        const parsed = parsePlotProposals(answer, chunk, plan.fallbackLine);
-        if (parsed.problem) set({ problems: [...get().problems, `${label}: ${parsed.problem}`] });
+        const parsed = parsePlotProposals(reply.text, chunk, plan.fallbackLine);
+        const problem = reply.cut
+          ? `${cutNote(reply.cut)} Some cards may be missing.`
+          : parsed.problem;
+        if (problem) set({ problems: [...get().problems, `${label}: ${problem}`] });
         done += 1;
         await commit(mergePlotProposals(get().proposals, parsed.proposals), {
           progress: { done, total: plan.chunks.length, label },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AiPacket } from "@/data/aiPolicy";
-import { checkModel, completeChat, listLocalModels } from "./providers";
+import { checkModel, completeChat, listModels, ollamaWindow } from "./providers";
 
 const packet: AiPacket = {
   purpose: "Ask the bible",
@@ -24,17 +24,17 @@ function fakeFetch(payload: unknown): {
 describe("model providers", () => {
   it("talks to Ollama and LM Studio only on this computer", async () => {
     const ollama = fakeFetch({ models: [{ name: "story" }] });
-    await expect(listLocalModels("ollama", ollama.fetcher)).resolves.toEqual(["story"]);
+    await expect(listModels("ollama", null, ollama.fetcher)).resolves.toEqual(["story"]);
     expect(ollama.calls[0]?.url).toBe("http://127.0.0.1:11434/api/tags");
 
     const studio = fakeFetch({ data: [{ id: "local" }] });
-    await expect(listLocalModels("lmstudio", studio.fetcher)).resolves.toEqual(["local"]);
+    await expect(listModels("lmstudio", null, studio.fetcher)).resolves.toEqual(["local"]);
     expect(studio.calls[0]?.url).toBe("http://127.0.0.1:1234/v1/models");
   });
 
   it("sends the previewed text to the writer's own account and keeps the key out of the body", async () => {
     const anthropic = fakeFetch({ content: [{ text: "Ada keeps a lamp. (Ada)" }] });
-    const text = await completeChat(
+    const { text } = await completeChat(
       packet,
       { host: "anthropic", model: "claude", apiKey: "sk-test-secret" },
       anthropic.fetcher,
@@ -66,7 +66,7 @@ describe("model providers", () => {
         },
       ],
     });
-    const geminiText = await completeChat(
+    const { text: geminiText } = await completeChat(
       packet,
       { host: "gemini", model: "models/gemini-2.5-flash", apiKey: "AIza-test-secret" },
       gemini.fetcher,
@@ -102,7 +102,7 @@ describe("model providers", () => {
     };
     const ollama = fakeFetch({ message: { content: '{"entries":[]}' } });
     await completeChat(fill, { host: "ollama", model: "story", apiKey: null }, ollama.fetcher);
-    const sent = JSON.parse(String(ollama.calls[0]?.init?.body)) as {
+    const sent = JSON.parse(String(ollama.calls.at(-1)?.init?.body)) as {
       format?: string;
       options?: { num_ctx?: number };
       messages: { content: string }[];
@@ -261,7 +261,7 @@ describe("model providers", () => {
       };
       const model = host === "gemini" ? "gemini-3.5-flash-lite" : "test";
       await completeChat(libraryPacket, { host, model, apiKey: "test" }, mock.fetcher);
-      const rawBody = String(mock.calls[0]?.init?.body);
+      const rawBody = String(mock.calls.at(-1)?.init?.body);
       expect(rawBody).toContain("Library: Harbor Style Sheet (lib-1)");
       expect(rawBody).toContain("Use short sentences in storm scenes.");
       expect(rawBody).toContain("library document titles");
@@ -283,7 +283,7 @@ it.each(["ollama", "lmstudio", "anthropic", "openai"] as const)(
       { host, model: "test", apiKey: "test", signal },
       mock.fetcher,
     );
-    const init = mock.calls[0]?.init;
+    const init = mock.calls.at(-1)?.init;
     expect(init?.signal).toBe(signal);
     expect(init?.redirect).toBe("error");
     expect(JSON.parse(String(init?.body)).messages.slice(-3)).toEqual([
@@ -303,4 +303,57 @@ it.each([
   await expect(
     completeChat(packet, { host: "openai", model: "test", apiKey: "test" }, fetcher),
   ).rejects.toThrow(message);
+});
+
+describe("the model list", () => {
+  it("asks each company for its chat models and sends only the key", async () => {
+    const openai = fakeFetch({
+      data: [
+        { id: "gpt-old", created: 1 },
+        { id: "text-embedding-3", created: 5 },
+        { id: "gpt-new", created: 3 },
+      ],
+    });
+    await expect(listModels("openai", "k", openai.fetcher)).resolves.toEqual([
+      "gpt-new",
+      "gpt-old",
+    ]);
+    const gemini = fakeFetch({
+      models: [
+        { name: "models/gemini-a", supportedGenerationMethods: ["generateContent"] },
+        { name: "models/embed", supportedGenerationMethods: ["embedContent"] },
+      ],
+    });
+    await expect(listModels("gemini", "k", gemini.fetcher)).resolves.toEqual(["gemini-a"]);
+    expect(gemini.calls[0]?.url).not.toContain("key=");
+    const anthropic = fakeFetch({ data: [{ id: "claude-a" }] });
+    await expect(listModels("anthropic", "k", anthropic.fetcher)).resolves.toEqual(["claude-a"]);
+    for (const { calls } of [openai, gemini, anthropic])
+      expect(calls[0]?.init?.body).toBe(undefined);
+    await expect(listModels("openai", null, openai.fetcher)).rejects.toThrow(/Add your OpenAI key/);
+  });
+});
+
+describe("the window asked of Ollama", () => {
+  it("grows with the text, stays inside the model, and refuses what would be dropped", () => {
+    expect(ollamaWindow(300, undefined, null)).toBe(8192);
+    expect(ollamaWindow(60_000, undefined, 131_072)).toBe(32_768);
+    expect(ollamaWindow(60_000, undefined, 24_000)).toBe(24_000);
+    expect(ollamaWindow(300, 16_384, 8192)).toBe(8192);
+    expect(() => ollamaWindow(60_000, undefined, 8192)).toThrow(
+      /more text than the model can read/,
+    );
+  });
+
+  it("does not send a request the model cannot hold", async () => {
+    const mock = fakeFetch({ model_info: { "llama.context_length": 4096 } });
+    await expect(
+      completeChat(
+        { ...packet, sentText: "word ".repeat(10_000) },
+        { host: "ollama", model: "story", apiKey: null },
+        mock.fetcher,
+      ),
+    ).rejects.toThrow(/smaller scope/);
+    expect(mock.calls.map(({ url }) => url)).toEqual(["http://127.0.0.1:11434/api/show"]);
+  });
 });

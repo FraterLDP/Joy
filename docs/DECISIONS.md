@@ -100,7 +100,9 @@ Choices the product brief left open. The shortest option that keeps data on the 
 
 - AI settings live in `joy.project.json` under `ai`. Missing `ai` means off, preview on, and not a sanctuary. The format version stays 1. A key never has a field there.
 - Classic does not include the pioneer module. The `@joy/ai` import is the stub, and the classic bundle check rejects provider host names.
-- Vault calls `127.0.0.1:11434` (Ollama) or `127.0.0.1:1234` (LM Studio). Connected calls the writer's own Anthropic or OpenAI account. Tests pass a fake fetch and do not open a socket to those companies.
+- Vault calls `127.0.0.1:11434` (Ollama) or `127.0.0.1:1234` (LM Studio). Connected calls the writer's own Anthropic, OpenAI, or Gemini account. Tests pass a fake fetch and do not open a socket to those companies.
+- Joy sets Ollama's context window for each request, from the length of the text and the limit the model reports. Ollama drops the start of a longer request without saying so, so Joy refuses to send one that does not fit. A larger window uses more memory.
+- A reply is only treated as whole when the provider says it finished. Card fills name each part whose reply was cut short.
 - The connector is a small local MCP server, not a hosted service. It binds to 127.0.0.1 and requires a bearer token. Write tools append `.joy/suggestions.json`. They do not change the scene file.
 - The system keychain is used when the desktop pioneer build is running. The browser preview keeps a key in memory for the session only.
 

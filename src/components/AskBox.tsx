@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { currentKey, prepareAsk, rememberKey, sendPacket, type AiPacket } from "@joy/ai";
-import { sceneAllowed, selectById, type PacketSource } from "@/data/aiPolicy";
+import { cutNote, sceneAllowed, selectById, type PacketSource } from "@/data/aiPolicy";
 import { defaultProjectAi } from "@/data/types";
 import { useProject } from "@/state/project";
 import { useWorld } from "@/state/world";
@@ -83,13 +83,14 @@ export function AskBox({
       if (current?.path !== opened?.path || current?.manifest !== opened?.manifest) {
         throw new Error("AI settings changed. Review the message again.");
       }
-      const text = await sendPacket(prepared.packet, {
+      const reply = await sendPacket(prepared.packet, {
         host: ai.host,
         model: ai.model,
         apiKey,
       });
-      setAnswer(text);
-      onAnswer?.(text, prepared.packet.citations);
+      setAnswer(reply.text);
+      if (reply.cut) setNote(cutNote(reply.cut));
+      onAnswer?.(reply.text, prepared.packet.citations);
     } catch (error) {
       setNote(error instanceof Error ? error.message : "The model did not reply.");
     }

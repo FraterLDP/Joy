@@ -2,6 +2,7 @@ import {
   prepareAsk as prepare,
   type AiHost,
   type AiPacket,
+  type AiReply,
   type AskInput,
   type PrivacyLevel,
   type SendOptions,
@@ -39,9 +40,9 @@ export function prepareAsk(input: Omit<AskInput, "edition">) {
   return prepare({ ...input, edition: "classic" });
 }
 
-export async function sendPacket(..._ignored: [AiPacket, SendOptions]): Promise<string> {
+export async function sendPacket(..._ignored: [AiPacket, SendOptions]): Promise<AiReply> {
   void _ignored;
-  return "This build has no AI. Nothing is sent.";
+  return { text: "This build has no AI. Nothing is sent." };
 }
 
 export function holdKey(..._ignored: [string, string]) {

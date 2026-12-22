@@ -115,7 +115,9 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] A preview of the text and canon that would be sent, with Send and Cancel. The preview can be turned off
 - [x] Sanctuary seals a project against AI, with no override. A chapter can be sealed on its own from Settings, under AI. Chat, fill, plot drafts, and any other send that would include that chapter are blocked in the request itself, not only in the button
 - [x] API keys go to the operating system keychain, not the project, logs, or exports
-- [x] Privacy switch: Off, Vault (Ollama or LM Studio on this computer), Connected (the writer's own Anthropic or OpenAI key)
+- [x] Privacy switch: Off, Vault (Ollama or LM Studio on this computer), Connected (the writer's own Anthropic, OpenAI, or Gemini key). Only hosts that fit the switch are offered
+- [x] Look for models lists what a host has, so a name need not be typed. Test the model sends one line with none of the project in it
+- [x] Chat replies appear as they are written, except on a ChatGPT plan. Stop keeps what was written. A reply that was cut short says so and can be continued
 - [x] Local connector on 127.0.0.1 with a token. Read tools for chapters, canon, timelines, the beat sheet, and continuity notes. Writes are suggestions, off until allowed
 - [x] Ask the bible, continuity questions, brainstorm prompts, margin notes, and a focus wrap-up. None of them edit the manuscript
 - [x] The writer can limit which books and chapters the model sees

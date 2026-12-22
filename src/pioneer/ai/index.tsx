@@ -5,6 +5,7 @@ import {
   savedAi,
   type AiHost,
   type AiPacket,
+  type AiReply,
   type AskInput,
   type PrivacyLevel,
   type SavedAi,
@@ -15,8 +16,9 @@ import { useProject } from "@/state/project";
 import { ChatGptSettings } from "./ChatGptSettings";
 import { ClaudeDesktopSettings } from "./ClaudeDesktop";
 import { useFollowProject } from "./followProject";
+import { ModelSetup, withPrivacy } from "./ModelSetup";
 import { modelFetch } from "./modelFetch";
-import { checkModel, completeChat, listLocalModels } from "./providers";
+import { checkModel, completeChat, listModels } from "./providers";
 
 export { ChatDesk, WritingChat, WritingChatButton, AskSelection } from "./Chat";
 
@@ -73,7 +75,7 @@ export function prepareAsk(input: Omit<AskInput, "edition">) {
   return prepare({ ...input, edition: "pioneer" });
 }
 
-export async function sendPacket(packet: AiPacket, options: SendOptions): Promise<string> {
+export async function sendPacket(packet: AiPacket, options: SendOptions): Promise<AiReply> {
   const opened = useProject.getState().opened;
   const ai = opened?.manifest.ai;
   if (!ai || ai.sanctuary || ai.privacy === "off")
@@ -108,8 +110,30 @@ export async function rememberKey(host: string): Promise<string | null> {
   return stored;
 }
 
-export async function detectModels(host: "ollama" | "lmstudio"): Promise<string[]> {
-  return listLocalModels(host, modelFetch);
+async function hostKey(host: AiHost): Promise<string | null> {
+  if (host === "ollama" || host === "lmstudio") return null;
+  return currentKey(host) ?? (await rememberKey(host));
+}
+
+/** Asks the host which models it has. Only the key is sent. */
+export async function detectModels(host: AiHost): Promise<string[]> {
+  return listModels(host, await hostKey(host), modelFetch);
+}
+
+/** Sends one line with none of the project in it, to show that the model answers. */
+export async function testModel(ai: SavedAi): Promise<void> {
+  checkModel(ai);
+  await completeChat(
+    {
+      purpose: "Connection test",
+      prompt: "Reply with the word ready.",
+      system: "This is a connection test.",
+      sentText: "",
+      citations: [],
+    },
+    { host: ai.host, model: ai.model, apiKey: await hostKey(ai.host) },
+    modelFetch,
+  );
 }
 
 export function AiSettings() {
@@ -159,7 +183,7 @@ function ProviderKeyField({ host }: { host: string }) {
           }}
         />
       </label>
-      {status === "saving" ? <p role="status">Saving API key�</p> : null}
+      {status === "saving" ? <p role="status">Saving API key…</p> : null}
       {status === "saved" ? (
         <p role="status">
           {isTauri() ? "API key saved to the system keychain." : "API key saved for this session."}
@@ -178,8 +202,6 @@ function PioneerSettings() {
   const opened = useProject((state) => state.opened);
   const updateAi = useProject((state) => state.updateAi);
   const ai = opened?.manifest.ai ?? emptyAi();
-  const [models, setModels] = useState<string[]>([]);
-  const [note, setNote] = useState("");
   const [token, setToken] = useState("");
   const [link, setLink] = useState<ConnectorState>({ state: "idle", message: "" });
   const [copied, setCopied] = useState(false);
@@ -233,13 +255,20 @@ function PioneerSettings() {
           aria-label="AI privacy"
           value={ai.privacy}
           disabled={ai.sanctuary}
-          onChange={(event) => save({ ...ai, privacy: event.target.value as PrivacyLevel })}
+          onChange={(event) => save(withPrivacy(ai, event.target.value as PrivacyLevel))}
         >
           <option value="off">Off</option>
           <option value="vault">Vault, on this computer</option>
           <option value="connected">Connected, your own key</option>
         </select>
       </label>
+      {ai.privacy !== "off" && !ai.sanctuary ? (
+        <ModelSetup ai={ai} save={save}>
+          {ai.privacy === "connected" && ai.host ? (
+            <ProviderKeyField key={ai.host} host={ai.host} />
+          ) : null}
+        </ModelSetup>
+      ) : null}
       <fieldset className="field">
         <legend>What the model can see</legend>
         <p className="quiet">
@@ -316,84 +345,21 @@ function PioneerSettings() {
         </button>
       </label>
       <label className="toggle">
+        <span>Allow chat in focus</span>
         <input
           type="checkbox"
           checked={ai.allowChatInFocus ?? false}
           onChange={(event) => save({ ...ai, allowChatInFocus: event.target.checked })}
         />
-        Allow chat in focus
       </label>
       <label className="toggle">
+        <span>Don’t save chat history</span>
         <input
           type="checkbox"
           checked={ai.dontSaveChatHistory ?? false}
           onChange={(event) => save({ ...ai, dontSaveChatHistory: event.target.checked })}
         />
-        Don’t save chat history
       </label>
-      <label className="field">
-        <span>Model host</span>
-        <select
-          aria-label="Model host"
-          value={ai.host}
-          onChange={(event) => save({ ...ai, host: event.target.value as AiHost })}
-        >
-          <option value="">None</option>
-          <option value="ollama">Ollama (127.0.0.1:11434)</option>
-          <option value="lmstudio">LM Studio (127.0.0.1:1234)</option>
-          <option value="anthropic">Anthropic</option>
-          <option value="openai">OpenAI</option>
-          <option value="gemini">Google Gemini</option>
-        </select>
-      </label>
-      {ai.host === "ollama" || ai.host === "lmstudio" ? (
-        <button
-          className="ghost"
-          type="button"
-          onClick={() =>
-            void detectModels(ai.host as "ollama" | "lmstudio")
-              .then(setModels)
-              .catch(() => setNote("That local server is not running."))
-          }
-        >
-          Look for models
-        </button>
-      ) : null}
-      {models.length > 0 ? (
-        <label className="field">
-          <span>Model</span>
-          <select
-            aria-label="Model"
-            value={ai.model}
-            onChange={(event) => save({ ...ai, model: event.target.value })}
-          >
-            <option value="">Choose</option>
-            {models.map((model) => (
-              <option key={model} value={model}>
-                {model}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : (
-        <label className="field">
-          <span>Model name</span>
-          <input
-            aria-label="Model name"
-            value={ai.model}
-            onChange={(event) => save({ ...ai, model: event.target.value })}
-          />
-        </label>
-      )}
-      {ai.host === "gemini" ? (
-        <p className="quiet">
-          Enter the API model ID from Google AI Studio, such as gemini-3.5-flash-lite.
-        </p>
-      ) : null}
-      {ai.privacy === "connected" &&
-      (ai.host === "anthropic" || ai.host === "openai" || ai.host === "gemini") ? (
-        <ProviderKeyField key={ai.host} host={ai.host} />
-      ) : null}
       <p className="quiet">
         Anthropic privacy: https://www.anthropic.com/legal/privacy. OpenAI privacy:
         https://openai.com/privacy. Google Gemini privacy: https://ai.google.dev/gemini-api/terms.
@@ -462,7 +428,6 @@ function PioneerSettings() {
         </div>
       ) : null}
       <pre className="snapshot-card">{connector}</pre>
-      {note ? <p>{note}</p> : null}
     </section>
   );
 }

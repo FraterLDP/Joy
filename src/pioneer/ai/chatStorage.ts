@@ -1,4 +1,4 @@
-import type { AiMessage } from "@/data/aiPolicy";
+import type { AiMessage, ReplyCut } from "@/data/aiPolicy";
 import { isTauri } from "@/persistence/api";
 
 export interface Turn {
@@ -6,6 +6,8 @@ export interface Turn {
   selection?: string;
   selectionSceneId?: string;
   answer?: string;
+  /** Set when the answer is not whole. */
+  cut?: ReplyCut;
   librarySources?: { id: string; title: string }[];
   context: string;
 }

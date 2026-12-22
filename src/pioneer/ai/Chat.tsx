@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { buildPacket, gateAi, type AiPacket } from "@/data/aiPolicy";
+import { buildPacket, cutNote, gateAi, type AiPacket, type AiReply } from "@/data/aiPolicy";
 import { defaultProjectAi, type OpenedProject } from "@/data/types";
 import { useLibrary } from "@/state/library";
 import { useProject } from "@/state/project";
@@ -28,6 +28,10 @@ import { checkModel } from "./providers";
 import { completeWithChatGpt, useChatGpt, useLoadChatGpt } from "./chatgpt";
 import { chatTargets, type ChatTarget } from "./chatTargets";
 import "./chat.css";
+
+/** Given to abort() by the Stop button, so text already written is kept. */
+const STOPPED = "stopped by the writer";
+const CONTINUE = "Continue from where you stopped.";
 
 const lastModelByProject = new Map<string, string>();
 
@@ -242,6 +246,8 @@ function ConversationPanel({
   const [includeLibrary, setIncludeLibrary] = useState(false);
   const [preview, setPreview] = useState<Pending | null>(null);
   const [running, setRunning] = useState<"preparing" | "answering" | null>(null);
+  /** The reply so far, while it is being written. */
+  const [live, setLive] = useState("");
   const [note, setNote] = useState("");
   const [copied, setCopied] = useState<number | null>(null);
   const [rename, setRename] = useState<string | null>(null);
@@ -310,6 +316,13 @@ function ConversationPanel({
   useEffect(() => {
     if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
   }, [chat, running]);
+
+  // Follows the reply down the page, unless the writer has scrolled up to read.
+  useEffect(() => {
+    const box = thread.current;
+    if (live && box && box.scrollHeight - box.scrollTop - box.clientHeight < 120)
+      box.scrollTop = box.scrollHeight;
+  }, [live]);
 
   useEffect(() => {
     if (preview && !dialog.current?.open) dialog.current?.showModal();
@@ -398,15 +411,35 @@ function ConversationPanel({
     if (!stillAllowed(pending.policy, pending.turn.context))
       throw new Error("The available context changed. Review your message again.");
 
-    const answer =
-      model.kind === "chatgpt"
-        ? await completeWithChatGpt(pending.packet, model, project.path, signal)
-        : await sendPacket(pending.packet, { host: ai.host, model: ai.model, apiKey, signal });
-    signal.throwIfAborted();
+    let written = "";
+    let reply: AiReply;
+    try {
+      reply =
+        model.kind === "chatgpt"
+          ? { text: await completeWithChatGpt(pending.packet, model, project.path, signal) }
+          : await sendPacket(pending.packet, {
+              host: ai.host,
+              model: ai.model,
+              apiKey,
+              signal,
+              onText: (text) => {
+                if (signal.aborted) return;
+                written = text;
+                setLive(text);
+              },
+            });
+      signal.throwIfAborted();
+    } catch (error) {
+      if (signal.reason !== STOPPED || !written.trim()) throw error;
+      reply = { text: written, cut: "stopped" };
+    }
     if (!stillAllowed(pending.policy, pending.turn.context)) return;
-    if (!answer.trim())
+    if (!reply.text.trim())
       throw new Error("The model returned an empty reply. Check the model and retry.");
-    await persist({ ...next, turns: [...base, { ...turn, answer }] });
+    await persist({
+      ...next,
+      turns: [...base, { ...turn, answer: reply.text, ...(reply.cut ? { cut: reply.cut } : {}) }],
+    });
   }
 
   async function run(work: (controller: AbortController) => Promise<void>) {
@@ -414,6 +447,7 @@ function ConversationPanel({
     const controller = new AbortController();
     active.current = controller;
     setRunning("preparing");
+    setLive("");
     setNote("");
     try {
       await work(controller);
@@ -432,6 +466,7 @@ function ConversationPanel({
       if (active.current === controller) {
         active.current = null;
         setRunning(null);
+        setLive("");
       }
     }
   }
@@ -624,6 +659,7 @@ function ConversationPanel({
               <>
                 <h3>Reply</h3>
                 <p>{turn.answer}</p>
+                {turn.cut ? <p className="quiet chat-cut">{cutNote(turn.cut)}</p> : null}
                 {turn.librarySources?.length ? (
                   <p className="quiet chat-sources">
                     Library sources: {turn.librarySources.map((source) => source.title).join(", ")}
@@ -645,26 +681,43 @@ function ConversationPanel({
                   {copied === index ? "Copied" : "Copy"}
                 </button>
               </>
+            ) : live && running === "answering" && index === turns.length - 1 ? (
+              <>
+                <h3>Reply</h3>
+                <p>{live}</p>
+              </>
             ) : null}
           </div>
         ))}
       </div>
       {last && !running ? (
-        <button
-          className="texty chat-retry"
-          type="button"
-          disabled={disabled}
-          onClick={() => {
-            // Only restore a stored selection when its original scope is still permitted.
-            const retrySelection =
-              last.selection && last.context === plan.key && last.selectionSceneId
-                ? { sceneId: last.selectionSceneId, text: last.selection }
-                : null;
-            prepare(last.question, retrySelection, true);
-          }}
-        >
-          Retry last reply
-        </button>
+        <div className="actions">
+          <button
+            className="texty chat-retry"
+            type="button"
+            disabled={disabled}
+            onClick={() => {
+              // Only restore a stored selection when its original scope is still permitted.
+              const retrySelection =
+                last.selection && last.context === plan.key && last.selectionSceneId
+                  ? { sceneId: last.selectionSceneId, text: last.selection }
+                  : null;
+              prepare(last.question, retrySelection, true);
+            }}
+          >
+            Retry last reply
+          </button>
+          {last.cut && last.cut !== "declined" && last.context === plan.key ? (
+            <button
+              className="texty chat-retry"
+              type="button"
+              disabled={disabled}
+              onClick={() => prepare(CONTINUE, null)}
+            >
+              Continue the reply
+            </button>
+          ) : null}
+        </div>
       ) : null}
       {brainstorm && !turns.length ? (
         <div className="actions">
@@ -794,13 +847,17 @@ function ConversationPanel({
         {running ? (
           <div className="actions">
             <span role="status">
-              {running === "answering" ? "Waiting for a reply…" : "Preparing context…"}
+              {running !== "answering"
+                ? "Preparing context…"
+                : live
+                  ? "Writing…"
+                  : "Waiting for a reply…"}
             </span>
             <button
               className="ghost"
               type="button"
               onClick={() => {
-                active.current?.abort();
+                active.current?.abort(STOPPED);
                 setNote("Stopped. You can retry or send another message.");
               }}
             >
