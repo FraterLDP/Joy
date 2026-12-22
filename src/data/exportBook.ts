@@ -1,12 +1,31 @@
 import fontkit from "@pdf-lib/fontkit";
-import { PDFDocument, type PDFFont, type PDFPage } from "pdf-lib";
+import {
+  degrees,
+  PDFDocument,
+  popGraphicsState,
+  pushGraphicsState,
+  setLineWidth,
+  setTextRenderingMode,
+  TextRenderingMode,
+  type PDFFont,
+  type PDFPage,
+} from "pdf-lib";
 import manuscriptFont from "@/assets/DejaVuSansMono.woff?inline";
-import { Document, HeadingLevel, Packer, PageBreak, Paragraph, TextRun } from "docx";
+import {
+  Document,
+  Header,
+  HeadingLevel,
+  Packer,
+  PageBreak,
+  PageNumber,
+  Paragraph,
+  TextRun,
+} from "docx";
 import { bookFontData, bookFontPackage, type BookFontFace } from "./bookFonts";
 import { matterFrom, type BookCompile } from "./compile";
 import { interiorStyle } from "./interior";
 import { layoutPrint, type PrintBox, type PrintLine } from "./printBook";
-import { emphasisRuns, type EmphasisRun } from "./emphasis";
+import { readProse, runsText, sliceRuns, type ProseRun } from "./manuscriptText";
 import type { BookExport } from "./types";
 
 export interface MatterPages {
@@ -23,6 +42,8 @@ export interface ManuscriptOptions {
   sceneBreaks: boolean;
   chapterHeadings: boolean;
   frontMatter: boolean;
+  /** Print each chapter's synopsis above its scenes. Omitted means no. */
+  synopses?: boolean;
   /** Omitted means the existing US Letter page. `trade` is 6 by 9 inches. */
   page?: "letter" | "trade";
   /** Mark between scenes when scene breaks are on. Omitted means "#". */
@@ -126,6 +147,7 @@ export function optionsFor(book: BookCompile): ManuscriptOptions {
     sceneBreaks: book.sceneBreaks,
     chapterHeadings: book.chapterHeadings,
     frontMatter: book.frontMatter,
+    synopses: book.synopses === true,
     page: book.page,
     sceneBreakMark: book.sceneBreakMark,
     matter: matterFrom(book),
@@ -203,7 +225,7 @@ function blocks(book: BookExport, options: ManuscriptOptions): Block[] {
   );
   for (const chapter of book.chapters) {
     if (options.chapterHeadings) out.push({ kind: "chapter", text: chapter.title });
-    const synopsis = chapter.synopsis.trim();
+    const synopsis = options.synopses ? chapter.synopsis.trim() : "";
     if (synopsis) out.push({ kind: "prose", text: synopsis });
     chapter.scenes.forEach((scene, index) => {
       if (options.sceneBreaks) {
@@ -247,20 +269,21 @@ export async function bookToDocx(
   options: ManuscriptOptions = defaultManuscript,
 ): Promise<Uint8Array> {
   const children: Paragraph[] = [];
+  const mark = options.sceneBreakMark?.trim() || "#";
   for (const block of blocks(book, options)) {
     if (block.kind === "title") {
       children.push(
         new Paragraph({
           heading: HeadingLevel.TITLE,
           alignment: "center",
-          children: [new TextRun({ text: block.text, font: "Courier New", size: 24 })],
+          children: [new TextRun({ text: block.text, ...TYPE })],
         }),
       );
     } else if (block.kind === "byline") {
       children.push(
         new Paragraph({
           alignment: "center",
-          children: [new TextRun({ text: `by ${block.text}`, font: "Courier New", size: 24 })],
+          children: [new TextRun({ text: `by ${block.text}`, ...TYPE })],
         }),
       );
       children.push(new Paragraph({ children: [new PageBreak()] }));
@@ -270,7 +293,7 @@ export async function bookToDocx(
           heading: HeadingLevel.HEADING_1,
           alignment: "center",
           pageBreakBefore: children.length > 0,
-          children: [new TextRun({ text: block.text, font: "Courier New", size: 24 })],
+          children: [new TextRun({ text: block.text, ...TYPE })],
         }),
       );
     } else if (block.kind === "page") {
@@ -279,9 +302,7 @@ export async function bookToDocx(
       children.push(
         new Paragraph({
           heading: HeadingLevel.HEADING_2,
-          children: [
-            new TextRun({ text: block.text, font: "Courier New", italics: true, size: 24 }),
-          ],
+          children: [new TextRun({ text: block.text, italics: true, ...TYPE })],
         }),
       );
     } else if (block.kind === "break") {
@@ -289,25 +310,82 @@ export async function bookToDocx(
         new Paragraph({
           alignment: "center",
           spacing: { before: 240, after: 240 },
-          children: [new TextRun({ text: block.text, font: "Courier New", size: 24 })],
+          children: [new TextRun({ text: block.text, ...TYPE })],
         }),
       );
     } else {
-      children.push(
-        new Paragraph({
-          spacing: { line: 480 },
-          children: block.text
-            .split("\n")
-            .map(
-              (text, index) =>
-                new TextRun({ text, break: index === 0 ? 0 : 1, font: "Courier New", size: 24 }),
-            ),
-        }),
-      );
+      for (const part of readProse(block.text)) {
+        if (part.kind === "rule") {
+          children.push(centered([new TextRun({ text: mark, ...TYPE })]));
+        } else if (part.kind === "heading") {
+          children.push(centered(wordRuns(part.runs)));
+        } else {
+          children.push(
+            new Paragraph({
+              spacing: { line: 480 },
+              indent:
+                part.kind === "quote"
+                  ? { left: 720, right: 720 }
+                  : part.kind === "item"
+                    ? { left: 720, hanging: 360 }
+                    : { firstLine: 720 },
+              children: [
+                ...(part.marker ? [new TextRun({ text: `${part.marker} `, ...TYPE })] : []),
+                ...wordRuns(part.runs),
+              ],
+            }),
+          );
+        }
+      }
     }
   }
-  const document = new Document({ sections: [{ children }] });
+  const surname = options.penName.trim().split(/\s+/).at(-1) ?? "";
+  const running = [surname, book.title.toUpperCase()].filter(Boolean).join(" / ");
+  const document = new Document({
+    sections: [
+      {
+        properties: { titlePage: true },
+        headers: {
+          default: new Header({
+            children: [
+              new Paragraph({
+                alignment: "right",
+                children: [
+                  new TextRun({ children: [`${running} / `, PageNumber.CURRENT], ...TYPE }),
+                ],
+              }),
+            ],
+          }),
+        },
+        children,
+      },
+    ],
+  });
   return new Uint8Array(await (await Packer.toBlob(document)).arrayBuffer());
+}
+
+/** The type a manuscript is sent in: 12 point Courier. */
+const TYPE = { font: "Courier New", size: 24, color: "000000" };
+
+function centered(children: TextRun[]): Paragraph {
+  return new Paragraph({ alignment: "center", spacing: { before: 240, after: 240 }, children });
+}
+
+function wordRuns(runs: ProseRun[]): TextRun[] {
+  return runs.flatMap((run) =>
+    run.text.split("\n").map(
+      (text, index) =>
+        new TextRun({
+          text,
+          break: index === 0 ? 0 : 1,
+          bold: run.bold,
+          italics: run.italic,
+          strike: run.strike,
+          underline: run.underline ? {} : undefined,
+          ...TYPE,
+        }),
+    ),
+  );
 }
 
 /** Book CSS lives inside the EPUB, not in the app. Kept plain on purpose. */
@@ -328,7 +406,12 @@ function epubCss(
     "em { font-style: italic; }",
     "strong { font-weight: 700; }",
     "p.by, p.break { text-align: center; }",
+    "p { margin: 0; text-indent: 1.4em; }",
+    "p.by, p.break, p.first, p.item, h1 + p, h2 + p, h3 + p, p.break + p { text-indent: 0; }",
     "p.break { margin: 1.4em 0; }",
+    "p.item { margin-left: 1.4em; }",
+    "h3 { font-size: 1em; text-align: center; margin: 1.4em 0; }",
+    "blockquote { margin: 1em 1.4em; }",
     "nav ol { list-style: none; padding: 0; }",
   ].join("\n");
 }
@@ -386,7 +469,7 @@ export function bookToEpub(
       id: page.id,
       href: page.href,
       title: page.title,
-      html: xhtmlPage(page.title, page.type, proseHtml(text, page.title)),
+      html: xhtmlPage(page.title, page.type, proseHtml(text, mark, page.title)),
       inToc: true,
     });
   }
@@ -395,7 +478,7 @@ export function bookToEpub(
   book.chapters.forEach((chapter, index) => {
     const n = index + 1;
     const heading = options.chapterHeadings ? `<h1>${escapeXml(chapter.title)}</h1>` : "";
-    const synopsis = chapter.synopsis.trim() ? `<p>${escapeXml(chapter.synopsis.trim())}</p>` : "";
+    const synopsis = options.synopses ? proseHtml(chapter.synopsis, mark) : "";
     const scenes = chapter.scenes
       .map((scene, sceneIndex) => {
         const bits: string[] = [];
@@ -404,7 +487,7 @@ export function bookToEpub(
         } else if (scene.title.trim()) {
           bits.push(`<h2>${escapeXml(scene.title)}</h2>`);
         }
-        bits.push(proseHtml(scene.body));
+        bits.push(proseHtml(scene.body, mark));
         return bits.join("\n");
       })
       .join("\n");
@@ -451,7 +534,7 @@ export function bookToEpub(
       id: page.id,
       href: page.href,
       title: page.title,
-      html: xhtmlPage(page.title, page.type, proseHtml(text, page.title)),
+      html: xhtmlPage(page.title, page.type, proseHtml(text, mark, page.title)),
       inToc: true,
     });
   }
@@ -524,25 +607,33 @@ export function bookToEpub(
   return zipStored(files);
 }
 
-function proseHtml(text: string, heading?: string): string {
+/** `mark` is already escaped. It stands where the writer broke a scene inside the text. */
+function proseHtml(text: string, mark: string, heading?: string): string {
   const parts: string[] = [];
   if (heading) parts.push(`<h1>${escapeXml(heading)}</h1>`);
-  for (const paragraph of text.replace(/\r\n?/g, "\n").split(/\n{2,}/u)) {
-    if (!paragraph.trim()) continue;
-    const html = paragraph
-      .split("\n")
-      .map((line) => inlineHtml(line))
-      .join("<br/>");
-    if (html) parts.push(`<p>${html}</p>`);
+  let quoting = false;
+  for (const block of readProse(text)) {
+    if (quoting !== (block.kind === "quote")) {
+      quoting = !quoting;
+      parts.push(quoting ? "<blockquote>" : "</blockquote>");
+    }
+    const html = inlineHtml(block.runs);
+    if (block.kind === "rule") parts.push(`<p class="break">${mark}</p>`);
+    else if (block.kind === "heading") parts.push(`<h3>${html}</h3>`);
+    else if (block.kind === "item")
+      parts.push(`<p class="item">${block.marker ? `${block.marker} ` : ""}${html}</p>`);
+    else parts.push(`<p>${html}</p>`);
   }
+  if (quoting) parts.push("</blockquote>");
   return parts.join("\n");
 }
 
-function inlineHtml(text: string): string {
-  return emphasisRuns(text)
+function inlineHtml(runs: ProseRun[]): string {
+  return runs
     .map((run) => {
-      let piece = escapeXml(run.text);
-      if (!piece) return "";
+      let piece = escapeXml(run.text).replace(/\n/g, "<br/>");
+      if (run.strike) piece = `<del>${piece}</del>`;
+      if (run.underline) piece = `<u>${piece}</u>`;
       if (run.italic) piece = `<em>${piece}</em>`;
       if (run.bold) piece = `<strong>${piece}</strong>`;
       return piece;
@@ -565,12 +656,10 @@ export async function bookToPdf(
   if (options.print?.trim) {
     const body = await embedFamily(document, options.bodyFont, "literata");
     const heading = await embedFamily(document, options.headingFont, "source-sans-3");
-    const measure = (text: string, size: number) =>
-      Math.max(
-        body.regular.widthOfTextAtSize(text, size),
-        body.italic.widthOfTextAtSize(text, size),
-        body.bold.widthOfTextAtSize(text, size),
-        body.boldItalic.widthOfTextAtSize(text, size),
+    const measure = (text: string, size: number, run?: ProseRun) =>
+      faceFor(body, run ?? { text, bold: false, italic: false }, false).widthOfTextAtSize(
+        text,
+        size,
       );
     const layout = layoutPrint(book, options, measure);
     const headingMeasure = (text: string, size: number) =>
@@ -608,34 +697,79 @@ export async function bookToPdf(
   const font = await document.embedFont(manuscriptFont, { subset: true });
   const supported = new Set(font.getCharacterSet());
   const layout = pageLayout(options.page);
-  const pages: string[][] = [[]];
-  const pushLine = (line: string) => {
+  const mark = options.sceneBreakMark?.trim() || "#";
+  const pages: ProseRun[][][] = [[]];
+  const pushLine = (line: ProseRun[]) => {
     const current = pages[pages.length - 1] ?? [];
     if (current.length >= layout.lines) pages.push([]);
     pages[pages.length - 1]?.push(line);
   };
+  const pushText = (runs: ProseRun[], indent = "") => {
+    const clean = runs.map((run) => ({
+      ...run,
+      text: run.text.normalize("NFC").replaceAll("\t", "    "),
+    }));
+    const text = runsText(clean);
+    const unsupported = Array.from(text).find(
+      (char) => char !== "\n" && !supported.has(char.codePointAt(0)!),
+    );
+    if (unsupported) {
+      throw new Error(
+        `The PDF font cannot display “${unsupported}”. Export as DOCX, EPUB, or Markdown to keep that character.`,
+      );
+    }
+    let cursor = 0;
+    for (const line of text.split("\n")) {
+      let at = cursor;
+      for (const row of wrap(line, layout.width - indent.length)) {
+        const slice = sliceRuns(clean, at, at + row.length);
+        pushLine(indent ? [{ text: indent, bold: false, italic: false }, ...slice] : slice);
+        at += row.length;
+        if (text[at] === " ") at += 1;
+      }
+      cursor += line.length + 1;
+    }
+  };
+  const plain = (text: string): ProseRun[] => [{ text, bold: false, italic: false }];
   for (const block of blocks(book, options)) {
     if (block.kind === "page") {
       if ((pages[pages.length - 1]?.length ?? 0) > 0) pages.push([]);
       continue;
     }
-    const text = (block.kind === "byline" ? `by ${block.text}` : block.text).normalize("NFC");
-    for (const line of text.replaceAll("\t", "    ").split("\n")) {
-      const unsupported = Array.from(line).find((char) => !supported.has(char.codePointAt(0)!));
-      if (unsupported) {
-        throw new Error(
-          `The PDF font cannot display “${unsupported}”. Export as DOCX, EPUB, or Markdown to keep that character.`,
-        );
+    if (block.kind === "prose") {
+      for (const part of readProse(block.text)) {
+        if (part.kind === "rule") pushText(plain(mark));
+        else if (part.marker) pushText([...plain(`${part.marker} `), ...part.runs], "  ");
+        else pushText(part.runs, part.kind === "quote" ? "    " : "");
+        pushLine([]);
       }
-      for (const row of wrap(line, layout.width)) pushLine(row);
+      continue;
     }
-    if (block.kind !== "scene") pushLine("");
+    pushText(plain(block.kind === "byline" ? `by ${block.text}` : block.text));
+    if (block.kind !== "scene") pushLine([]);
   }
-  const drawn = pages.some((page) => page.some((line) => line)) ? pages : [[]];
+  const drawn = pages.some((page) => page.some((line) => line.length)) ? pages : [[]];
   for (const lines of drawn) {
     const page = document.addPage(layout.size);
     lines.forEach((line, row) => {
-      if (line) page.drawText(line, { x: layout.x, y: layout.top - 16 * row, font, size: 12 });
+      let x = layout.x;
+      const y = layout.top - 16 * row;
+      for (const run of line) {
+        // One monospace face: italics are slanted, and bold is outlined.
+        const style = { y, font, size: 12, ...(run.italic ? { ySkew: degrees(12) } : {}) };
+        if (run.bold) {
+          page.pushOperators(
+            pushGraphicsState(),
+            setTextRenderingMode(TextRenderingMode.FillAndOutline),
+            setLineWidth(0.45),
+          );
+        }
+        page.drawText(run.text, { x, ...style });
+        if (run.bold) page.pushOperators(popGraphicsState());
+        const width = font.widthOfTextAtSize(run.text, 12);
+        drawRules(page, run, x, y, width, 12);
+        x += width;
+      }
     });
   }
   return document.save();
@@ -685,7 +819,7 @@ async function embedFamily(
   return { regular, italic, bold, boldItalic, chars };
 }
 
-function faceFor(family: EmbeddedFamily, run: EmphasisRun, heading: boolean): PDFFont {
+function faceFor(family: EmbeddedFamily, run: ProseRun, heading: boolean): PDFFont {
   if (heading) return family.regular;
   if (run.bold && run.italic) return family.boldItalic;
   if (run.bold) return family.bold;
@@ -703,21 +837,51 @@ function drawBookLine(
 ) {
   const family = line.role === "heading" ? heading : body;
   const runs = line.runs?.length ? line.runs : [{ text: line.text, bold: false, italic: false }];
-  const visible = runs.filter((run) => run.text);
-  if (visible.length === 0) return;
-  for (const run of visible) {
-    const font = faceFor(family, run, line.role === "heading");
-    assertGlyphs(run.text, family.chars.get(font)!);
+  const pieces = runs
+    .filter((run) => run.text)
+    .map((run) => ({ run, font: faceFor(family, run, line.role === "heading") }));
+  if (pieces.length === 0) return;
+  for (const { run, font } of pieces) assertGlyphs(run.text, family.chars.get(font)!);
+  const width = pieces.reduce(
+    (sum, { run, font }) => sum + font.widthOfTextAtSize(run.text, line.size),
+    0,
+  );
+  const inset = line.inset ?? 0;
+  const room = box.right - box.left - inset - (line.insetRight ?? 0);
+  const gaps = (runsText(runs).match(/ /g) ?? []).length;
+  const spread = line.justify && gaps ? Math.max(0, room - width) / gaps : 0;
+  // A line too short to spread without holes in it stays ragged.
+  const gap = spread > line.size * 0.6 ? 0 : spread;
+  let x = line.align === "center" ? (box.left + box.right - width) / 2 : box.left + inset;
+  for (const { run, font } of pieces) {
+    const from = x;
+    const words = gap ? run.text.split(/(?<= )/u) : [run.text];
+    for (const word of words) {
+      page.drawText(word, { x, y, font, size: line.size });
+      x += font.widthOfTextAtSize(word, line.size) + (word.endsWith(" ") ? gap : 0);
+    }
+    drawRules(page, run, from, y, x - from, line.size);
   }
-  const width = visible.reduce((sum, run) => {
-    const font = faceFor(family, run, line.role === "heading");
-    return sum + font.widthOfTextAtSize(run.text, line.size);
-  }, 0);
-  let x = line.align === "center" ? (box.left + box.right - width) / 2 : box.left;
-  for (const run of visible) {
-    const font = faceFor(family, run, line.role === "heading");
-    page.drawText(run.text, { x, y, font, size: line.size });
-    x += font.widthOfTextAtSize(run.text, line.size);
+}
+
+function drawRules(
+  page: PDFPage,
+  run: ProseRun,
+  x: number,
+  y: number,
+  width: number,
+  size: number,
+) {
+  const at = [
+    ...(run.underline ? [y - size * 0.12] : []),
+    ...(run.strike ? [y + size * 0.28] : []),
+  ];
+  for (const height of at) {
+    page.drawLine({
+      start: { x, y: height },
+      end: { x: x + width, y: height },
+      thickness: size * 0.05,
+    });
   }
 }
 

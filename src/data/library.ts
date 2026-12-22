@@ -73,7 +73,10 @@ export async function libraryFileToText(fileName: string, buffer: ArrayBuffer): 
   if (ext === "docx") return docxToMarkdown(buffer);
   if (ext === "pdf") return pdfToText(buffer);
   if (ext === "md" || ext === "txt") {
-    return new TextDecoder().decode(buffer).replace(/^\uFEFF/, "").trim();
+    return new TextDecoder()
+      .decode(buffer)
+      .replace(/^\uFEFF/, "")
+      .trim();
   }
   throw new Error("Choose a .md, .txt, .docx, or .pdf file.");
 }

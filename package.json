@@ -51,6 +51,7 @@
     "harper.js": "^3.2.0",
     "leaflet": "^1.9.4",
     "mammoth": "^1.11.0",
+    "marked": "17.0.6",
     "nspell": "^2.1.5",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^5.4.296",

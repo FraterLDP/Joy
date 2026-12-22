@@ -213,12 +213,13 @@ export function PublishView() {
                   ["chapterHeadings", "Chapter headings"],
                   ["sceneBreaks", "Mark between scenes"],
                   ["frontMatter", "Title page"],
+                  ["synopses", "Print chapter synopses"],
                 ] as const
               ).map(([key, label]) => (
                 <label className="publish-check" key={key}>
                   <input
                     type="checkbox"
-                    checked={book[key]}
+                    checked={book[key] === true}
                     onChange={(event) =>
                       change({ ...book, preset: "", [key]: event.target.checked })
                     }

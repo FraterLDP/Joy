@@ -23,6 +23,8 @@ export interface BookCompile {
   sceneBreaks: boolean;
   chapterHeadings: boolean;
   frontMatter: boolean;
+  /** Chapter synopses are planning notes, so they stay out of the book unless asked for. */
+  synopses?: boolean;
   page: "letter" | "trade";
   sceneBreakMark: string;
 }
@@ -97,6 +99,7 @@ function oneBook(value: unknown): BookCompile | null {
     sceneBreaks: raw.sceneBreaks !== false,
     chapterHeadings: raw.chapterHeadings !== false,
     frontMatter: raw.frontMatter !== false,
+    ...(raw.synopses === true ? { synopses: true } : {}),
     page,
     sceneBreakMark: mark,
   };
@@ -108,6 +111,7 @@ function isDefaultShape(book: BookCompile): boolean {
     book.sceneBreaks &&
     book.chapterHeadings &&
     book.frontMatter &&
+    !book.synopses &&
     book.page === "letter" &&
     book.sceneBreakMark === "#" &&
     !book.trim &&

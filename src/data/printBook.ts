@@ -1,4 +1,4 @@
-import { emphasisRuns, type EmphasisRun } from "./emphasis";
+import { readProse, runsText, sliceRuns, type ProseRun } from "./manuscriptText";
 import type { ManuscriptOptions } from "./exportBook";
 import { interiorStyle } from "./interior";
 import type { BookExport } from "./types";
@@ -46,7 +46,12 @@ export interface PrintLine {
   align: "left" | "center";
   /** Chapter titles use the heading face. Body lines use the body face. */
   role?: "heading" | "body";
-  runs?: EmphasisRun[];
+  runs?: ProseRun[];
+  /** Space kept clear on the left and the right, in points. */
+  inset?: number;
+  insetRight?: number;
+  /** Spread the words to both margins. Never set on a paragraph's last line. */
+  justify?: boolean;
 }
 
 export interface PrintSheet {
@@ -76,7 +81,7 @@ interface Section {
 export function layoutPrint(
   book: BookExport,
   options: ManuscriptOptions,
-  measure: (text: string, size: number) => number,
+  measure: Measure,
 ): PrintLayout {
   const trim = trimInches(options);
   const bleed = options.print?.bleed === true;
@@ -140,7 +145,7 @@ function boxFor(
 function paginate(
   book: BookExport,
   options: ManuscriptOptions,
-  measure: (text: string, size: number) => number,
+  measure: Measure,
   trim: { width: number; height: number },
   bleed: boolean,
   gutter: number,
@@ -203,7 +208,7 @@ function blank(): PrintSheet {
 function sectionsFor(
   book: BookExport,
   options: ManuscriptOptions,
-  measure: (text: string, size: number) => number,
+  measure: Measure,
   width: number,
 ): Section[] {
   const style = interiorStyle(options.interior);
@@ -217,15 +222,16 @@ function sectionsFor(
     if (!body) return;
     sections.push({
       title,
-      lines: proseLines(body, style.bodySize, width, measure),
+      lines: proseLines(body, style.bodySize, width, measure, mark),
     });
   };
   add("Dedication", options.matter?.dedication);
   add("Copyright", options.matter?.copyright);
   for (const chapter of book.chapters) {
-    const lines: PrintLine[] = [];
-    if (chapter.synopsis.trim()) {
-      lines.push(...proseLines(chapter.synopsis.trim(), style.bodySize, width, measure));
+    const space: PrintLine = { text: "", size: style.bodySize, align: "left" };
+    const lines: PrintLine[] = options.chapterHeadings ? [space, space] : [];
+    if (options.synopses && chapter.synopsis.trim()) {
+      lines.push(...proseLines(chapter.synopsis.trim(), style.bodySize, width, measure, mark));
     }
     chapter.scenes.forEach((scene, index) => {
       if (options.sceneBreaks) {
@@ -233,7 +239,7 @@ function sectionsFor(
       } else if (scene.title.trim()) {
         lines.push({ text: scene.title.trim(), size: style.bodySize, align: "center" });
       }
-      lines.push(...proseLines(scene.body, style.bodySize, width, measure));
+      lines.push(...proseLines(scene.body, style.bodySize, width, measure, mark));
     });
     sections.push({ title: options.chapterHeadings ? chapter.title : "", lines });
   }
@@ -243,75 +249,127 @@ function sectionsFor(
   return sections;
 }
 
+/**
+ * Book paragraphs: the first after an opening or a break starts at the margin,
+ * and every other one is indented so the reader can see where it begins.
+ */
 function proseLines(
   text: string,
   size: number,
   width: number,
-  measure: (text: string, size: number) => number,
+  measure: Measure,
+  mark: string,
 ): PrintLine[] {
   const rows: PrintLine[] = [];
-  for (const paragraph of text.replace(/\r\n?/g, "\n").split(/\n{2,}/u)) {
-    const flat = paragraph.replace(/\s+/g, " ").trim();
-    if (!flat) continue;
-    const styled = emphasisRuns(flat);
-    const plain = styled.map((run) => run.text).join("");
-    if (!plain.trim()) continue;
-    let cursor = 0;
-    for (const line of wrapProse(plain, size, width, measure)) {
-      const start = cursor;
-      cursor += line.length;
+  let opening = true;
+  let quoting = false;
+  const gap = () => {
+    if (rows.length > 0) rows.push({ text: "", size, align: "left", role: "body" });
+  };
+  for (const block of readProse(text)) {
+    if (quoting !== (block.kind === "quote")) {
+      quoting = !quoting;
+      gap();
+      if (!quoting) opening = true;
+    }
+    if (block.kind === "rule") {
+      rows.push({ text: mark, size, align: "center" });
+      opening = true;
+      continue;
+    }
+    const plain = { bold: false, italic: false };
+    const runs = block.marker
+      ? [{ text: `${block.marker} `, ...plain }, ...block.runs]
+      : block.runs;
+    if (block.kind === "heading") {
+      gap();
+      for (const row of wrapRuns(runs, size, width, width, measure)) {
+        rows.push({ ...row, size, align: "center", role: "body", justify: false });
+      }
+      gap();
+      opening = true;
+      continue;
+    }
+    const inset = block.kind === "quote" || block.kind === "item" ? size * 1.5 : 0;
+    const insetRight = block.kind === "quote" ? inset : 0;
+    const indent = block.kind === "item" || opening ? 0 : size * 1.5;
+    const room = Math.max(size * 3, width - inset - insetRight);
+    wrapRuns(runs, size, room - indent, room, measure).forEach((row, index) => {
       rows.push({
-        text: line,
+        ...row,
         size,
         align: "left",
         role: "body",
-        runs: sliceRuns(styled, start, cursor),
+        inset: inset + (index === 0 ? indent : 0),
+        insetRight,
       });
-      if (plain[cursor] === " ") cursor += 1;
-    }
+    });
+    opening = false;
   }
   return rows;
 }
 
-function sliceRuns(runs: EmphasisRun[], start: number, end: number): EmphasisRun[] {
-  const out: EmphasisRun[] = [];
-  let cursor = 0;
-  for (const run of runs) {
-    const runEnd = cursor + run.text.length;
-    const from = Math.max(start, cursor);
-    const to = Math.min(end, runEnd);
-    if (from < to) out.push({ ...run, text: run.text.slice(from - cursor, to - cursor) });
-    cursor = runEnd;
-    if (cursor >= end) break;
-  }
-  return out;
-}
+type Measure = (text: string, size: number, run?: ProseRun) => number;
 
-function wrapProse(
-  text: string,
+/** Breaks styled text into lines. The first line can be narrower than the rest. */
+function wrapRuns(
+  source: ProseRun[],
   size: number,
+  firstWidth: number,
   width: number,
-  measure: (text: string, size: number) => number,
-): string[] {
-  const rows: string[] = [];
-  for (const paragraph of text.replace(/\r\n?/g, "\n").split(/\n{2,}/u)) {
-    const words = paragraph.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
-    if (words.length === 0) continue;
-    let line = "";
-    for (const word of words) {
-      const next = line ? `${line} ${word}` : word;
-      if (measure(next, size) <= width) {
-        line = next;
+  measure: Measure,
+): { text: string; runs: ProseRun[]; justify: boolean }[] {
+  const rows: { text: string; runs: ProseRun[]; justify: boolean }[] = [];
+  const runs = source.map((run) => ({ ...run, text: run.text.replace(/[^\S\n\u00a0]+/gu, " ") }));
+  const text = runsText(runs);
+  const wide = (from: number, to: number) =>
+    sliceRuns(runs, from, to).reduce((sum, run) => sum + measure(run.text, size, run), 0);
+  const push = (from: number, to: number, justify: boolean) => {
+    let end = to;
+    while (end > from && text[end - 1] === " ") end -= 1;
+    if (end > from) {
+      rows.push({ text: text.slice(from, end), runs: sliceRuns(runs, from, end), justify });
+    }
+  };
+  let base = 0;
+  for (const line of text.split("\n")) {
+    const stop = base + line.length;
+    let from = base;
+    while (text[from] === " " && from < stop) from += 1;
+    let end = from;
+    let used = 0;
+    let at = from;
+    while (at < stop) {
+      let next = at;
+      while (next < stop && text[next] !== " ") next += 1;
+      const room = rows.length === 0 ? firstWidth : width;
+      const word = wide(at, next);
+      const space = at > end ? wide(end, at) : 0;
+      if (end > from && used + space + word > room) {
+        push(from, end, true);
+        from = at;
+        used = 0;
+        end = at;
         continue;
       }
-      if (line) rows.push(line);
-      line = word;
-      while (measure(line, size) > width && line.length > 1) {
-        rows.push(line.slice(0, Math.max(1, Math.floor(line.length / 2))));
-        line = line.slice(Math.max(1, Math.floor(line.length / 2)));
+      if (word > room && next - at > 1) {
+        // One word wider than the page: cut it rather than run off the edge.
+        let cut = next - 1;
+        while (cut > at + 1 && wide(at, cut) > room) cut -= 1;
+        push(at, cut, false);
+        at = cut;
+        from = cut;
+        end = cut;
+        used = 0;
+        continue;
       }
+      used += space + word;
+      end = next;
+      at = next;
+      while (at < stop && text[at] === " ") at += 1;
     }
-    if (line) rows.push(line);
+    push(from, end, false);
+    base = stop + 1;
   }
   return rows;
 }

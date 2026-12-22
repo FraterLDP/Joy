@@ -58,6 +58,9 @@ pub struct BookCompile {
     pub chapter_headings: bool,
     #[serde(default = "yes")]
     pub front_matter: bool,
+    /// Chapter synopses are planning notes. They are printed only when asked for.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub synopses: bool,
     #[serde(default = "letter")]
     pub page: String,
     #[serde(default = "hash_mark")]
@@ -167,10 +170,12 @@ fn normalize(file: CompileFile) -> CompileFile {
             scene_breaks: book.scene_breaks,
             chapter_headings: book.chapter_headings,
             front_matter: book.front_matter,
+            synopses: book.synopses,
             page,
             scene_break_mark: mark,
         };
         let blank = next.preset.is_empty()
+            && !next.synopses
             && next.pen_name.is_empty()
             && next.dedication.trim().is_empty()
             && next.copyright.trim().is_empty()
