@@ -210,7 +210,7 @@ describe("Pull it apart", () => {
     const id = await write("Something private.");
     await useSlate.getState().planPull(id);
     expect(useSlate.getState().plan).toBeNull();
-    expect(useSlate.getState().pull.message).toMatch(/Sanctuary/);
+    expect(useSlate.getState().pull.message).toMatch(/Never use AI/);
 
     await setup({ privacy: "off" });
     const other = await write("Something else.");

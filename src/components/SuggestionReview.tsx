@@ -1,3 +1,4 @@
+import { aiAvailable } from "@joy/ai";
 import { openSuggestions } from "@/data/suggestions";
 import { useProject } from "@/state/project";
 import { useSuggestions } from "@/state/suggestions";
@@ -9,14 +10,17 @@ export function SuggestionReview() {
   const note = useSuggestions((state) => state.note);
   if (!opened) return null;
   const waiting = openSuggestions(file);
+  // Without AI, this shows only for a book that brought suggestions from the other edition.
+  if (!aiAvailable() && file.items.length === 0) return null;
   const reviewed = file.items.length - waiting.length;
 
   return (
     <section>
       <h2>Suggestions</h2>
       <p className="quiet">
-        Claude, working through the connector, can suggest revisions, new scenes, canon entries,
-        margin notes, plot cards and timeline events. Edits you ask for in chat wait here too.
+        {aiAvailable()
+          ? "Claude, working through the connector, can suggest revisions, new scenes, canon entries, margin notes, plot cards and timeline events. Edits you ask for in chat wait here too. "
+          : "These were suggested by an AI tool in Joy's edition with AI. "}
         Nothing changes until you accept it, and an accepted revision keeps a snapshot of the
         earlier text.
       </p>

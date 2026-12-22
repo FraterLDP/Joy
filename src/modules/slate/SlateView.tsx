@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { aiAvailable } from "@joy/ai";
+import { useAiOn } from "@/state/aiOn";
 import { IconPlus } from "@/components/Icons";
 import { TopBar } from "@/components/TopBar";
 import { estimateTokens } from "@/data/canonFill";
@@ -151,6 +151,7 @@ export function SlateView() {
 const SPRINT_CHOICES = [5, 10, 15, 25];
 
 function SessionPage({ session }: { session: SlateSession }) {
+  const aiOn = useAiOn();
   const edit = useSlate((state) => state.edit);
   const rename = useSlate((state) => state.rename);
   const star = useSlate((state) => state.star);
@@ -306,7 +307,7 @@ function SessionPage({ session }: { session: SlateSession }) {
         >
           ★ Star selection
         </button>
-        {aiAvailable() ? (
+        {aiOn ? (
           pulling ? (
             <button className="ghost" type="button" onClick={() => stopPull()}>
               Stop ({pull.done}/{pull.total})

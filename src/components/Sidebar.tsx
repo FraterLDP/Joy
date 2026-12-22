@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { aiAvailable } from "@joy/ai";
 import type { Features } from "@/data/types";
 import { useLibrary } from "@/state/library";
 import { useProject } from "@/state/project";
@@ -13,6 +14,7 @@ import {
   IconCompose,
   IconLibrary,
   IconPlot,
+  IconPublish,
   IconSearch,
   IconSettings,
   IconSidebar,
@@ -52,12 +54,13 @@ export function Sidebar({
     { id: "plot", label: "Plot", text: "Plot", icon: <IconPlot />, show: features.plot },
     { id: "world", label: "World", text: "World", icon: <IconWorld />, show: features.world },
     { id: "library", label: "Library", text: "Library", icon: <IconLibrary />, show: true },
+    { id: "publish", label: "Publish", text: "Publish", icon: <IconPublish />, show: true },
     {
       id: "brainstorm",
       label: "Brainstorm",
       text: "Brainstorm",
       icon: <IconBrainstorm />,
-      show: features.brainstorm,
+      show: aiAvailable() && features.brainstorm,
     },
   ];
 

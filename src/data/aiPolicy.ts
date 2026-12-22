@@ -88,13 +88,13 @@ export function gateAi(input: AiGateInput): AiGate {
     return { action: "block", reason: "This build has no AI. Nothing is sent." };
   }
   if (input.sanctuary) {
-    return { action: "block", reason: "Sanctuary seals this project. AI stays off." };
+    return { action: "block", reason: "This book is set to Never use AI. Nothing is sent." };
   }
   const sealedChapter = sealedScene(input.scenes ?? [], input.sealedChapterIds);
   if (sealedChapter) {
     return {
       action: "block",
-      reason: `Sanctuary seals ${sealedChapter}. That chapter is not sent.`,
+      reason: `${sealedChapter} is set to Never use AI. That chapter is not sent.`,
     };
   }
   if (input.privacy === "off") {

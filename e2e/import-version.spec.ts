@@ -84,11 +84,7 @@ test("imports a new version over a book and reconciles it chapter by chapter", a
   ]);
 
   // The scene has the new text, and its old text is a snapshot.
-  await binder
-    .locator(".tree-row.kind-scene")
-    .filter({ hasText: "Chapter Two: The Fort" })
-    .locator(".label")
-    .click();
+  await binder.locator(".tree-row.kind-scene .label").nth(1).click();
   await expect(page.getByLabel("Manuscript")).toContainText("until dawn");
   await page.getByRole("button", { name: "Versions", exact: true }).click();
   await page.getByRole("button", { name: /Before Draft 2\.md/ }).click();

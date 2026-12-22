@@ -9,7 +9,7 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { aiAvailable } from "@joy/ai";
+import { useAiOn } from "@/state/aiOn";
 import { usePopover } from "@/components/usePopover";
 import { PopoverPanel } from "@/components/Popover";
 import {
@@ -38,6 +38,7 @@ import { useProject } from "@/state/project";
 import { PlotFillPanel, PlotFillButton } from "./PlotFill";
 
 export function PlotDesk() {
+  const showAi = useAiOn();
   const opened = useProject((state) => state.opened);
   const path = opened?.path ?? null;
   const [board, setBoard] = useState<PlotBoard | null>(null);
@@ -109,7 +110,6 @@ export function PlotDesk() {
   if (!board) return <p className="lede">The board is loading.</p>;
   const templates = [...BEAT_TEMPLATES, ...custom];
   const card = board.cards.find((item) => item.id === selected) ?? null;
-  const showAi = aiAvailable();
   const activeTitle = books.find((book) => book.id === activeBook)?.title ?? "";
 
   return (

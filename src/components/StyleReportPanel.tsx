@@ -40,7 +40,7 @@ export function StyleReportPanel({ bookId, onClose }: { bookId: string; onClose:
     <section aria-label="Style report">
       <header className="compare-head">
         <button className="ghost" type="button" onClick={onClose}>
-          Back to the page
+          Back to Publish
         </button>
         <span>Style report</span>
       </header>

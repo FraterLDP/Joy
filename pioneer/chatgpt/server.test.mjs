@@ -104,7 +104,7 @@ test("reads only the selected Joy project's permitted scenes and canon over MCP 
       ["port"],
     );
     manifest({ sanctuary: true });
-    assert.match(result(await search("harbor")).error, /Sanctuary/);
+    assert.match(result(await search("harbor")).error, /Never use AI/);
     manifest(undefined, "different-project");
     assert.match(result(await read("scene", "scene-1")).error, /changed/);
   } finally {

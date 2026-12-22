@@ -1,5 +1,6 @@
 import { diffArrays } from "diff";
 import type { ImportedChapter } from "./importText";
+import { isSceneBreak } from "./sceneBreaks";
 
 /** A scene as it stands in the book now. */
 export interface ExistingScene {
@@ -45,9 +46,6 @@ export interface ChapterPlan {
   afterId: string | null;
 }
 
-/** A line on its own that marks a scene break: #, ***, * * *, or ⁂. */
-const BREAK_LINE = /^\s*(#|\*\s*\*\s*\*|⁂|~\s*~\s*~)\s*$/;
-
 export function paragraphs(text: string): string[] {
   return text
     .replace(/\r\n?/g, "\n")
@@ -87,16 +85,16 @@ export function alignScenes(scenes: ExistingScene[], text: string): string[] {
   if (scenes.length === 0) return [];
   if (scenes.length === 1) return [tidy(stripBreaks(text))];
   const newParas = paragraphs(text);
-  const breaks = newParas.filter((para) => BREAK_LINE.test(para)).length;
+  const breaks = newParas.filter((para) => isSceneBreak(para)).length;
   if (breaks === scenes.length - 1) {
     const parts: string[][] = [[]];
     for (const para of newParas) {
-      if (BREAK_LINE.test(para)) parts.push([]);
+      if (isSceneBreak(para)) parts.push([]);
       else parts[parts.length - 1]!.push(para);
     }
     return parts.map((part) => part.join("\n\n"));
   }
-  const kept = newParas.filter((para) => !BREAK_LINE.test(para));
+  const kept = newParas.filter((para) => !isSceneBreak(para));
   const old: { key: string; scene: number }[] = [];
   scenes.forEach((scene, index) => {
     for (const para of paragraphs(scene.body)) old.push({ key: looseKey(para), scene: index });
@@ -141,7 +139,7 @@ export function alignScenes(scenes: ExistingScene[], text: string): string[] {
 
 function stripBreaks(text: string): string {
   return paragraphs(text)
-    .filter((para) => !BREAK_LINE.test(para))
+    .filter((para) => !isSceneBreak(para))
     .join("\n\n");
 }
 

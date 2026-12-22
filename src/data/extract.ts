@@ -1,3 +1,5 @@
+import { splitScenes } from "./sceneBreaks";
+
 /**
  * Common English words that are capitalized only because they start a sentence
  * or a line of dialogue. Compared lower case, with ’ folded to '. Words that are
@@ -31,6 +33,7 @@ was wasn't we we'd we'll we're we've well were weren't what what's whatever when
 yeah yes yesterday yet you you'd you'll you're you've your yours yourself yourselves
 monday tuesday wednesday thursday friday saturday sunday
 january february july september october november december
+one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand
 hope god michaelmas christmas easter illustration copyright ladyship gutenberg heaven
 `
     .split(/\s+/)
@@ -63,6 +66,9 @@ export interface Candidate {
   aliases?: string[];
 }
 
+/** "You're" and "Couldn't" are never names, whoever they stand for. */
+const CONTRACTION = /['’](?:re|ll|ve|d|m)$|n['’]t$/iu;
+
 const fold = (word: string) => word.toLowerCase().replace(/’/g, "'");
 
 export function stripNamePossessive(name: string): string {
@@ -89,13 +95,13 @@ export function extractCandidates(text: string, existing: KnownName[] = []): Can
     const words = match[0].split(/\s+/);
     let index = match.index ?? 0;
     // "Then Maeve" is Maeve; drop the sentence starter in front of a name.
-    while (words.length > 1 && COMMON.has(fold(words[0] ?? ""))) {
+    while (words.length > 1 && notAName(words[0] ?? "")) {
       index = text.indexOf(words[1] ?? "", index + (words[0]?.length ?? 0));
       words.shift();
     }
     const name = stripNamePossessive(words.join(" "));
     if (name.length < 2) continue;
-    if (words.length === 1 && (COMMON.has(fold(name)) || TITLES.has(fold(name)))) continue;
+    if (words.length === 1 && (notAName(name) || TITLES.has(fold(name)))) continue;
     if (words.length > 1 && TITLES.has(fold((words[0] ?? "").replace(/\.$/u, "")))) continue;
     const before = text.slice(Math.max(0, index - 16), index);
     if (
@@ -105,8 +111,7 @@ export function extractCandidates(text: string, existing: KnownName[] = []): Can
     ) {
       continue;
     }
-    const start = Math.max(0, index - 20);
-    add(name, "name", text.slice(start, start + name.length + 40).trim());
+    add(name, "name", sentenceAt(text, index));
     if (opensSentence(text, index)) {
       starts.set(name.toLowerCase(), (starts.get(name.toLowerCase()) ?? 0) + 1);
     }
@@ -115,7 +120,7 @@ export function extractCandidates(text: string, existing: KnownName[] = []): Can
     /\b([A-Z][\p{L}'’]+)\s+(?:said|asked|whispered|called|cried|muttered|replied|answered)\b/gu,
   )) {
     const name = stripNamePossessive(match[1] ?? "");
-    if (name && !COMMON.has(fold(name)) && !TITLES.has(fold(name))) {
+    if (name && !notAName(name) && !TITLES.has(fold(name))) {
       add(name, "dialogue", sentenceAt(text, match.index ?? 0));
     }
   }
@@ -123,7 +128,7 @@ export function extractCandidates(text: string, existing: KnownName[] = []): Can
     /\b(?:said|asked|whispered|called|cried|muttered|replied|answered)\s+([A-Z][\p{L}'’]+)\b/gu,
   )) {
     const name = stripNamePossessive(match[1] ?? "");
-    if (name && !COMMON.has(fold(name)) && !TITLES.has(fold(name))) {
+    if (name && !notAName(name) && !TITLES.has(fold(name))) {
       add(name, "dialogue", sentenceAt(text, match.index ?? 0));
     }
   }
@@ -152,16 +157,29 @@ export function extractCandidates(text: string, existing: KnownName[] = []): Can
     }
   }
   return mergeShortForms(
-    candidates.filter((candidate) => !mostlyStartsSentences(candidate, starts)),
+    candidates.filter((candidate) => !mostlyStartsSentences(candidate, starts, text)),
   ).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
-// Only known English starters use the positional rule. Repeated unfamiliar
-// words can be names even when they always open a sentence.
+function notAName(word: string): boolean {
+  return COMMON.has(fold(word)) || CONTRACTION.test(word);
+}
+
+// The positional rule needs a second reason to doubt a word: it is a known English
+// starter, or the text also writes it in lower case ("Rope" and "the rope").
+// Repeated unfamiliar words can be names even when they always open a sentence.
 const AMBIGUOUS_STARTERS = new Set(["will", "may", "june", "august", "somewhere", "rain"]);
 
-function mostlyStartsSentences(candidate: Candidate, starts: Map<string, number>): boolean {
-  if (candidate.kind !== "name" || !AMBIGUOUS_STARTERS.has(fold(candidate.name))) return false;
+function mostlyStartsSentences(
+  candidate: Candidate,
+  starts: Map<string, number>,
+  text: string,
+): boolean {
+  if (candidate.kind !== "name" || candidate.name.includes(" ")) return false;
+  const lower = candidate.name.toLowerCase();
+  if (!AMBIGUOUS_STARTERS.has(fold(candidate.name)) && !namePattern(lower).test(text)) {
+    return false;
+  }
   const opened = starts.get(candidate.name.toLowerCase()) ?? 0;
   return opened / candidate.count > 0.5;
 }
@@ -191,7 +209,8 @@ function sentenceAt(text: string, index: number): string {
     const at = text.indexOf(mark, index);
     if (at >= 0 && at < end) end = mark === "\n" ? at : at + 1;
   }
-  return text.slice(begin, end).replace(/\s+/g, " ").trim().slice(0, 180);
+  const sentence = text.slice(begin, end).replace(/\s+/g, " ").trim();
+  return sentence.length > 180 ? `${sentence.slice(0, 179).replace(/\s+\S*$/u, "")}…` : sentence;
 }
 
 /**
@@ -222,7 +241,7 @@ function mergeShortForms(candidates: Candidate[]): Candidate[] {
 }
 
 const LAND = new Set(
-  "river ridge keep forest creek mountain mount lake bay sea island valley hill wood woods castle harbor harbour glen ford bridge falls peak pass marsh desert coast shore moor heath vale hall tower gate park manor abbey house parsonage lodge inn street square village town county".split(
+  "river ridge keep forest creek mountain mount lake bay sea island valley hill wood woods castle harbor harbour glen ford bridge falls peak pass marsh desert coast shore moor heath vale hall tower gate park manor abbey quay quays pier wharf dock docks cove cape isle strand cliffs fort road tavern temple cathedral house parsonage lodge inn street square village town county".split(
     " ",
   ),
 );
@@ -299,7 +318,7 @@ function worthPlace(name: string): boolean {
   if (words.some((word) => TITLES.has(fold(word.replace(/\.$/u, ""))) || fold(word) === "mr")) {
     return false;
   }
-  if (words.length === 1 && (COMMON.has(fold(name)) || TITLES.has(fold(name)))) return false;
+  if (words.length === 1 && (notAName(name) || TITLES.has(fold(name)))) return false;
   return true;
 }
 
@@ -393,17 +412,9 @@ function mentions(text: string, name: string): boolean {
   return namePattern(name).test(text);
 }
 
-function splitScenes(body: string): string[] {
-  const parts = body
-    .split(/\n\s*(?:\*\s*\*\s*\*|---+|#+\s*scene\b|scene\s+\d+)\s*\n/iu)
-    .map((part) => part.trim())
-    .filter(Boolean);
-  return parts.length ? parts : [body.trim()].filter(Boolean);
-}
-
 function stopped(name: string, dismissed: string[]): boolean {
   const set = new Set(dismissed.map((item) => fold(item)));
-  return set.has(fold(name)) || COMMON.has(fold(name));
+  return set.has(fold(name)) || notAName(name);
 }
 
 /** Characters, places, who shares a scene, and who appears together. Nothing is written. */
@@ -539,4 +550,39 @@ export function readManuscript(
       .sort((a, b) => b.count - a.count || a.left.localeCompare(b.left))
       .slice(0, 40),
   };
+}
+
+export interface NewName {
+  name: string;
+  entryType: "character" | "place";
+}
+
+/** Names the text keeps using that have no card yet, as people or places. */
+export function repeatedNewNames(
+  text: string,
+  known: KnownName[],
+  dismissed: string[] = [],
+  minimum = 3,
+): NewName[] {
+  const taken = new Set(
+    known.flatMap((entry) =>
+      [entry.name, ...entry.aliases].flatMap((name) => [fold(name), ...fold(name).split(/\s+/)]),
+    ),
+  );
+  const reading = readManuscript([{ title: "", body: text }], known, dismissed);
+  const count = (name: string) =>
+    [...text.matchAll(new RegExp(namePattern(name).source, "gu"))].length;
+  // "Maeve Doyle" once and "Maeve" five times is one person who keeps returning.
+  const pick = (list: Candidate[], entryType: NewName["entryType"]) =>
+    list
+      .filter((item) => !item.existingId && !taken.has(fold(item.name)))
+      .map((item) => ({
+        name: item.name,
+        entryType,
+        uses: Math.max(...[item.name, ...(item.aliases ?? [])].map(count)),
+      }));
+  return [...pick(reading.characters, "character"), ...pick(reading.places, "place")]
+    .filter((item) => item.uses >= minimum)
+    .sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name))
+    .map(({ name, entryType }) => ({ name, entryType }));
 }

@@ -38,7 +38,7 @@ export function AskBox({
       return !chapterId || !(ai.sealedChapters ?? []).includes(chapterId);
     });
     if (wanted.length > 0 && openScenes.length === 0) {
-      setNote("Sanctuary seals that chapter. Nothing is sent.");
+      setNote("That chapter is set to Never use AI. Nothing is sent.");
       setPreview(null);
       return;
     }

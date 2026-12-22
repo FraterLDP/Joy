@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { addImportedChapters, bookChoices, bookTitleFromFile, defaultBookId } from "./importTarget";
+import {
+  addImportedChapters,
+  bookChoices,
+  bookTitleFromFile,
+  defaultBookId,
+  mergeNodes,
+} from "./importTarget";
 import type { NodeMeta } from "./types";
 
 const node = (id: string, kind: string, title: string, parentId: string | null): NodeMeta => ({
@@ -64,7 +70,7 @@ describe("addImportedChapters", () => {
     const opened = await memoryApi.createProject("/memory", `Pick ${crypto.randomUUID()}`);
     const series = opened.nodes.find((item) => item.kind === "series");
     const second = await memoryApi.createNode(opened.path, series?.id ?? null, "book", "Nemeton");
-    const created = await addImportedChapters(
+    const { nodes: created } = await addImportedChapters(
       memoryApi,
       opened.path,
       { kind: "book", bookId: second.id },
@@ -83,7 +89,7 @@ describe("addImportedChapters", () => {
     const { memoryApi } = await import("@/persistence/memory");
     const opened = await memoryApi.createProject("/memory", `New ${crypto.randomUUID()}`);
     const series = opened.nodes.find((item) => item.kind === "series");
-    const created = await addImportedChapters(
+    const { nodes: created } = await addImportedChapters(
       memoryApi,
       opened.path,
       { kind: "new", seriesId: series?.id ?? null, title: bookTitleFromFile("Nemeton.docx") },
@@ -101,6 +107,7 @@ describe("addImportedChapters", () => {
   });
 
   it("makes a series first when the project has none", async () => {
+    const { memoryApi } = await import("@/persistence/memory");
     const created: { kind: string; parentId: string | null; title: string }[] = [];
     const api = {
       async createNode(_path: string, parentId: string | null, kind: string, title: string) {
@@ -121,7 +128,7 @@ describe("addImportedChapters", () => {
       },
     };
     await addImportedChapters(
-      api,
+      { ...memoryApi, ...api },
       "/p",
       { kind: "new", seriesId: null, title: "Inquest", seriesTitle: "Veil" },
       [{ title: "One", body: "x" }],
@@ -130,8 +137,52 @@ describe("addImportedChapters", () => {
       "series:Veil",
       "book:Inquest",
       "chapter:One",
-      "scene:One",
+      "scene:Scene 1",
     ]);
     expect(created[1]?.parentId).toBe("series-0");
+  });
+
+  it("fills the empty starter chapter, parts scenes, and starts after the front matter", async () => {
+    const { memoryApi } = await import("@/persistence/memory");
+    const opened = await memoryApi.createProject("/memory", `Start ${crypto.randomUUID()}`);
+    const book = opened.nodes.find((item) => item.kind === "book")!;
+    const result = await addImportedChapters(
+      memoryApi,
+      opened.path,
+      { kind: "book", bookId: book.id },
+      [
+        { title: "Front matter", body: "A NOVEL\n\n***\n\nCopyright.", frontMatter: true },
+        { title: "Chapter 1", body: "Rain.\n\n* * *\n\nSun." },
+      ],
+      opened.nodes,
+    );
+    const nodes = mergeNodes(opened.nodes, result.nodes);
+    expect(nodes.filter((item) => item.kind === "chapter").map((item) => item.title)).toEqual([
+      "Front matter",
+      "Chapter 1",
+    ]);
+    expect(nodes.filter((item) => item.kind === "scene").map((item) => item.title)).toEqual([
+      "Scene 1",
+      "Scene 1",
+      "Scene 2",
+    ]);
+    expect((await memoryApi.readScene(opened.path, result.firstSceneId!)).body).toBe("Rain.");
+    expect((await memoryApi.openProject(opened.path)).nodes).toHaveLength(nodes.length);
+  });
+
+  it("keeps a first chapter that has words in it", async () => {
+    const { memoryApi } = await import("@/persistence/memory");
+    const opened = await memoryApi.createProject("/memory", `Kept ${crypto.randomUUID()}`);
+    const book = opened.nodes.find((item) => item.kind === "book")!;
+    const scene = opened.nodes.find((item) => item.kind === "scene")!;
+    await memoryApi.writeScene(opened.path, scene.id, "Mine.", 1, null, [], scene);
+    await addImportedChapters(
+      memoryApi,
+      opened.path,
+      { kind: "book", bookId: book.id },
+      [{ title: "Chapter 2", body: "Theirs." }],
+      opened.nodes,
+    );
+    expect((await memoryApi.readScene(opened.path, scene.id)).body).toBe("Mine.");
   });
 });

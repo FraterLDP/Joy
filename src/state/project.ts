@@ -1,6 +1,9 @@
 import { create } from "zustand";
 import { normalizeDictionary } from "@/data/proofread";
-import { aiForFirstRun } from "@/data/firstRun";
+import { proposalsFromReading } from "@/data/canonFill";
+import { readManuscript } from "@/data/extract";
+import { addImportedChapters, mergeNodes, type ImportTarget } from "@/data/importTarget";
+import type { ImportedChapter } from "@/data/importText";
 import { sessionDelta, countWords } from "@/data/words";
 import { emptyHistory, recordWords, todayKey, type WritingHistory } from "@/data/history";
 import type {
@@ -53,7 +56,13 @@ interface ProjectState {
   /** Puts nodes created or moved outside the binder (an accepted new scene) into the tree. */
   setNodes: (nodes: NodeMeta[]) => void;
   loadRecent: () => Promise<void>;
-  createProject: (name: string) => Promise<void>;
+  /** With a manuscript, the book is filled before it opens, and opens at its first page. */
+  createProject: (
+    name: string,
+    manuscript?: { title: string; chapters: ImportedChapter[] },
+  ) => Promise<void>;
+  /** Adds chapters to a book and makes their first scene the open one. */
+  importChapters: (target: ImportTarget, chapters: ImportedChapter[]) => Promise<boolean>;
   openProject: (path?: string) => Promise<void>;
   selectScene: (id: string) => Promise<void>;
   markDirty: () => void;
@@ -103,7 +112,7 @@ interface ProjectState {
     bookId: string,
     format: "md" | "docx" | "epub" | "pdf",
     options?: import("@/data/exportBook").ManuscriptOptions,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
 }
 
 const savesRunning = new Set<Promise<boolean>>();
@@ -173,7 +182,7 @@ export const useProject = create<ProjectState>((set, get) => ({
       set({ error: errorMessage(error) });
     }
   },
-  async createProject(name) {
+  async createProject(name, manuscript) {
     set({ busy: true, error: null });
     try {
       const client = await api();
@@ -182,13 +191,18 @@ export const useProject = create<ProjectState>((set, get) => ({
         set({ busy: false });
         return;
       }
-      const created = await client.createProject(parent, name);
-      const choice =
-        typeof localStorage === "undefined" ? null : localStorage.getItem("joy-ai-choice");
-      const ai = aiForFirstRun(choice);
-      const opened = ai
-        ? { ...created, manifest: await client.updateProject(created.path, { ai }) }
-        : created;
+      let created = await client.createProject(parent, name);
+      let failure: string | null = null;
+      if (manuscript) {
+        try {
+          created = await fillNewProject(client, created, manuscript);
+        } catch (error) {
+          // The folder is there and may hold some of the book, so it still opens.
+          failure = `The import stopped early. ${errorMessage(error)}`;
+          created = await client.openProject(created.path);
+        }
+      }
+      const opened = created;
       const scene = opened.lastSceneId
         ? await client.readScene(opened.path, opened.lastSceneId)
         : null;
@@ -204,9 +218,48 @@ export const useProject = create<ProjectState>((set, get) => ({
         history: emptyHistory(),
         recent: await client.recent(),
         busy: false,
+        error: failure,
       });
     } catch (error) {
       set({ busy: false, error: errorMessage(error) });
+    }
+  },
+  async importChapters(target, chapters) {
+    const opened = get().opened;
+    if (!opened) return false;
+    set({ busy: true, error: null });
+    await flushEditor();
+    const client = await api();
+    try {
+      const added = await addImportedChapters(client, opened.path, target, chapters, opened.nodes);
+      const nodes = mergeNodes(opened.nodes, added.nodes);
+      const scene = added.firstSceneId
+        ? await client.readScene(opened.path, added.firstSceneId)
+        : get().scene;
+      if (scene) await client.updateProject(opened.path, { lastSceneId: scene.id });
+      // Imported words were not written in this sitting, so they start the count again.
+      const { [scene?.id ?? ""]: _imported, ...baselines } = get().baselines;
+      void _imported;
+      set({
+        opened: { ...opened, nodes, lastSceneId: scene?.id ?? opened.lastSceneId },
+        scene,
+        sceneEpoch: get().sceneEpoch + 1,
+        editingChapterId: null,
+        compare: null,
+        baselines: scene ? withSceneBaseline(baselines, scene, nodes) : baselines,
+        liveWords: nodes.find((node) => node.id === scene?.id)?.wordCount ?? 0,
+        busy: false,
+      });
+      await refreshDesks(opened.path);
+      return true;
+    } catch (error) {
+      const saved = await client.openProject(opened.path).catch(() => null);
+      set({
+        busy: false,
+        error: `The import stopped early. ${errorMessage(error)}`,
+        ...(saved ? { opened: { ...opened, nodes: saved.nodes } } : {}),
+      });
+      return false;
     }
   },
   async openProject(path) {
@@ -762,7 +815,7 @@ export const useProject = create<ProjectState>((set, get) => ({
   },
   async exportBook(bookId, format, options) {
     const opened = get().opened;
-    if (!opened) return;
+    if (!opened) return false;
     try {
       const client = await api();
       const book = await client.readBook(opened.path, bookId);
@@ -784,14 +837,47 @@ export const useProject = create<ProjectState>((set, get) => ({
               ? bookToEpub(book, chosen)
               : await bookToPdf(book, chosen);
       const dest = await client.pickSave(exportFileName(book.title, format));
-      if (!dest) return;
+      if (!dest) return false;
       await client.writeExportFile(dest, bytes);
       set({ error: null });
+      return true;
     } catch (error) {
       set({ error: errorMessage(error) });
+      return false;
     }
   },
 }));
+
+/** Puts a manuscript into a new project, and leaves the names it found for World to review. */
+async function fillNewProject(
+  client: ProjectApi,
+  created: OpenedProject,
+  manuscript: { title: string; chapters: ImportedChapter[] },
+): Promise<OpenedProject> {
+  const book = created.nodes.find((node) => node.kind === "book");
+  if (!book) return created;
+  const renamed = await client.renameNode(created.path, book.id, manuscript.title);
+  const added = await addImportedChapters(
+    client,
+    created.path,
+    { kind: "book", bookId: book.id },
+    manuscript.chapters,
+    created.nodes,
+  );
+  if (added.firstSceneId) {
+    await client.updateProject(created.path, { lastSceneId: added.firstSceneId });
+  }
+  const reading = readManuscript(manuscript.chapters.filter((chapter) => !chapter.frontMatter));
+  await client.writeReview(created.path, "canon", {
+    proposals: proposalsFromReading(reading, []),
+    links: reading.links,
+  });
+  return {
+    ...created,
+    nodes: mergeNodes(created.nodes, [renamed, ...added.nodes]),
+    lastSceneId: added.firstSceneId ?? created.lastSceneId,
+  };
+}
 
 async function writeOpenScene(
   set: (partial: Partial<ProjectState>) => void,

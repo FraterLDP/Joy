@@ -31,7 +31,7 @@ async function openSettings(page: Page) {
 
 async function configureVault(page: Page) {
   await openSettings(page);
-  await page.getByLabel("AI privacy").selectOption("vault");
+  await page.getByLabel("Where AI runs").selectOption("vault");
   await page.getByLabel("Model host").selectOption("ollama");
   await page.getByLabel("Model name").fill("story");
   await expect(page.getByLabel("Model name")).toHaveValue("story");
@@ -45,27 +45,27 @@ async function writing(page: Page) {
   await page.getByRole("button", { name: "Composition", exact: true }).click();
 }
 
-test("blocks Off and Sanctuary before any request and links to AI settings", async ({ page }) => {
+test("asks before AI is used, and Never use AI blocks every request", async ({ page }) => {
   const requests: string[] = [];
   page.on("request", (request) => {
     if (request.url() === local) requests.push(request.url());
   });
   await openDesk(page);
   await brainstorm(page);
-  await expect(page.getByText(/AI is off for this project/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "AI is off for this book" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Send message" })).toHaveCount(0);
   await screenshot(page, "off");
-  await page.getByRole("link", { name: "AI settings" }).click();
-  await expect(page.getByLabel("AI privacy")).toBeVisible();
-  await page.getByRole("switch", { name: "Sanctuary", exact: true }).click();
+  await page.getByRole("button", { name: /Use a model on this computer/ }).click();
+  await expect(page.getByLabel("Where AI runs")).toHaveValue("vault");
+  await page.getByRole("switch", { name: "Never use AI on this book" }).click();
   await brainstorm(page);
-  await expect(page.getByText(/Sanctuary seals this project/)).toBeVisible();
+  await expect(page.getByText(/set to Never use AI/)).toBeVisible();
   await expect(page.getByLabel("Message", { exact: true })).toHaveCount(0);
-  await screenshot(page, "sanctuary");
+  await screenshot(page, "never");
   await writing(page);
   await page.keyboard.press("Control+Shift+L");
   await expect(page.getByRole("complementary", { name: "Writing chat" })).toContainText(
-    "Sanctuary",
+    "Never use AI",
   );
   expect(requests).toEqual([]);
 });
@@ -262,7 +262,7 @@ test("Connected uses the chosen provider and explains a rejected API key", async
   });
   await openDesk(page);
   await openSettings(page);
-  await page.getByLabel("AI privacy").selectOption("connected");
+  await page.getByLabel("Where AI runs").selectOption("connected");
   await page.getByLabel("Model host").selectOption("openai");
   await page.getByLabel("Model name").fill("story");
   await page.getByLabel("API key", { exact: true }).fill("test-key");
@@ -270,7 +270,7 @@ test("Connected uses the chosen provider and explains a rejected API key", async
   await brainstorm(page);
   await page.getByRole("button", { name: "Plot", exact: true }).last().click();
   const preview = page.getByRole("dialog", { name: "Send preview" });
-  await expect(preview).toContainText("Connected · OpenAI API · story");
+  await expect(preview).toContainText("Your own account · OpenAI API · story");
   expect(key).toBe("");
   await preview.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Check your API key");
@@ -301,7 +301,7 @@ test("Pioneer imports into a new book and previews canon fill before saving a ca
   await page.getByLabel("Add to book").selectOption({ label: "New book" });
   await page.getByRole("button", { name: "Add to this book" }).click();
   await expect(page.getByText("Added the chapters to this book.")).toBeVisible();
-  await page.getByLabel("AI privacy").selectOption("vault");
+  await page.getByLabel("Where AI runs").selectOption("vault");
   await page.getByLabel("Model host").selectOption("ollama");
   await page.getByLabel("Model name").fill("story");
   await page.getByRole("button", { name: "World", exact: true }).click();
@@ -428,7 +428,7 @@ test("Writing chat lists Claude and ChatGPT and sends only to the selected appro
 }) => {
   await openDesk(page);
   await openSettings(page);
-  await page.getByLabel("AI privacy").selectOption("connected");
+  await page.getByLabel("Where AI runs").selectOption("connected");
   await page.getByLabel("Model host").selectOption("anthropic");
   await page.getByLabel("Model name").fill("claude-story");
   await page.getByLabel("API key", { exact: true }).fill("fake-claude-key");
@@ -547,7 +547,7 @@ test("Connected sends to Google Gemini with the saved key and maps conversation 
   );
   await openDesk(page);
   await openSettings(page);
-  await page.getByLabel("AI privacy").selectOption("connected");
+  await page.getByLabel("Where AI runs").selectOption("connected");
   await page.getByLabel("Model host").selectOption("gemini");
   await page.getByLabel("Model name").fill("gemini-2.5-flash");
   await page.getByLabel("API key", { exact: true }).fill("gemini-test-key");
@@ -558,7 +558,7 @@ test("Connected sends to Google Gemini with the saved key and maps conversation 
   await page.getByLabel("Message", { exact: true }).fill("How should the harbor scene end?");
   await page.getByRole("button", { name: "Send message" }).click();
   const preview = page.getByRole("dialog", { name: "Send preview" });
-  await expect(preview).toContainText("Connected · Gemini · gemini-2.5-flash");
+  await expect(preview).toContainText("Your own account · Gemini · gemini-2.5-flash");
   expect(calls).toHaveLength(0);
   await preview.getByRole("button", { name: "Send", exact: true }).click();
   const thread = page.getByRole("log");
@@ -624,7 +624,7 @@ test("Library imports a markdown guide, surfaces it in search as Library, and fe
 
   await openDesk(page);
   await openSettings(page);
-  await page.getByLabel("AI privacy").selectOption("connected");
+  await page.getByLabel("Where AI runs").selectOption("connected");
   await page.getByLabel("Model host").selectOption("gemini");
   await page.getByLabel("Model name").fill("gemini-2.5-flash");
   await page.getByLabel("API key", { exact: true }).fill("gemini-library-key");
@@ -707,8 +707,7 @@ test("Pioneer drafts plot cards from chapters behind a preview and adds only acc
   await expect(page.getByText("Saved")).toBeVisible();
 
   await page.getByRole("button", { name: "Plot", exact: true }).click();
-  await page.getByRole("button", { name: "Draft cards from chapters" }).click();
-  await expect(page.getByText(/AI is off for this project/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Draft cards from chapters" })).toHaveCount(0);
   expect(packets).toHaveLength(0);
 
   await configureVault(page);
@@ -790,7 +789,7 @@ test("a model is picked and tested, and its reply is shown as it is written", as
     await openDesk(page);
     await openSettings(page);
     await expect(page.getByLabel("Model host")).toHaveCount(0);
-    await page.getByLabel("AI privacy").selectOption("vault");
+    await page.getByLabel("Where AI runs").selectOption("vault");
     await expect(page.getByLabel("Model host").locator("option")).toHaveText([
       "None",
       /Ollama/,
@@ -827,7 +826,7 @@ test("a model is picked and tested, and its reply is shown as it is written", as
     expect(sent.messages.map(({ role }) => role)).toEqual(["system", "user", "assistant", "user"]);
 
     await openSettings(page);
-    await page.getByLabel("AI privacy").selectOption("connected");
+    await page.getByLabel("Where AI runs").selectOption("connected");
     await expect(page.getByLabel("Model host")).toHaveValue("");
     await expect(page.getByLabel("Model host").locator("option")).toHaveText([
       "None",

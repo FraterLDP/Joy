@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { normalizeAutoBackup, type AutoBackupSettings } from "@/data/autoBackup";
 import { projectApi } from "@/persistence/api";
-import { AiSettings } from "@joy/ai";
+import { AiSettings, aiAvailable } from "@joy/ai";
 import { AppUpdates } from "@/components/AppUpdates";
 import { SuggestionReview } from "@/components/SuggestionReview";
 import type { Features, SpellingVariety } from "@/data/types";
@@ -9,8 +9,6 @@ import { ImportReview } from "@/modules/canon/ImportReview";
 import { useProject } from "@/state/project";
 import { BOOK_TYPEFACES } from "@/data/bookFonts";
 import { useUi, type ThemeChoice } from "@/state/ui";
-
-const edition = import.meta.env.VITE_JOY_EDITION;
 
 function TrashList() {
   const trash = useProject((state) => state.trash);
@@ -241,11 +239,15 @@ const groups: { title: string; items: { key: keyof Features; label: string; deta
       items: [
         { key: "plot", label: "Plot", detail: "The board of scenes and beats." },
         { key: "world", label: "World", detail: "The desk for people, places, and maps." },
-        { key: "brainstorm", label: "Brainstorm", detail: "Questions beside the manuscript." },
+        {
+          key: "brainstorm",
+          label: "Brainstorm",
+          detail: "Ask an AI model questions beside the manuscript.",
+        },
       ],
     },
     {
-      title: "Later",
+      title: "More tools",
       items: [
         { key: "maps", label: "Maps", detail: "Image maps, pins, and places." },
         { key: "timelines", label: "Timelines", detail: "Events on a calendar you define." },
@@ -253,7 +255,6 @@ const groups: { title: string; items: { key: keyof Features; label: string; deta
         { key: "secrets", label: "Secrets", detail: "Hide spoilers in a reader preview." },
         { key: "continuity", label: "Continuity", detail: "Flag contradictions in the story." },
         { key: "focusMode", label: "Focus mode", detail: "One kind of work at a time." },
-        { key: "ai", label: "AI assistant", detail: "Optional. Off until you connect it." },
       ],
     },
   ];
@@ -279,14 +280,6 @@ export function SettingsView() {
   const setWritingFont = useUi((state) => state.setWritingFont);
   const writingSize = useUi((state) => state.writingSize);
   const setWritingSize = useUi((state) => state.setWritingSize);
-  const importRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // The first-run wizard's Import choice lands here, at the import panel.
-    if (sessionStorage.getItem("joy-open-import") !== "1") return;
-    sessionStorage.removeItem("joy-open-import");
-    importRef.current?.scrollIntoView({ block: "start" });
-    importRef.current?.querySelector<HTMLInputElement>('input[type="file"]')?.focus();
-  }, []);
   if (!opened) return null;
   const features = opened.manifest.features;
 
@@ -354,7 +347,8 @@ export function SettingsView() {
         <section key={group.title}>
           <h2>{group.title}</h2>
           {group.items.map((item) => {
-            const locked = item.key === "ai" && edition !== "pioneer";
+            // Nothing about AI shows in the edition without it.
+            if (item.key === "brainstorm" && !aiAvailable()) return null;
             const enabled =
               item.key === "liveProofreading"
                 ? (features.liveProofreading ?? true)
@@ -363,16 +357,13 @@ export function SettingsView() {
               <div className="toggle" key={item.key}>
                 <div>
                   <strong>{item.label}</strong>
-                  <div className="quiet">
-                    {locked ? "Not included in the classic build." : item.detail}
-                  </div>
+                  <div className="quiet">{item.detail}</div>
                 </div>
                 <button
                   type="button"
                   role="switch"
                   aria-label={item.label}
                   aria-checked={enabled}
-                  disabled={locked}
                   onClick={() => toggle(item.key)}
                 >
                   {enabled ? "On" : "Off"}
@@ -382,7 +373,7 @@ export function SettingsView() {
           })}
         </section>
       ))}
-      <div ref={importRef} id="import">
+      <div id="import">
         <ImportReview />
       </div>
       <AiSettings />

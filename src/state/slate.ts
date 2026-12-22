@@ -145,9 +145,9 @@ export function partsFor(text: string, maxChars: number): string[] {
 
 /** Say why pulling apart is off, and where to change it. */
 export function pullBlockedReason(ai: ProjectAi, reason: string): string {
-  if (ai.sanctuary) return "Sanctuary seals this project, so Pull it apart is off.";
+  if (ai.sanctuary) return "This book is set to Never use AI, so Pull it apart is off.";
   if (ai.privacy === "off")
-    return "AI is off for this project. Turn on Vault or Connected in Settings, under AI, to pull a session apart.";
+    return "AI is off for this book. Turn it on in Settings, under AI, to pull a session apart.";
   return reason;
 }
 

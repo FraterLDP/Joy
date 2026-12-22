@@ -123,7 +123,7 @@ describe("plot fill desk", () => {
     const first = await setup({ sanctuary: true });
     await usePlotFill.getState().planAi(first.book.id, lines);
     expect(usePlotFill.getState().plan).toBeNull();
-    expect(usePlotFill.getState().message).toMatch(/Sanctuary/);
+    expect(usePlotFill.getState().message).toMatch(/Never use AI/);
     const second = await setup({ privacy: "off" });
     await usePlotFill.getState().planAi(second.book.id, lines);
     expect(usePlotFill.getState().message).toMatch(/AI is off/);

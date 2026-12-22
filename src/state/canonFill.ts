@@ -243,7 +243,7 @@ export const useCanonFill = create<FillState>((set, get) => {
         );
         if (allowed.length > 0 && chapters.length === 0) {
           set({
-            message: `Sanctuary seals ${allowed[0]?.chapterTitle ?? "that chapter"}. That chapter is not sent.`,
+            message: `${allowed[0]?.chapterTitle ?? "That chapter"} is set to Never use AI. It is not sent.`,
           });
           return;
         }

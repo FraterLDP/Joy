@@ -39,7 +39,7 @@ Fixed:
 - The opening screen appears when a recent project is opened by its path. Choosing a folder with the Open button skips it.
   Fixed:
 
-- The first-run choice of Vault or Connected used to be stored and then ignored. A new project now opens in that mode. Vault only offers a model on this computer. Connected only offers the writer's own provider.
+- The Publish preview draws the first few chapters only, so its page count is not the book's. The ebook and Word previews show a plain page, because those files reflow in each reader.
 
 Fixed:
 

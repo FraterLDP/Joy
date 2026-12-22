@@ -23,7 +23,11 @@ describe("closeProject", () => {
       startedAt: 1,
     };
     useProject.setState({ opened: fresh, scene, busy: false, error: null });
-    useUi.setState({ focus, opening: true, report: { words: 4, names: ["Ada"] } });
+    useUi.setState({
+      focus,
+      opening: true,
+      report: { words: 4, names: [{ name: "Ada", entryType: "character" }] },
+    });
     await useWorld.getState().load(fresh.path);
 
     await useProject.getState().closeProject();

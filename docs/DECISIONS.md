@@ -57,7 +57,7 @@ Choices the product brief left open. The shortest option that keeps data on the 
 - TipTap is the editor. dnd-kit is the binder drag implementation. Neither is wrapped in a second editor framework.
 - UI type is Literata for prose and Source Sans 3 for chrome, vendored through Fontsource so the app does not request fonts at runtime.
 - Icons in the rail are small original SVGs. The app icon is an original drawn mark, not a framework logo.
-- Plot and Brainstorm have real screens so the rail is honest. Plot says it is not built yet. Brainstorm shows the connection guide and, in classic, states that this build has no AI module.
+- Every desk in the rail does something. Brainstorm is the AI chat desk, so classic leaves it out.
 
 ## World desk
 
@@ -92,7 +92,8 @@ Choices the product brief left open. The shortest option that keeps data on the 
 - Quick capture adds a margin note whose quote is "A stray thought". It does not insert prose into the scene.
 - Ending focus reports the words gained and any new name that appears at least three times. Accepting adds character cards. Declining adds nothing.
 - Ambience is two quiet sine tones generated in the browser. There are no audio files and no network request.
-- The first-run wizard stores AI off, Vault, Connected, or skip in localStorage. It does not enable a provider and does not open a connection. Import only opens the existing import panel after the project is created.
+- The first screen asks one thing: start blank, import a manuscript, or open a Joy project. It never asks about AI. Import reads the file first, shows its chapters, and puts chapter one in place of the empty starter chapter.
+- AI is offered where the writer first reaches for it, as three choices: a model on this computer, the writer's own account, or never use AI on this book. In files and code these are still `vault`, `connected` and `sanctuary`, so older projects open unchanged.
 - The opening screen appears when a recent project is opened. It shows the first map title, up to three characters, and the last non-empty line of the current scene.
 - A repeated unknown name offers a character card. A known place with no pin offers one pin on the first map, or a new map named Places if none exists. Not now dismisses that offer for the session.
 
@@ -100,7 +101,7 @@ Choices the product brief left open. The shortest option that keeps data on the 
 
 - AI settings live in `joy.project.json` under `ai`. Missing `ai` means off, preview on, and not a sanctuary. The format version stays 1. A key never has a field there.
 - Classic does not include the pioneer module. The `@joy/ai` import is the stub, and the classic bundle check rejects provider host names.
-- Vault calls `127.0.0.1:11434` (Ollama) or `127.0.0.1:1234` (LM Studio). Connected calls the writer's own Anthropic, OpenAI, or Gemini account. Tests pass a fake fetch and do not open a socket to those companies.
+- A model on this computer (`vault`) calls `127.0.0.1:11434` (Ollama) or `127.0.0.1:1234` (LM Studio). My own AI account (`connected`) calls the writer's own Anthropic, OpenAI, or Gemini account. Tests pass a fake fetch and do not open a socket to those companies.
 - Joy sets Ollama's context window for each request, from the length of the text and the limit the model reports. Ollama drops the start of a longer request without saying so, so Joy refuses to send one that does not fit. A larger window uses more memory.
 - A reply is only treated as whole when the provider says it finished. Card fills name each part whose reply was cut short.
 - Edits from chat use the same suggestions file, cards, and checks as those from the connector. `source` names the model, and is missing on those from the connector. The model answers with find-and-replace passages, never with a whole rewritten scene, so what it does not mention cannot change.

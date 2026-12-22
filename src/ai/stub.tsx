@@ -8,32 +8,10 @@ import {
   type SendOptions,
 } from "@/data/aiPolicy";
 
-export interface AiProvider {
-  id: "none" | "local" | "apikey" | "mcp";
-  label: string;
-  connected: boolean;
-  summary: string;
-}
-
 export type { AiHost, AiPacket, PrivacyLevel };
-
-export function moduleMarker(): string {
-  return "classic";
-}
 
 export function aiAvailable(): boolean {
   return false;
-}
-
-export function listProviders(): AiProvider[] {
-  return [
-    {
-      id: "none",
-      label: "Not included",
-      connected: false,
-      summary: "This build has no AI module and no network permission.",
-    },
-  ];
 }
 
 export function prepareAsk(input: Omit<AskInput, "edition">) {
@@ -60,12 +38,7 @@ export function currentKey(..._ignored: [string]): string | null {
 }
 
 export function AiSettings() {
-  return (
-    <section>
-      <h2>AI</h2>
-      <p>This build has no AI. Nothing is sent.</p>
-    </section>
-  );
+  return null;
 }
 
 export function ChatDesk() {

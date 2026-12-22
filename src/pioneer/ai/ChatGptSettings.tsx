@@ -72,7 +72,7 @@ export function ChatGptSettings({ connected }: { connected: boolean }) {
           </div>
           {account.active && !connected ? (
             <p className="quiet">
-              Set AI privacy to Connected to send to ChatGPT from this project.
+              Choose “My own AI account” above to send to ChatGPT from this project.
             </p>
           ) : null}
           {account.message ? <p role="status">{account.message}</p> : null}

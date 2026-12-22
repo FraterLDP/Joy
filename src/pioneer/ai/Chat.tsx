@@ -36,6 +36,7 @@ import {
   type Conversation,
   type Turn,
 } from "./chatStorage";
+import { AiChoice, openAiSettings } from "./AiChoice";
 import { ChapterSummaries } from "./ChapterSummaries";
 import { checkModel } from "./providers";
 import { completeWithChatGpt, useChatGpt, useLoadChatGpt } from "./chatgpt";
@@ -169,21 +170,6 @@ export function AskSelection({ onAsk }: { onAsk: () => void }) {
   );
 }
 
-function SettingsLink() {
-  return (
-    <a
-      href="#ai-settings"
-      onClick={(event) => {
-        event.preventDefault();
-        useUi.getState().setSection("settings");
-        requestAnimationFrame(() => document.getElementById("ai-settings")?.focus());
-      }}
-    >
-      AI settings
-    </a>
-  );
-}
-
 function ProjectChat({
   brainstorm,
   selection,
@@ -195,13 +181,16 @@ function ProjectChat({
   const ai = opened?.manifest.ai ?? defaultProjectAi();
   if (!opened) return null;
   if (ai.sanctuary)
-    return <p className="chat-state">Sanctuary seals this project. Chat is unavailable.</p>;
-  if (ai.privacy !== "vault" && ai.privacy !== "connected") {
     return (
       <p className="chat-state">
-        AI is off for this project. Enable Vault or Connected in <SettingsLink />.
+        This book is set to Never use AI, so chat is off. You can change that in{" "}
+        <button className="texty" type="button" onClick={openAiSettings}>
+          AI settings
+        </button>
       </p>
     );
+  if (ai.privacy !== "vault" && ai.privacy !== "connected") {
+    return <AiChoice ai={ai} />;
   }
   return (
     <ConversationPanel
@@ -908,7 +897,11 @@ function ConversationPanel({
           {target?.kind === "chatgpt" ? <p className="quiet">Using ChatGPT plan</p> : null}
           {targets.length === 0 ? (
             <p className="quiet">
-              Connect a model in <SettingsLink />.
+              Connect a model in{" "}
+              <button className="texty" type="button" onClick={openAiSettings}>
+                AI settings
+              </button>
+              .
             </p>
           ) : null}
         </div>
@@ -1046,7 +1039,8 @@ function ConversationPanel({
           <div className="welcome-card chat-preview">
             <h2>This will be sent</h2>
             <p className="quiet">
-              {ai.privacy === "vault" ? "Vault" : "Connected"} · {preview.target.label}
+              {ai.privacy === "vault" ? "On this computer" : "Your own account"} ·{" "}
+              {preview.target.label}
               {preview.target.kind === "chatgpt" ? " · Using ChatGPT plan" : ""}
               {summaryScope && plan.scenes.length
                 ? " · Includes a summary or extract of each chapter"

@@ -81,9 +81,10 @@ async function loadChapters(bookId: string): Promise<ChapterText[]> {
 
 /** Say why drafting is off in the words of the plot desk, and where to change it. */
 export function blockedReason(ai: ProjectAi, reason: string): string {
-  if (ai.sanctuary) return "Sanctuary seals this project, so drafting cards with AI is off.";
+  if (ai.sanctuary)
+    return "This book is set to Never use AI, so cards can't be drafted from chapters.";
   if (ai.privacy === "off")
-    return "AI is off for this project. Turn on Vault or Connected in Settings, under AI, to draft cards from chapters.";
+    return "AI is off for this book. Turn it on in Settings, under AI, to draft cards from chapters.";
   return reason;
 }
 
@@ -159,7 +160,7 @@ export const usePlotFill = create<PlotFillState>((set, get) => {
         );
         if (allowed.length > 0 && chapters.length === 0) {
           set({
-            message: `Sanctuary seals ${allowed[0]?.chapterTitle ?? "that chapter"}. That chapter is not sent.`,
+            message: `${allowed[0]?.chapterTitle ?? "That chapter"} is set to Never use AI. It is not sent.`,
           });
           return;
         }

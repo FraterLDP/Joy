@@ -24,23 +24,3 @@ export function lastLine(text: string): string {
     .filter(Boolean);
   return lines[lines.length - 1] ?? "";
 }
-
-export function repeatedNewNames(
-  text: string,
-  known: { id: string; name: string; aliases: string[] }[],
-  minimum = 3,
-): string[] {
-  const counts = new Map<string, number>();
-  for (const match of text.matchAll(/\b[A-Z][\p{L}'’]{2,}(?:\s+[A-Z][\p{L}'’]{2,})?\b/gu)) {
-    const name = match[0];
-    if (
-      known.some((entry) =>
-        [entry.name, ...entry.aliases].some((alias) => alias.toLowerCase() === name.toLowerCase()),
-      )
-    ) {
-      continue;
-    }
-    counts.set(name, (counts.get(name) ?? 0) + 1);
-  }
-  return [...counts.entries()].filter(([, count]) => count >= minimum).map(([name]) => name);
-}

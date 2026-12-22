@@ -151,7 +151,7 @@ describe("canon fill desk", () => {
     await setup({ sanctuary: true });
     await useCanonFill.getState().planAi(null);
     expect(useCanonFill.getState().plan).toBeNull();
-    expect(useCanonFill.getState().message).toMatch(/Sanctuary/);
+    expect(useCanonFill.getState().message).toMatch(/Never use AI/);
     await setup({ privacy: "off" });
     await useCanonFill.getState().planAi(null);
     expect(useCanonFill.getState().message).toMatch(/off/);

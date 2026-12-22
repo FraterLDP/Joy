@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import {
   packetTouchesSeal,
   prepareAsk as prepare,
@@ -16,59 +16,19 @@ import { useProject } from "@/state/project";
 import { ChatGptSettings } from "./ChatGptSettings";
 import { ClaudeDesktopSettings } from "./ClaudeDesktop";
 import { useFollowProject } from "./followProject";
+import { AiAccess } from "./AiAccess";
 import { ModelSetup, withPrivacy } from "./ModelSetup";
 import { modelFetch } from "./modelFetch";
 import { checkModel, completeChat, listModels } from "./providers";
 
 export { ChatDesk, WritingChat, WritingChatButton, AskSelection } from "./Chat";
 
-export interface AiProvider {
-  id: "none" | "local" | "apikey" | "mcp";
-  label: string;
-  connected: boolean;
-  summary: string;
-}
-
 export type { AiHost, AiPacket, PrivacyLevel };
 
 const held = new Map<string, string>();
 
-export function moduleMarker(): string {
-  return "JOY_PIONEER_AI_MODULE";
-}
-
 export function aiAvailable(): boolean {
   return true;
-}
-
-export function listProviders(): AiProvider[] {
-  return [
-    {
-      id: "none",
-      label: "Off",
-      connected: false,
-      summary: "Nothing is sent. The book stays on this computer.",
-    },
-    {
-      id: "local",
-      label: "Vault",
-      connected: false,
-      summary: "Ollama or LM Studio on this computer. Nothing leaves the machine.",
-    },
-    {
-      id: "apikey",
-      label: "Connected",
-      connected: false,
-      summary:
-        "A ChatGPT plan for chat, or your own Anthropic, OpenAI, or Gemini key. Text goes to the selected provider.",
-    },
-    {
-      id: "mcp",
-      label: "Connector",
-      connected: false,
-      summary: "A local connector other apps on this computer can read. It does not call us.",
-    },
-  ];
 }
 
 export function prepareAsk(input: Omit<AskInput, "edition">) {
@@ -81,7 +41,7 @@ export async function sendPacket(packet: AiPacket, options: SendOptions): Promis
   if (!ai || ai.sanctuary || ai.privacy === "off")
     throw new Error("AI is unavailable for this project.");
   if (packetTouchesSeal(opened?.nodes ?? [], packet.citations, ai.sealedChapters))
-    throw new Error("Sanctuary seals a chapter in this request. Nothing was sent.");
+    throw new Error("A chapter in this request is set to Never use AI. Nothing was sent.");
   if (ai.host !== options.host || ai.model !== options.model)
     throw new Error("AI settings changed. Review the message again.");
   checkModel(ai);
@@ -234,32 +194,35 @@ function PioneerSettings() {
     <section id="ai-settings" tabIndex={-1}>
       <h2>AI</h2>
       <p className="quiet">
-        Off sends nothing. Vault talks only to Ollama or LM Studio on this computer. Connected uses
-        your own key, and the text goes to that company under your account. Sanctuary blocks all of
-        it.
+        AI is optional, and off until you turn it on. A model on this computer keeps every word
+        here. With your own account, the text you send goes to that company.
       </p>
       <label className="toggle">
-        <span>Sanctuary</span>
+        <span>
+          <strong>Never use AI on this book</strong>
+          <span className="quiet">Locks AI out, including connected apps.</span>
+        </span>
         <button
           type="button"
           role="switch"
+          aria-label="Never use AI on this book"
           aria-checked={ai.sanctuary}
           onClick={() => save({ ...ai, sanctuary: !ai.sanctuary, privacy: "off" })}
         >
-          {ai.sanctuary ? "Sealed" : "Open"}
+          {ai.sanctuary ? "On" : "Off"}
         </button>
       </label>
       <label className="field">
-        <span>Privacy</span>
+        <span>Where AI runs</span>
         <select
-          aria-label="AI privacy"
+          aria-label="Where AI runs"
           value={ai.privacy}
           disabled={ai.sanctuary}
           onChange={(event) => save(withPrivacy(ai, event.target.value as PrivacyLevel))}
         >
           <option value="off">Off</option>
-          <option value="vault">Vault, on this computer</option>
-          <option value="connected">Connected, your own key</option>
+          <option value="vault">On this computer</option>
+          <option value="connected">My own AI account</option>
         </select>
       </label>
       {ai.privacy !== "off" && !ai.sanctuary ? (
@@ -269,70 +232,9 @@ function PioneerSettings() {
           ) : null}
         </ModelSetup>
       ) : null}
-      <fieldset className="field">
-        <legend>What the model can see</legend>
-        <p className="quiet">
-          Leave a group untouched and it can see all of them, including ones you add later.
-        </p>
-        {(["book", "chapter"] as const).map((kind) => (
-          <div key={kind}>
-            {opened.nodes
-              .filter((node) => node.kind === kind)
-              .map((node) => (
-                <Fragment key={node.id}>
-                  <label className="quiet">
-                    <input
-                      type="checkbox"
-                      checked={
-                        (kind === "book" ? ai.context.bookIds : ai.context.chapterIds) === null ||
-                        (kind === "book" ? ai.context.bookIds : ai.context.chapterIds)?.includes(
-                          node.id,
-                        ) === true
-                      }
-                      onChange={(event) => {
-                        const key = kind === "book" ? "bookIds" : "chapterIds";
-                        const current =
-                          ai.context[key] ??
-                          opened.nodes.filter((item) => item.kind === kind).map((item) => item.id);
-                        const next = event.target.checked
-                          ? [...new Set([...current, node.id])]
-                          : current.filter((id) => id !== node.id);
-                        const all = opened.nodes
-                          .filter((item) => item.kind === kind)
-                          .map((item) => item.id);
-                        save({
-                          ...ai,
-                          context: {
-                            ...ai.context,
-                            [key]: next.length === all.length ? null : next,
-                          },
-                        });
-                      }}
-                    />{" "}
-                    {node.title}
-                  </label>
-                  {kind === "chapter" ? (
-                    <label className="quiet">
-                      <input
-                        type="checkbox"
-                        aria-label={`Sanctuary for ${node.title}`}
-                        checked={(ai.sealedChapters ?? []).includes(node.id)}
-                        onChange={(event) => {
-                          const current = ai.sealedChapters ?? [];
-                          const sealedChapters = event.target.checked
-                            ? [...new Set([...current, node.id])]
-                            : current.filter((id) => id !== node.id);
-                          save({ ...ai, sealedChapters });
-                        }}
-                      />{" "}
-                      Sanctuary
-                    </label>
-                  ) : null}
-                </Fragment>
-              ))}
-          </div>
-        ))}
-      </fieldset>
+      {ai.privacy !== "off" || (ai.sealedChapters ?? []).length ? (
+        <AiAccess ai={ai} nodes={opened.nodes} save={save} />
+      ) : null}
       <label className="toggle">
         <span>Show what will be sent</span>
         <button

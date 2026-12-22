@@ -11,7 +11,7 @@ try {
 }
 
 const forbidden = [
-  "JOY_PIONEER_AI_MODULE",
+  "Use a model on this computer",
   "plugin:http|fetch",
   "Ask about selection",
   "list_chats",

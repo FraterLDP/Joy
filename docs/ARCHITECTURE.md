@@ -7,7 +7,7 @@ This document is the map of the Phase 1 code. Later phases plug into the same bo
 ## Principles that constrain the structure
 
 - User data lives only in the project folder the writer chooses, plus a short list of recent folders in the app config directory.
-- The classic build has no AI module and no network permission. The pioneer build may include both. They are separate compile targets, not a runtime switch hidden in one binary.
+- The classic build has no AI module and shows nothing about AI. It contacts the network only when the writer asks it to check for updates, which goes to GitHub. The pioneer build includes the AI module. They are separate compile targets, not a runtime switch hidden in one binary.
 - Markdown on disk is the readable copy. A SQLite file is a disposable index. Yjs bytes sit beside the Markdown so a later sync layer does not have to invent a second document model.
 - Feature modules are independent screens behind the left rail. Settings can turn each one off.
 
@@ -32,7 +32,7 @@ The webview can still call `fetch` on its own. Capabilities do not block that. T
 | Shell, themes, rail | `src/components`, `src/styles`                   | Window chrome. No project rules.                                                                                                                               |
 | Composition         | `src/components/editor`, `src/components/binder` | Manuscript, binder, notes, snapshots.                                                                                                                          |
 | Plot, World         | `src/modules/plot`, `src/modules/world`          | Phase 1 screens are quiet placeholders. Their toggles already persist.                                                                                         |
-| Brainstorm          | `src/modules/brainstorm`                         | Guide for connecting a model. It does not import a provider in the classic build.                                                                              |
+| Brainstorm          | `src/modules/brainstorm`                         | The AI chat desk, Pioneer only. Classic does not show it.                                                                                                      |
 | AI boundary         | `src/ai/stub.ts` and `src/pioneer/ai`            | Vite aliases `@joy/ai` to the stub in classic and to the pioneer module otherwise.                                                                             |
 | Data helpers        | `src/data`                                       | Word count, tree edits, diff, Markdown and DOCX assembly, index SQL. Pure functions, tested in Vitest.                                                         |
 | Persistence port    | `src/persistence`                                | `ProjectApi`. Tauri implements it with commands. A memory implementation exists for the browser dev server and for UI checks. It is not a second product mode. |
