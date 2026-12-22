@@ -10,15 +10,17 @@ import type {
   SearchHit,
   SnapshotMeta,
 } from "@/data/types";
+import type { RevisionFile } from "@/data/revision";
 import type { CollectionFile } from "@/data/collections";
 import type { CompileFile } from "@/data/compile";
-import type { AutoBackupSettings } from "@/data/autoBackup";
+import type { AutoBackupSettings, BackupFile } from "@/data/autoBackup";
 import type { WritingHistory } from "@/data/history";
 import type { BeatTemplate, PlotBoard } from "@/data/plot";
 import type { ContinuityState } from "@/data/continuityState";
 import type { ReviewFile, ReviewKind } from "@/data/reviewFile";
 import type { LibraryDoc, LibraryDocInput, LibraryDocUpdate } from "@/data/library";
 import type { IdeaBank, SlateSession } from "@/data/slate";
+import type { ProjectFiles } from "@/data/scrivener";
 import type { SuggestionFile } from "@/data/suggestions";
 import type {
   CanonEntry,
@@ -43,6 +45,8 @@ export interface ProjectUpdate {
 }
 
 export interface ProjectApi {
+  /** The files of a Scrivener project the writer picks, or null when they pick nothing. */
+  pickScrivener(): Promise<ProjectFiles | null>;
   recent(): Promise<RecentProject[]>;
   pickDirectory(): Promise<string | null>;
   pickSave(defaultName: string): Promise<string | null>;
@@ -112,6 +116,11 @@ export interface ProjectApi {
   readAutoBackup(path: string): Promise<AutoBackupSettings>;
   writeAutoBackup(path: string, settings: AutoBackupSettings): Promise<AutoBackupSettings>;
   runAutoBackup(path: string, moment: "open" | "close"): Promise<string | null>;
+  /** This project's automatic backups, newest first. */
+  listBackups(path: string): Promise<BackupFile[]>;
+  pickBackup(): Promise<string | null>;
+  /** Unpacks a backup as a new project in a folder and gives back its path. */
+  restoreBackup(zipPath: string, parentDir: string): Promise<string>;
   writeExportFile(dest: string, bytes: Uint8Array): Promise<void>;
   search(path: string, query: string): Promise<SearchHit[]>;
   rebuildIndex(path: string): Promise<void>;
@@ -143,6 +152,13 @@ export interface ProjectApi {
   loadCompile(path: string): Promise<CompileFile>;
   writeCompile(path: string, file: CompileFile): Promise<CompileFile>;
   /** Named lists of scenes. Missing file means none. */
+  /** Opens the computer's own dictation over the page. */
+  startDictation(): Promise<void>;
+  /** Marks this window as open, and names the other computers that have the project open. */
+  markProjectOpen(path: string, session: string): Promise<string[]>;
+  markProjectClosed(path: string, session: string): Promise<void>;
+  loadRevision(path: string): Promise<RevisionFile>;
+  writeRevision(path: string, file: RevisionFile): Promise<RevisionFile>;
   loadCollections(path: string): Promise<CollectionFile>;
   writeCollections(path: string, file: CollectionFile): Promise<CollectionFile>;
   /** Unaccepted Fill from book cards (`canon`) or plot drafts (`plot`). */
@@ -150,6 +166,8 @@ export interface ProjectApi {
   writeReview(path: string, kind: ReviewKind, file: ReviewFile): Promise<void>;
   loadSuggestions(path: string): Promise<SuggestionFile>;
   writeSuggestions(path: string, file: SuggestionFile): Promise<void>;
+  /** A picture from the project, or null when it is not there. */
+  readAsset(path: string, name: string): Promise<string | null>;
   writeAsset(path: string, fileName: string, bytesBase64: string): Promise<string>;
   listLibrary(path: string): Promise<LibraryDoc[]>;
   readLibraryDoc(path: string, id: string): Promise<LibraryDoc>;

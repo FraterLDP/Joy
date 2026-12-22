@@ -15,8 +15,13 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Find and replace across scenes, with case, whole word, and project, book, or chapter scope. A preview lists the count in each scene and replaces only the checked matches. Each changed scene is snapshotted first, and the Markdown and editor state are written in the same step. The preview list is a plain placeholder.
 - [x] Saved collections: named lists of scenes, built by hand or from a search, stored in `.joy/collections.json`. A saved search can be refreshed. Removing a scene from a list does not delete the scene
 - [x] Distraction-free TipTap editor with autosave
+- [x] The writing bar holds the goal ring, View, Versions, and Focus. View holds the manuscript outline, the whole chapter, split view, and read aloud. Clicking a chapter in the binder opens it as one page
 - [x] Read aloud uses the computer's own speech. It speaks the selection, or the open page when nothing is selected. No network and no AI
+- [x] Dictate opens the computer's own dictation over the page, on Windows and Mac. The menu says where the voice goes. Joy never uses the microphone itself
 - [x] Typewriter scrolling is a setting on this computer. The caret stays near the middle of the writing pane
+- [x] Curly quotes, apostrophes, and long dashes as the writer types, on unless turned off in Settings. Pasted text and old pages are left alone
+- [x] A thesaurus inside the app: select a word, then Synonyms. Meanings, close words, and opposites, already in the form of the word they replace. From WordNet, no network
+- [x] Revision desk: read the book in passes, one question each, and tick off chapters. Each chapter shows what is still waiting: TK, TODO, and [bracketed] marks, margin notes, continuity, empty scenes, and a chapter unlike the others in length or word habits. Clicking one goes to the words. A to-do list sits beside it. Kept in `.joy/revision.json`
 - [x] A custom dictionary for the offline spell checker. Words are added in Settings and stored on the project, and the checker leaves them alone
 - [x] Offline grammar checking on the scene page and the one-page chapter: repeated words, mixed-up words such as "your" and "you're", and agreement. It is lenient inside quotation marks, and any finding can be ignored where it stands
 - [x] American spelling, British spelling, or either, chosen per project
@@ -28,10 +33,11 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] Snapshots and a side-by-side compare
 - [x] Split view: the open scene beside another scene or a wiki page, using the same two-column compare layout. Nothing is synced or published
 - [x] Word count and a session word goal
-- [x] A book word target and optional deadline, and a plain count of words written each day in `.joy/history.json`. The day list is a placeholder.
+- [x] A daily plan: give a book a length and a date, with days off if wanted, and the words left are shared over the writing days left. A missed day is spread over the rest. The goal ring counts today's words, with the last 14 days as bars and the date the current pace would finish. Days follow the writer's own clock. Kept in `.joy/history.json`
+- [x] Where you left off: opening a project shows the scene, its last line, the last day written, and what today needs. Continue puts the caret back where it was, on this computer
 - [x] Margin notes on a text range
-- [x] Optional scene synopsis, status, and labels in front matter. Older files still open, and the format version stays 1. A chapter synopsis is the chapter's own text, which export already prints. Search includes these fields. The margin list is a plain placeholder.
-- [x] Manuscript outline lists each chapter and scene with its synopsis, word count, status, and labels, plus chapter and book totals. It uses the plot outline's list.
+- [x] Optional scene synopsis, status, and labels in front matter. Older files still open, and the format version stays 1. A chapter synopsis is a planning note: export leaves it out unless "Print chapter synopses" is ticked in Publish. Search includes these fields. The margin list is a plain placeholder.
+- [x] Manuscript outline: each chapter and scene with its synopsis, word count, status, and labels, plus totals. Click to open, write a synopsis in place, and drag or use the keyboard to reorder
 - [x] Settings with a toggle for every module
 - [x] Export a book as Markdown, DOCX, EPUB, or PDF, with local compile presets (standard manuscript, ebook, print trim) and optional dedication, copyright, acknowledgments, and about-the-author pages. Choices live in `.joy/compile.json`. The binder has no part level, so a chapter titled Part stays a chapter
 - [x] EPUB 3 for Kindle and other ebook stores: a title page, copyright, dedication, a contents document, one file per chapter, then acknowledgments, also by, and about the author when those pages have text. Scene breaks stay inside the chapter. No MOBI and no upload
@@ -44,7 +50,16 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 - [x] A cover size for a paperback: spine width and the full wrap, in inches, millimetres, and pixels at 300 dpi, from KDP's published paper factors. The page count can be typed or taken from the print PDF. A plain guide PDF can be saved. Nothing is uploaded
 - [x] A style report for a book: often-used words, repeated phrases, -ly adverbs, filter words, very long sentences, the share of dialogue, and a Flesch-Kincaid score, for each chapter and for the whole book. It only counts. Nothing is rewritten, and nothing leaves the computer
 - [x] Export the project folder as a zip
-- [x] Automatic local zip backups when a project opens or closes, into a chosen folder or the folder beside the project, keeping the last few
+- [x] A new project can start from a Scrivener project, version 2 or 3, picked as it is or zipped: chapters, scenes, italics, synopses, statuses, labels, comments, footnotes, and document notes. Research goes to the Library, and pages in folders called Characters or Places go to World. Joy lists what it cannot hold, such as pictures, and never writes to the Scrivener project
+- [x] A Word file back from an editor is reviewed one edit at a time, tracked or not, with who made it. Taken edits go into the scene and the old text stays as a snapshot. Word comments become margin notes on the words they point at, and margin notes can go out as Word comments (off unless ticked in Publish)
+- [x] Pictures in a scene: paste, drop, or View, Add a picture. They live in the project's assets folder, print at up to the page width, and go into EPUB, print PDF, Word, and the reader copy. A manuscript PDF says where each one goes. Photos from a phone are stored without the place they were taken
+- [x] Large print: 16 point pages for the print PDF
+- [x] Blurb, synopsis, and query letter pages in Publish, with the questions each one answers and the usual length
+- [x] A copy for beta readers: one HTML file that opens in a browser, loads nothing, and calls nothing. Readers comment on any paragraph, answer the writer's questions, and send back a small file. Joy puts the comments in the margins on the words they are about, with who said it, and never twice. On an iPhone the file can be read but not commented on
+- [x] Two computers, one synced folder: Joy says when the project is open elsewhere, and reads the book again when the writer comes back to the window. Unsaved words are never replaced. Joy has no server of its own, so the folder is synced by Dropbox, OneDrive, or iCloud
+- [x] Automatic local zip backups when a project opens and closes, on unless turned off, into a chosen folder or the folder beside the project. Joy keeps the last ten and the last one of each of the 14 most recent days, and skips a backup when nothing changed. Any backup can be restored as a second project, from Settings or the welcome screen
+- [x] Every project file is written beside the old one, flushed to disk, and swapped in, so a crash cannot leave half a file. A side file that cannot be read is copied aside before it is replaced
+- [x] A second copy of a page left by Dropbox, OneDrive, or iCloud never stops a project from opening. Its words go into the scene's Versions, the file moves to `.joy/copies`, and Joy says so. A page that cannot be read is named
 - [x] Classic and pioneer build targets, with the AI module only on pioneer. Classic shows nothing about AI
 - [x] Vitest and `cargo test` for the data layer
 - [x] ESLint and Prettier
@@ -100,7 +115,7 @@ Status of the product brief. `[x]` means the behavior is in the app and covered 
 
 ## Phase 5 — Focus mode, first run, opening screen
 
-- [x] Focus mode for drafting, editing, or worldbuilding, with other areas locked until exit
+- [x] Focus mode for drafting, editing, or worldbuilding, with other areas locked until exit. Drafting and editing show only the page and one quiet line
 - [x] End focus by word count, page count, timer, or an End Focus button
 - [x] Quick-capture margin note inside focus mode
 - [x] On exit, show what changed and offer to log new facts to the bible

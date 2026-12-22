@@ -19,6 +19,8 @@ interface UiState {
   theme: ThemeChoice;
   railHidden: boolean;
   typewriter: boolean;
+  /** Curly quotes and long dashes while typing. */
+  smartQuotes: boolean;
   /** Empty keeps Newsreader on the manuscript. */
   writingFont: string;
   /** 0 keeps the manuscript's current size. */
@@ -28,10 +30,13 @@ interface UiState {
   opening: boolean;
   report: { words: number; names: NewName[] } | null;
   capture: string | null;
+  /** Words to show and select when this scene opens. */
+  seek: { sceneId: string; text: string } | null;
   focusDraft: FocusDraft;
   hydrate: () => void;
   setTheme: (theme: ThemeChoice) => void;
   setTypewriter: (typewriter: boolean) => void;
+  setSmartQuotes: (smartQuotes: boolean) => void;
   setWritingFont: (writingFont: string) => void;
   setWritingSize: (writingSize: number) => void;
   toggleRail: () => void;
@@ -41,6 +46,7 @@ interface UiState {
   dismissReport: () => void;
   showOpening: () => void;
   dismissOpening: () => void;
+  seekText: (seek: { sceneId: string; text: string } | null) => void;
   requestCapture: (text: string) => void;
   takeCapture: () => string | null;
   setFocusDraft: (draft: Partial<FocusDraft>) => void;
@@ -52,6 +58,7 @@ function persist(state: {
   theme: ThemeChoice;
   railHidden: boolean;
   typewriter: boolean;
+  smartQuotes: boolean;
   writingFont: string;
   writingSize: number;
 }) {
@@ -61,10 +68,12 @@ function persist(state: {
     typewriter: boolean;
     writingFont?: string;
     writingSize?: number;
+    smartQuotes?: boolean;
   } = {
     theme: state.theme,
     railHidden: state.railHidden,
     typewriter: state.typewriter,
+    ...(state.smartQuotes ? {} : { smartQuotes: false }),
   };
   if (state.writingFont) saved.writingFont = state.writingFont;
   if (state.writingSize) saved.writingSize = state.writingSize;
@@ -75,6 +84,7 @@ export const useUi = create<UiState>((set, get) => ({
   theme: "system",
   railHidden: false,
   typewriter: false,
+  smartQuotes: true,
   writingFont: "",
   writingSize: 0,
   section: "composition",
@@ -82,6 +92,7 @@ export const useUi = create<UiState>((set, get) => ({
   opening: false,
   report: null,
   capture: null,
+  seek: null,
   focusDraft: { mode: "drafting", end: "manual", target: 500, ambience: false },
   hydrate() {
     try {
@@ -91,6 +102,7 @@ export const useUi = create<UiState>((set, get) => ({
         theme?: ThemeChoice;
         railHidden?: boolean;
         typewriter?: boolean;
+        smartQuotes?: boolean;
         writingFont?: string;
         writingSize?: number;
       };
@@ -98,6 +110,7 @@ export const useUi = create<UiState>((set, get) => ({
         set({ theme: parsed.theme });
       }
       if (typeof parsed.railHidden === "boolean") set({ railHidden: parsed.railHidden });
+      if (parsed.smartQuotes === false) set({ smartQuotes: false });
       if (typeof parsed.typewriter === "boolean") set({ typewriter: parsed.typewriter });
       set({
         writingFont: writingFontId(parsed.writingFont),
@@ -109,6 +122,10 @@ export const useUi = create<UiState>((set, get) => ({
   },
   setTheme(theme) {
     set({ theme });
+    persist(get());
+  },
+  setSmartQuotes(smartQuotes) {
+    set({ smartQuotes });
     persist(get());
   },
   setTypewriter(typewriter) {
@@ -151,6 +168,9 @@ export const useUi = create<UiState>((set, get) => ({
   },
   dismissOpening() {
     set({ opening: false });
+  },
+  seekText(seek) {
+    set({ seek });
   },
   requestCapture(text) {
     set({ capture: text });

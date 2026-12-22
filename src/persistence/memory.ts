@@ -1,3 +1,4 @@
+import { emptyRevision, normalizeRevision, type RevisionFile } from "@/data/revision";
 import { emptyCollections, normalizeCollections, type CollectionFile } from "@/data/collections";
 import { emptyCompile, normalizeCompile, type CompileFile } from "@/data/compile";
 import { emptyContinuity, type ContinuityState } from "@/data/continuityState";
@@ -11,7 +12,7 @@ import {
 } from "@/data/library";
 import { normalizeDictionary } from "@/data/proofread";
 import { emptySuggestions, type SuggestionFile } from "@/data/suggestions";
-import { normalizeAutoBackup, type AutoBackupSettings } from "@/data/autoBackup";
+import { normalizeAutoBackup, type AutoBackupSettings, type BackupFile } from "@/data/autoBackup";
 import { emptyBoard, type BeatTemplate, type PlotBoard } from "@/data/plot";
 import { restoreParent, type TrashItem } from "@/data/trash";
 import { parseLabels, searchableSceneText } from "@/data/sceneMeta";
@@ -28,9 +29,14 @@ const plotTemplates = new Map<string, BeatTemplate[]>();
 const continuityMemory = new Map<string, ContinuityState>();
 const historyMemory = new Map<string, WritingHistory>();
 const compileMemory = new Map<string, CompileFile>();
+const assetMemory = new Map<string, string>();
+/** Filled by end-to-end tests. */
+const elsewhere: string[] = [];
+const revisionMemory = new Map<string, RevisionFile>();
 const collectionMemory = new Map<string, CollectionFile>();
 const reviewMemory = new Map<string, Partial<Record<ReviewKind, ReviewFile>>>();
 const suggestionMemory = new Map<string, SuggestionFile>();
+import { filesFromFolder } from "@/data/scrivener";
 import { zipStored } from "@/data/zipStore";
 import { applyMove } from "@/data/tree";
 import {
@@ -84,7 +90,7 @@ interface MemoryProject {
 
 const projects = new Map<string, MemoryProject>();
 const autoBackupSettings = new Map<string, AutoBackupSettings>();
-const autoBackupZips = new Map<string, string[]>();
+const autoBackupZips = new Map<string, { file: BackupFile; project: MemoryProject }[]>();
 const slateMemory = new Map<string, Map<string, SlateSession>>();
 const ideaMemory = new Map<string, IdeaBank>();
 const recent: RecentProject[] = [];
@@ -383,6 +389,16 @@ export const memoryApi: ProjectApi = {
     if (!chapter || chapter.kind !== "chapter") throw new Error("That item is not a chapter.");
     return project.bodies.get(chapterId)?.body ?? "";
   },
+  pickScrivener() {
+    return new Promise((resolve) => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.webkitdirectory = true;
+      input.oncancel = () => resolve(null);
+      input.onchange = () => resolve(filesFromFolder(input.files ?? []));
+      input.click();
+    });
+  },
   async writeChapterBody(path, chapterId, body) {
     const project = requireProject(path);
     const chapter = project.nodes.find((item) => item.id === chapterId);
@@ -627,7 +643,11 @@ export const memoryApi: ProjectApi = {
         scenes: project.nodes
           .filter((item) => item.kind === "scene" && item.parentId === chapter.id)
           .sort((a, b) => a.order - b.order)
-          .map((scene) => ({ title: scene.title, body: project.bodies.get(scene.id)?.body ?? "" })),
+          .map((scene) => ({
+            title: scene.title,
+            body: project.bodies.get(scene.id)?.body ?? "",
+            notes: project.bodies.get(scene.id)?.notes ?? [],
+          })),
       })),
     };
     return exported;
@@ -670,13 +690,30 @@ export const memoryApi: ProjectApi = {
   async runAutoBackup(path, moment) {
     const project = requireProject(path);
     const settings = normalizeAutoBackup(autoBackupSettings.get(path));
-    if (settings.when !== moment) return null;
+    if (settings.when !== moment && settings.when !== "both") return null;
     const folder = settings.folder || `${path} backups`;
-    const count = (autoBackupZips.get(path)?.length ?? 0) + 1;
-    const name = `${folder}/${project.manifest.name}-${count}.zip`;
-    const kept = [...(autoBackupZips.get(path) ?? []), name].slice(-settings.keep);
-    autoBackupZips.set(path, kept);
+    const name = `${folder}/${project.manifest.name}-${id().slice(0, 8)}.zip`;
+    const file = { path: name, saved: stamp(), bytes: 0 };
+    const kept = [{ file, project: structuredClone(project) }, ...(autoBackupZips.get(path) ?? [])];
+    autoBackupZips.set(path, kept.slice(0, settings.keep));
     return name;
+  },
+  async listBackups(path) {
+    return (autoBackupZips.get(path) ?? []).map((item) => ({ ...item.file }));
+  },
+  async pickBackup() {
+    return [...autoBackupZips.values()].flat()[0]?.file.path ?? null;
+  },
+  async restoreBackup(zipPath) {
+    const found = [...autoBackupZips.values()].flat().find((item) => item.file.path === zipPath);
+    if (!found) throw new Error("That file is not a Joy backup, or it is damaged.");
+    const project = structuredClone(found.project);
+    const base = `${project.manifest.name.split(" restored ")[0]} restored ${stamp().slice(0, 10)}`;
+    let name = base;
+    for (let number = 2; projects.has(`/memory/${name}`); number += 1) name = `${base} ${number}`;
+    project.manifest.name = name;
+    projects.set(`/memory/${name}`, project);
+    return `/memory/${name}`;
   },
   async writeExportFile(dest, bytes) {
     const name = dest.split("/").pop() || "export";
@@ -779,6 +816,23 @@ export const memoryApi: ProjectApi = {
   async writeContinuity(path: string, state: ContinuityState) {
     continuityMemory.set(path, structuredClone(state));
   },
+  async startDictation() {
+    throw new Error("Dictation works in the desktop app.");
+  },
+  async markProjectOpen() {
+    return [...elsewhere];
+  },
+  async markProjectClosed() {},
+  async loadRevision(path) {
+    requireProject(path);
+    return structuredClone(revisionMemory.get(path) ?? emptyRevision());
+  },
+  async writeRevision(path, file) {
+    requireProject(path);
+    const next = normalizeRevision(file);
+    revisionMemory.set(path, next);
+    return structuredClone(next);
+  },
   async loadCollections(path) {
     requireProject(path);
     return normalizeCollections(collectionMemory.get(path) ?? emptyCollections());
@@ -825,8 +879,14 @@ export const memoryApi: ProjectApi = {
   async writeSuggestions(path: string, file: SuggestionFile) {
     suggestionMemory.set(path, structuredClone(file));
   },
+  async readAsset(path, name) {
+    return assetMemory.get(`${path}/${name}`) ?? null;
+  },
   async writeAsset(path: string, fileName: string, bytesBase64: string) {
-    const stored = `${fileName.replace(/[^\w.]+/g, "-")}-${bytesBase64.length}`;
+    const dot = fileName.lastIndexOf(".");
+    const stem = fileName.slice(0, dot).replace(/[^A-Za-z0-9]/g, "-");
+    const stored = `${stem}-${crypto.randomUUID().slice(0, 8)}${fileName.slice(dot).toLowerCase()}`;
+    assetMemory.set(`${path}/${stored}`, bytesBase64);
     const current = continuityMemory.get(path) ?? emptyContinuity();
     continuityMemory.set(path, current);
     return stored;
@@ -974,6 +1034,9 @@ if (import.meta.env.DEV && typeof window !== "undefined") {
       const current = path ? requireProject(path).bodies.get(sceneId) : undefined;
       if (!path || !current) throw new Error("Write in the scene first.");
       requireProject(path).bodies.set(sceneId, { ...current, body });
+    },
+    openElsewhere(computer: string) {
+      elsewhere.push(computer);
     },
     body(sceneId: string) {
       const path = [...projects.keys()].at(-1);

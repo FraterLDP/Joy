@@ -30,6 +30,16 @@ export const INTERIOR_STYLES = [
     sceneBreak: "#",
     headers: false,
   },
+  {
+    id: "large",
+    name: "Large print",
+    detail: "16 point type for readers with low vision. Use a 6 by 9 page or larger.",
+    bodySize: 16,
+    titleSize: 20,
+    leading: 23,
+    sceneBreak: "* * *",
+    headers: false,
+  },
 ] as const;
 
 export type InteriorStyleId = (typeof INTERIOR_STYLES)[number]["id"];

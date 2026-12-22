@@ -38,6 +38,13 @@ pub struct BookCompile {
     pub about: String,
     #[serde(default)]
     pub also_by: String,
+    /// What the writer sends out to sell the book. Never printed in it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub blurb: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub synopsis: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub query: String,
     #[serde(default)]
     pub trim: String,
     #[serde(default)]
@@ -58,6 +65,12 @@ pub struct BookCompile {
     pub chapter_headings: bool,
     #[serde(default = "yes")]
     pub front_matter: bool,
+    /// Chapter synopses are planning notes. They are printed only when asked for.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub synopses: bool,
+    /// Put margin notes in a Word file as comments.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub note_comments: bool,
     #[serde(default = "letter")]
     pub page: String,
     #[serde(default = "hash_mark")]
@@ -74,13 +87,7 @@ pub struct CompileFile {
 pub fn load_compile(root: &Path) -> AppResult<CompileFile> {
     ensure_project(root)?;
     let path = root.join(".joy").join("compile.json");
-    if !path.is_file() {
-        return Ok(CompileFile::default());
-    }
-    match serde_json::from_str(&fs::read_to_string(path)?) {
-        Ok(file) => Ok(normalize(file)),
-        Err(_) => Ok(CompileFile::default()),
-    }
+    Ok(normalize(crate::store::read_json_or_default(&path)?))
 }
 
 pub fn write_compile(root: &Path, file: &CompileFile) -> AppResult<CompileFile> {
@@ -94,7 +101,7 @@ pub fn write_compile(root: &Path, file: &CompileFile) -> AppResult<CompileFile> 
     if text.len() > 512 * 1024 {
         return Err(AppError::new("The compile pages are too large to store."));
     }
-    fs::write(path, text)?;
+    crate::store::write_atomic(&path, text.as_bytes())?;
     Ok(file)
 }
 
@@ -143,6 +150,9 @@ fn normalize(file: CompileFile) -> CompileFile {
             acknowledgments: clip(&book.acknowledgments),
             about: clip(&book.about),
             also_by: clip(&book.also_by),
+            blurb: clip(&book.blurb),
+            synopsis: clip(&book.synopsis),
+            query: clip(&book.query),
             trim: match book.trim.as_str() {
                 "5x8" | "5.25x8" | "5.5x8.5" | "6x9" | "custom" => book.trim,
                 _ => String::new(),
@@ -159,7 +169,7 @@ fn normalize(file: CompileFile) -> CompileFile {
                 0.0
             },
             interior: match book.interior.as_str() {
-                "plain" | "novel" | "compact" => book.interior,
+                "plain" | "novel" | "compact" | "large" => book.interior,
                 _ => String::new(),
             },
             body_font: book_font(&book.body_font),
@@ -167,16 +177,23 @@ fn normalize(file: CompileFile) -> CompileFile {
             scene_breaks: book.scene_breaks,
             chapter_headings: book.chapter_headings,
             front_matter: book.front_matter,
+            synopses: book.synopses,
+            note_comments: book.note_comments,
             page,
             scene_break_mark: mark,
         };
         let blank = next.preset.is_empty()
+            && !next.synopses
+            && !next.note_comments
             && next.pen_name.is_empty()
             && next.dedication.trim().is_empty()
             && next.copyright.trim().is_empty()
             && next.acknowledgments.trim().is_empty()
             && next.about.trim().is_empty()
             && next.also_by.trim().is_empty()
+            && next.blurb.trim().is_empty()
+            && next.synopsis.trim().is_empty()
+            && next.query.trim().is_empty()
             && next.trim.is_empty()
             && !next.bleed
             && (next.interior.is_empty() || next.interior == "plain")
@@ -211,12 +228,17 @@ mod tests {
             "book-1".into(),
             BookCompile {
                 preset: "not-a-preset".into(),
+                synopses: false,
+                note_comments: true,
                 pen_name: " A. Writer ".into(),
                 dedication: "For Ada.".into(),
                 copyright: "Copyright 2026.".into(),
                 acknowledgments: String::new(),
                 about: "Lives by the harbor.".into(),
                 also_by: String::new(),
+                blurb: "A harbor. A theft.".into(),
+                synopsis: String::new(),
+                query: String::new(),
                 trim: String::new(),
                 bleed: false,
                 custom_width: 0.0,
@@ -237,6 +259,7 @@ mod tests {
         assert_eq!(book.preset, "");
         assert_eq!(book.pen_name, "A. Writer");
         assert_eq!(book.dedication, "For Ada.");
+        assert_eq!(book.blurb, "A harbor. A theft.");
         assert_eq!(book.body_font, "alegreya");
         assert_eq!(book.heading_font, "");
         assert!(root.join(".joy").join("compile.json").is_file());

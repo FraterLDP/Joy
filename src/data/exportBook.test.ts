@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { PDFDict, PDFDocument, PDFName } from "pdf-lib";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import JSZip from "jszip";
+import { layoutPrint } from "./printBook";
 import { epubPackageIssues, readStoredZip } from "./epubPackage";
 import {
   applyPreset,
@@ -9,6 +11,7 @@ import {
   bookToMarkdown,
   bookToPdf,
   COMPILE_PRESETS,
+  defaultManuscript,
   exportFileName,
 } from "./exportBook";
 import type { BookExport } from "./types";
@@ -29,7 +32,10 @@ describe("bookToMarkdown", () => {
     const markdown = bookToMarkdown(book);
     expect(markdown.startsWith("# Lantern Glass\n")).toBe(true);
     expect(markdown).toContain("## Chapter 1");
-    expect(markdown).toContain("A quiet opening.");
+    expect(markdown).not.toContain("A quiet opening.");
+    expect(bookToMarkdown(book, { ...defaultManuscript, synopses: true })).toContain(
+      "A quiet opening.",
+    );
     expect(markdown).toContain("### Scene 1");
     expect(markdown).toContain("The harbor was quiet.");
     expect(markdown.endsWith("\n")).toBe(true);
@@ -311,5 +317,65 @@ describe("bookToDocx", () => {
     expect(bytes[0]).toBe(0x50);
     expect(bytes[1]).toBe(0x4b);
     expect(bytes.byteLength).toBeGreaterThan(100);
+  });
+});
+
+describe("what the writer saw is what the export says", () => {
+  // As the writing page saves it: escaped marks, entities, a quote, and a break.
+  const marked: BookExport = {
+    title: "Marks",
+    chapters: [
+      {
+        title: "One",
+        synopsis: "SECRET PLAN",
+        scenes: [
+          {
+            title: "S",
+            body: "Smith &amp; Sons sold *The Wren* for **5** \\* 3.\n\n> A letter.\n\n\\* \\* \\*\n\nAfter.",
+          },
+        ],
+      },
+    ],
+  };
+  const letter = { ...defaultManuscript, sceneBreaks: true };
+
+  it("keeps italics in Word and leaves no Markdown behind", async () => {
+    const zip = await JSZip.loadAsync(await bookToDocx(marked, letter));
+    const xml = await zip.file("word/document.xml")!.async("string");
+    const words = [...xml.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)].map((match) => match[1]).join("|");
+    expect(words).toContain("Smith &amp; Sons sold |The Wren| for |5| * 3.");
+    expect(words).not.toMatch(/amp;amp|\\|&gt;|SECRET/);
+    const wren = xml.split("<w:r>").find((run) => run.includes("The Wren"));
+    expect(wren).toContain("<w:i/>");
+  });
+
+  it("does the same in the ebook and both PDFs", async () => {
+    const epub = new TextDecoder().decode(bookToEpub(marked, letter));
+    expect(epub).toContain(
+      "<p>Smith &amp; Sons sold <em>The Wren</em> for <strong>5</strong> * 3.</p>",
+    );
+    expect(epub).toContain("<blockquote>\n<p>A letter.</p>\n</blockquote>");
+    expect(epub).not.toContain("SECRET");
+    const page = await firstPageText(await bookToPdf(marked, letter));
+    expect(page).toContain("Smith & Sons sold The Wren for 5 * 3.");
+    expect(page).not.toMatch(/amp;|\\|SECRET/);
+  });
+
+  it("indents every print paragraph but the first after a break", () => {
+    const layout = layoutPrint(
+      {
+        title: "P",
+        chapters: [
+          { title: "One", synopsis: "", scenes: [{ title: "S", body: "A.\n\nB.\n\n***\n\nC." }] },
+        ],
+      },
+      { ...letter, print: { trim: "6x9" } },
+      (text, size) => text.length * size * 0.5,
+    );
+    const lines = layout.sheets.flatMap((sheet) => sheet.lines);
+    const inset = (text: string) => lines.find((line) => line.text === text)?.inset;
+    expect(inset("A.")).toBe(0);
+    expect(inset("B.")).toBeGreaterThan(0);
+    expect(inset("C.")).toBe(0);
   });
 });

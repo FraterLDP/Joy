@@ -1,9 +1,10 @@
 import { create } from "zustand";
 import { normalizeDictionary } from "@/data/proofread";
-import { proposalsFromReading } from "@/data/canonFill";
+import { normalizeName, proposalsFromReading } from "@/data/canonFill";
 import { readManuscript } from "@/data/extract";
 import { addImportedChapters, mergeNodes, type ImportTarget } from "@/data/importTarget";
 import type { ImportedChapter } from "@/data/importText";
+import type { ScrivenerProject } from "@/data/scrivener";
 import { sessionDelta, countWords } from "@/data/words";
 import { emptyHistory, recordWords, todayKey, type WritingHistory } from "@/data/history";
 import type {
@@ -57,10 +58,7 @@ interface ProjectState {
   setNodes: (nodes: NodeMeta[]) => void;
   loadRecent: () => Promise<void>;
   /** With a manuscript, the book is filled before it opens, and opens at its first page. */
-  createProject: (
-    name: string,
-    manuscript?: { title: string; chapters: ImportedChapter[] },
-  ) => Promise<void>;
+  createProject: (name: string, manuscript?: NewManuscript) => Promise<void>;
   /** Adds chapters to a book and makes their first scene the open one. */
   importChapters: (target: ImportTarget, chapters: ImportedChapter[]) => Promise<boolean>;
   openProject: (path?: string) => Promise<void>;
@@ -93,7 +91,12 @@ interface ProjectState {
   unignoreWord: (word: string) => Promise<void>;
   updateSpelling: (spelling: SpellingVariety) => Promise<void>;
   updateGoal: (words: number) => Promise<void>;
-  updateBookGoal: (bookId: string, target: number, deadline: string) => Promise<void>;
+  updateBookGoal: (
+    bookId: string,
+    target: number,
+    deadline: string,
+    off?: number[],
+  ) => Promise<void>;
   renameProject: (name: string) => Promise<void>;
   search: (query: string) => Promise<void>;
   clearSearch: () => void;
@@ -106,6 +109,9 @@ interface ProjectState {
   closeCompare: () => void;
   restoreSnapshot: (snapshotId: string) => Promise<void>;
   backup: () => Promise<void>;
+  /** Opens a backup as a second project. Without a path, asks for the file. */
+  restoreBackup: (zipPath?: string) => Promise<void>;
+  dismissNotice: (notice: string) => void;
   /** Saves the open scene, then returns to the welcome screen. The folder stays on disk. */
   closeProject: () => Promise<void>;
   exportBook: (
@@ -638,7 +644,7 @@ export const useProject = create<ProjectState>((set, get) => ({
   async updateGoal(words) {
     await patchManifest(set, get, { sessionGoalWords: words });
   },
-  async updateBookGoal(bookId, target, deadline) {
+  async updateBookGoal(bookId, target, deadline, off) {
     const opened = get().opened;
     if (!opened) return;
     const history = {
@@ -648,6 +654,7 @@ export const useProject = create<ProjectState>((set, get) => ({
         [bookId]: {
           target: Math.min(5_000_000, Math.max(0, Math.round(target) || 0)),
           deadline: deadline.trim(),
+          off: off ?? get().history.books[bookId]?.off ?? [],
         },
       },
     };
@@ -771,14 +778,41 @@ export const useProject = create<ProjectState>((set, get) => ({
       set({ error: errorMessage(error) });
     }
   },
+  async restoreBackup(zipPath) {
+    try {
+      const client = await api();
+      const zip = zipPath ?? (await client.pickBackup());
+      if (!zip) return;
+      const parent = await client.pickDirectory();
+      if (!parent) return;
+      set({ busy: true, error: null });
+      const path = await client.restoreBackup(zip, parent);
+      if (get().opened) await get().closeProject();
+      if (get().opened) return;
+      await get().openProject(path);
+    } catch (error) {
+      set({ busy: false, error: errorMessage(error) });
+    }
+  },
+  dismissNotice(notice) {
+    const opened = get().opened;
+    if (!opened) return;
+    set({
+      opened: { ...opened, notices: opened.notices?.filter((item) => item !== notice) },
+    });
+  },
   async closeProject() {
-    if (!get().opened) return;
+    const closing = get().opened;
+    if (!closing) return;
     set({ busy: true, error: null });
     try {
       const { flushEditor } = await import("@/state/editorBridge");
       await flushEditor();
+      await settleSaves();
       const { useSlate } = await import("@/state/slate");
       await useSlate.getState().flush();
+      // The book is saved. A backup folder that is missing must not keep the project open.
+      await (await api()).runAutoBackup(closing.path, "close").catch(() => null);
       useSlate.getState().clear();
       const { useUi } = await import("@/state/ui");
       useUi.setState({
@@ -818,7 +852,8 @@ export const useProject = create<ProjectState>((set, get) => ({
     if (!opened) return false;
     try {
       const client = await api();
-      const book = await client.readBook(opened.path, bookId);
+      const { readWholeBook } = await import("@/state/pictures");
+      const book = await readWholeBook(opened.path, bookId);
       const {
         bookToDocx,
         bookToEpub,
@@ -848,11 +883,17 @@ export const useProject = create<ProjectState>((set, get) => ({
   },
 }));
 
+/** A book to start a project with, and what came along with it from another program. */
+export interface NewManuscript extends Partial<Pick<ScrivenerProject, "library" | "entries">> {
+  title: string;
+  chapters: ImportedChapter[];
+}
+
 /** Puts a manuscript into a new project, and leaves the names it found for World to review. */
 async function fillNewProject(
   client: ProjectApi,
   created: OpenedProject,
-  manuscript: { title: string; chapters: ImportedChapter[] },
+  manuscript: NewManuscript,
 ): Promise<OpenedProject> {
   const book = created.nodes.find((node) => node.kind === "book");
   if (!book) return created;
@@ -868,8 +909,29 @@ async function fillNewProject(
     await client.updateProject(created.path, { lastSceneId: added.firstSceneId });
   }
   const reading = readManuscript(manuscript.chapters.filter((chapter) => !chapter.frontMatter));
+  for (const doc of manuscript.library ?? []) await client.createLibraryDoc(created.path, doc);
+  const known = new Set<string>();
+  for (const { entryType, title, body } of manuscript.entries ?? []) {
+    const now = new Date().toISOString();
+    known.add(normalizeName(title));
+    await client.writeEntry(created.path, {
+      id: crypto.randomUUID(),
+      entryType,
+      title,
+      aliases: [],
+      tags: [],
+      secret: false,
+      spoilerLevel: 0,
+      fields: [],
+      progressions: [],
+      links: [],
+      body,
+      created: now,
+      updated: now,
+    });
+  }
   await client.writeReview(created.path, "canon", {
-    proposals: proposalsFromReading(reading, []),
+    proposals: proposalsFromReading(reading, []).filter((item) => !known.has(item.key)),
     links: reading.links,
   });
   return {

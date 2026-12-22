@@ -1,4 +1,4 @@
-import { docxToMarkdown, pdfToText } from "./importText";
+import { docxToMarkdown, pdfToText, withoutEscapes } from "./importText";
 import type { IndexDocument } from "./types";
 
 export interface LibraryDoc {
@@ -70,10 +70,13 @@ export function libraryTitleFromFileName(fileName: string): string {
 
 export async function libraryFileToText(fileName: string, buffer: ArrayBuffer): Promise<string> {
   const ext = fileName.split(".").pop()?.toLowerCase() ?? "";
-  if (ext === "docx") return docxToMarkdown(buffer);
+  if (ext === "docx") return withoutEscapes(await docxToMarkdown(buffer));
   if (ext === "pdf") return pdfToText(buffer);
   if (ext === "md" || ext === "txt") {
-    return new TextDecoder().decode(buffer).replace(/^\uFEFF/, "").trim();
+    return new TextDecoder()
+      .decode(buffer)
+      .replace(/^\uFEFF/, "")
+      .trim();
   }
   throw new Error("Choose a .md, .txt, .docx, or .pdf file.");
 }

@@ -1,7 +1,9 @@
+import { withoutPictures } from "./pictures";
+
 const WORD = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu;
 
 export function countWords(text: string): number {
-  const matches = text.match(WORD);
+  const matches = withoutPictures(text).match(WORD);
   return matches?.length ?? 0;
 }
 

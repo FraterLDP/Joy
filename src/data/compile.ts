@@ -10,12 +10,16 @@ export interface BookCompile {
   acknowledgments: string;
   about: string;
   alsoBy: string;
+  /** What the writer sends out to sell the book. Never printed in it. */
+  blurb?: string;
+  synopsis?: string;
+  query?: string;
   /** Empty means the plain manuscript PDF. A named trim uses the print-ready page. */
   trim: "" | "5x8" | "5.25x8" | "5.5x8.5" | "6x9" | "custom";
   bleed: boolean;
   customWidth: number;
   customHeight: number;
-  interior: "" | "plain" | "novel" | "compact";
+  interior: "" | "plain" | "novel" | "compact" | "large";
   /** Empty means Literata in the print PDF and the EPUB. */
   bodyFont: string;
   /** Empty means Source Sans 3 in the print PDF and the EPUB. */
@@ -23,6 +27,10 @@ export interface BookCompile {
   sceneBreaks: boolean;
   chapterHeadings: boolean;
   frontMatter: boolean;
+  /** Chapter synopses are planning notes, so they stay out of the book unless asked for. */
+  synopses?: boolean;
+  /** Put margin notes in a Word file as comments. */
+  noteComments?: boolean;
   page: "letter" | "trade";
   sceneBreakMark: string;
 }
@@ -33,7 +41,7 @@ export interface CompileFile {
 
 const PRESETS = new Set<CompilePresetId>(["submission", "ebook", "print"]);
 const TRIM_IDS = new Set(["5x8", "5.25x8", "5.5x8.5", "6x9", "custom"]);
-const INTERIORS = new Set(["plain", "novel", "compact"]);
+const INTERIORS = new Set(["plain", "novel", "compact", "large"]);
 const FIELD_LIMIT = 8_000;
 
 export function emptyCompile(): CompileFile {
@@ -87,6 +95,9 @@ function oneBook(value: unknown): BookCompile | null {
     acknowledgments: clip(raw.acknowledgments),
     about: clip(raw.about),
     alsoBy: clip(raw.alsoBy),
+    ...(clip(raw.blurb).trim() ? { blurb: clip(raw.blurb) } : {}),
+    ...(clip(raw.synopsis).trim() ? { synopsis: clip(raw.synopsis) } : {}),
+    ...(clip(raw.query).trim() ? { query: clip(raw.query) } : {}),
     trim: TRIM_IDS.has(raw.trim as BookCompile["trim"]) ? (raw.trim as BookCompile["trim"]) : "",
     bleed: raw.bleed === true,
     customWidth: numberOrZero(raw.customWidth),
@@ -97,6 +108,8 @@ function oneBook(value: unknown): BookCompile | null {
     sceneBreaks: raw.sceneBreaks !== false,
     chapterHeadings: raw.chapterHeadings !== false,
     frontMatter: raw.frontMatter !== false,
+    ...(raw.synopses === true ? { synopses: true } : {}),
+    ...(raw.noteComments === true ? { noteComments: true } : {}),
     page,
     sceneBreakMark: mark,
   };
@@ -108,6 +121,8 @@ function isDefaultShape(book: BookCompile): boolean {
     book.sceneBreaks &&
     book.chapterHeadings &&
     book.frontMatter &&
+    !book.synopses &&
+    !book.noteComments &&
     book.page === "letter" &&
     book.sceneBreakMark === "#" &&
     !book.trim &&
@@ -141,7 +156,10 @@ export function normalizeCompile(value: unknown): CompileFile {
       !next.copyright.trim() &&
       !next.acknowledgments.trim() &&
       !next.about.trim() &&
-      !next.alsoBy.trim();
+      !next.alsoBy.trim() &&
+      !next.blurb &&
+      !next.synopsis &&
+      !next.query;
     if (!blank) books[id] = next;
   }
   return { books };

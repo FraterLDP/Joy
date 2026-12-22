@@ -1,3 +1,4 @@
+import type { Pictures } from "./pictures";
 export type NodeKind = "series" | "book" | "chapter" | "scene";
 
 export interface Features {
@@ -107,6 +108,8 @@ export interface OpenedProject {
   manifest: Manifest;
   nodes: NodeMeta[];
   lastSceneId: string | null;
+  /** What Joy put right, or could not read, while opening the folder. */
+  notices?: string[];
 }
 
 export interface IndexDocument {
@@ -147,6 +150,7 @@ export interface IndexDump {
 export interface SceneExport {
   title: string;
   body: string;
+  notes?: MarginNote[];
 }
 
 export interface ChapterExport {
@@ -158,6 +162,8 @@ export interface ChapterExport {
 export interface BookExport {
   title: string;
   chapters: ChapterExport[];
+  /** The pictures the scenes use. Filled in just before an export. */
+  pictures?: Pictures;
 }
 
 export interface RecentProject {

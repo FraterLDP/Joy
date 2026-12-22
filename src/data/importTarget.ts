@@ -1,7 +1,7 @@
 import type { ProjectApi } from "@/persistence/api";
-import type { ImportedChapter } from "./importText";
+import type { ImportedChapter, ImportedScene } from "./importText";
 import { splitScenes } from "./sceneBreaks";
-import type { NodeMeta } from "./types";
+import type { MarginNote, NodeMeta } from "./types";
 import { countWords } from "./words";
 
 /** Where imported chapters go: an existing book, or a new one under a series. */
@@ -22,7 +22,8 @@ export interface ImportResult {
  * The empty Chapter 1 that a new book starts with becomes the first imported chapter.
  */
 export async function addImportedChapters(
-  api: Pick<ProjectApi, "createNode" | "readScene" | "renameNode" | "writeScene">,
+  api: Pick<ProjectApi, "createNode" | "readScene" | "renameNode" | "writeScene"> &
+    Partial<Pick<ProjectApi, "writeChapterBody" | "writeSceneMeta">>,
   path: string,
   target: ImportTarget,
   chapters: ImportedChapter[],
@@ -50,15 +51,23 @@ export async function addImportedChapters(
       ? await api.renameNode(path, starter.chapter.id, chapter.title)
       : await api.createNode(path, bookId, "chapter", chapter.title);
     nodes.push(chapterNode);
+    if (chapter.synopsis) await api.writeChapterBody?.(path, chapterNode.id, chapter.synopsis);
     const scenes = scenesIn(chapter);
     for (const [index, body] of scenes.entries()) {
-      const sceneNode: NodeMeta = starter
-        ? starter.scene
-        : await api.createNode(path, chapterNode.id, "scene", `Scene ${index + 1}`);
+      const given = chapter.scenes?.[index];
+      const title = given?.title || `Scene ${index + 1}`;
+      let sceneNode: NodeMeta;
+      if (!starter) sceneNode = await api.createNode(path, chapterNode.id, "scene", title);
+      else if (!given) sceneNode = starter.scene;
+      else sceneNode = await api.renameNode(path, starter.scene.id, title);
       starter = null;
       const words = countWords(body);
       const written = { ...sceneNode, wordCount: words };
-      await api.writeScene(path, sceneNode.id, body, words, null, [], written);
+      await api.writeScene(path, sceneNode.id, body, words, null, notesOf(given), written);
+      if (given?.synopsis || given?.status || given?.labels?.length) {
+        const { synopsis = "", status = "", labels = [] } = given;
+        await api.writeSceneMeta?.(path, sceneNode.id, synopsis, status, labels);
+      }
       nodes.push(written);
       if (!chapter.frontMatter) firstSceneId ??= sceneNode.id;
     }
@@ -69,8 +78,18 @@ export async function addImportedChapters(
   };
 }
 
+function notesOf(scene: ImportedScene | undefined): MarginNote[] {
+  return (scene?.notes ?? []).map((note) => ({
+    id: crypto.randomUUID(),
+    quote: note.quote || "From the imported project",
+    body: note.body,
+    created: new Date().toISOString(),
+  }));
+}
+
 /** A title page can hold lines of stars, so front matter always stays whole. */
 export function scenesIn(chapter: ImportedChapter): string[] {
+  if (chapter.scenes?.length) return chapter.scenes.map((scene) => scene.body);
   return chapter.frontMatter ? [chapter.body] : splitScenes(chapter.body);
 }
 

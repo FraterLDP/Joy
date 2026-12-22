@@ -14,6 +14,9 @@ pub struct BookGoal {
     pub target: u32,
     #[serde(default)]
     pub deadline: String,
+    /// Weekdays the writer does not write on. 0 is Sunday.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub off: Vec<u8>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -28,13 +31,7 @@ pub struct WritingHistory {
 pub fn load_history(root: &Path) -> AppResult<WritingHistory> {
     ensure_project(root)?;
     let path = root.join(".joy").join("history.json");
-    if !path.is_file() {
-        return Ok(WritingHistory::default());
-    }
-    match serde_json::from_str(&fs::read_to_string(path)?) {
-        Ok(history) => Ok(normalize(history)),
-        Err(_) => Ok(WritingHistory::default()),
-    }
+    Ok(normalize(crate::store::read_json_or_default(&path)?))
 }
 
 pub fn write_history(root: &Path, history: &WritingHistory) -> AppResult<WritingHistory> {
@@ -48,7 +45,7 @@ pub fn write_history(root: &Path, history: &WritingHistory) -> AppResult<Writing
     if text.len() > 512 * 1024 {
         return Err(AppError::new("The writing history is too large to store."));
     }
-    fs::write(path, text)?;
+    crate::store::write_atomic(&path, text.as_bytes())?;
     Ok(history)
 }
 
@@ -62,11 +59,15 @@ fn normalize(history: WritingHistory) -> WritingHistory {
         if !deadline.is_empty() && !is_day(&deadline) {
             continue;
         }
+        let mut off: Vec<u8> = goal.off.into_iter().filter(|day| *day <= 6).collect();
+        off.sort_unstable();
+        off.dedup();
         books.insert(
             id,
             BookGoal {
                 target: goal.target.min(5_000_000),
                 deadline,
+                off,
             },
         );
     }
@@ -84,9 +85,10 @@ fn is_day(value: &str) -> bool {
     bytes.len() == 10
         && bytes[4] == b'-'
         && bytes[7] == b'-'
-        && bytes.iter().enumerate().all(|(index, byte)| {
-            index == 4 || index == 7 || byte.is_ascii_digit()
-        })
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit())
 }
 
 #[cfg(test)]
@@ -106,6 +108,7 @@ mod tests {
             BookGoal {
                 target: 80000,
                 deadline: "2027-06-01".into(),
+                off: vec![6, 0, 9],
             },
         );
         history.days.insert("2026-12-12".into(), 400);

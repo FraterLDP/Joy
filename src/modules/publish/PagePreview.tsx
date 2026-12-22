@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { BookCompile } from "@/data/compile";
 import { bookToPdf, openingOf, optionsFor } from "@/data/exportBook";
 import { errorMessage } from "@/lib/message";
-import { projectApi } from "@/persistence/api";
+import { readWholeBook } from "@/state/pictures";
 
 /** Real pages, drawn from the same PDF the export makes, for the first part of the book. */
 export function PagePreview({
@@ -30,7 +30,7 @@ export function PagePreview({
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
-          const whole = await (await projectApi()).readBook(path, bookId);
+          const whole = await readWholeBook(path, bookId);
           const text = openingOf(whole);
           if (!text.chapters.some((chapter) => chapter.scenes.some((scene) => scene.body.trim()))) {
             if (live) setState("empty");

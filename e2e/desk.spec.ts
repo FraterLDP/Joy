@@ -25,7 +25,7 @@ async function skipWizard(page: Page) {
 }
 
 // Snapshots, focus choices, and new entries now sit behind a button in the top bar.
-async function openMenu(page: Page, name: "Versions" | "Focus" | "New entry") {
+async function openMenu(page: Page, name: "Versions" | "Focus" | "New entry" | "View") {
   await page.getByRole("button", { name, exact: true }).click();
 }
 
@@ -311,6 +311,8 @@ async function dragTo(page: Page, from: Locator, to: Locator, top = false) {
     await page.waitForTimeout(60);
   }
   await page.mouse.up();
+  // For 50 ms after a drop the drag library clears any text selection, which would undo a fill.
+  await page.waitForTimeout(80);
 }
 
 test("plot cards drag between chapters and columns, and every view agrees", async ({ page }) => {
@@ -868,6 +870,7 @@ test("read aloud, typewriter scrolling, and a custom dictionary stay on this com
     };
     Object.defineProperty(window, "speechSynthesis", { configurable: true, value: synth });
   });
+  await openMenu(page, "View");
   await page.getByRole("button", { name: "Read aloud" }).click();
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { __spoken?: string[] }).__spoken ?? []))
@@ -910,6 +913,7 @@ test("split view shows another scene beside the page", async ({ page }) => {
   await page.getByLabel("Manuscript").click();
   await page.keyboard.insertText("Then the lamp went out.");
   await expect(page.getByText("Saved")).toBeVisible();
+  await openMenu(page, "View");
   await page.getByRole("button", { name: "Split view" }).click();
   await expect(page.getByLabel("Other page")).toBeVisible();
   await expect(page.locator(".compare-columns")).toContainText("The harbor was quiet.");

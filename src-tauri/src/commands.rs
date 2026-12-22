@@ -13,6 +13,7 @@ use crate::model::*;
 use crate::plot;
 use crate::project;
 use crate::review;
+use crate::revision;
 use crate::slate;
 use crate::suggestions;
 use crate::world;
@@ -185,7 +186,8 @@ pub fn snapshot_chapter(
     chapter_id: String,
     label: String,
 ) -> Result<Vec<SnapshotMeta>, String> {
-    project::snapshot_chapter(Path::new(&path), &chapter_id, &label).map_err(|error| error.to_string())
+    project::snapshot_chapter(Path::new(&path), &chapter_id, &label)
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -240,7 +242,7 @@ pub fn read_book(path: String, book_id: String) -> Result<BookExport, String> {
     project::read_book(Path::new(&path), &book_id).map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn backup_project(path: String, dest_path: String) -> Result<(), String> {
     backup::backup_project(Path::new(&path), Path::new(&dest_path))
         .map_err(|error| error.to_string())
@@ -259,7 +261,29 @@ pub fn write_auto_backup(
     backup::write_auto_backup(Path::new(&path), &settings).map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
+pub fn list_backups(path: String) -> Result<Vec<backup::BackupFile>, String> {
+    backup::list_backups(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+pub fn scrivener_files(root: String) -> Result<Vec<String>, String> {
+    crate::scrivener::list(Path::new(&root)).map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+pub fn scrivener_file(root: String, path: String) -> Result<String, String> {
+    crate::scrivener::read(Path::new(&root), &path).map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+pub fn restore_backup(zip_path: String, parent_dir: String) -> Result<String, String> {
+    backup::restore_backup(Path::new(&zip_path), Path::new(&parent_dir))
+        .map(|path| path.to_string_lossy().to_string())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
 pub fn run_auto_backup(path: String, moment: String) -> Result<Option<String>, String> {
     backup::run_auto_backup(Path::new(&path), &moment).map_err(|error| error.to_string())
 }
@@ -428,6 +452,19 @@ pub fn write_compile(
 }
 
 #[tauri::command]
+pub fn load_revision(path: String) -> Result<revision::RevisionFile, String> {
+    revision::load_revision(Path::new(&path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn write_revision(
+    path: String,
+    file: revision::RevisionFile,
+) -> Result<revision::RevisionFile, String> {
+    revision::write_revision(Path::new(&path), &file).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn load_collections(path: String) -> Result<collections::CollectionFile, String> {
     collections::load_collections(Path::new(&path)).map_err(|error| error.to_string())
 }
@@ -438,6 +475,11 @@ pub fn write_collections(
     file: collections::CollectionFile,
 ) -> Result<collections::CollectionFile, String> {
     collections::write_collections(Path::new(&path), &file).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn read_asset(path: String, name: String) -> Result<Option<String>, String> {
+    continuity::read_asset(Path::new(&path), &name).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -591,7 +633,10 @@ const CONNECTOR_PORT: u16 = 47321;
 fn connector_script(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     let server = app
         .path()
-        .resolve("pioneer/mcp/server.mjs", tauri::path::BaseDirectory::Resource)
+        .resolve(
+            "pioneer/mcp/server.mjs",
+            tauri::path::BaseDirectory::Resource,
+        )
         .map_err(|error| error.to_string())?;
     #[cfg(debug_assertions)]
     let server = if server.is_file() {
@@ -610,7 +655,10 @@ fn connector_script(app: &AppHandle) -> Result<std::path::PathBuf, String> {
 /// The file that tells the connector which project is open in Joy.
 #[cfg(feature = "pioneer")]
 fn current_project_file(app: &AppHandle) -> Result<std::path::PathBuf, String> {
-    let dir = app.path().app_data_dir().map_err(|error| error.to_string())?;
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| error.to_string())?;
     Ok(dunce::simplified(&dir).join("claude-desktop.json"))
 }
 
@@ -643,7 +691,9 @@ pub fn claude_desktop_status() -> Result<crate::claude_desktop::DesktopStatus, S
     }
     #[cfg(feature = "pioneer")]
     {
-        Ok(crate::claude_desktop::status(&crate::claude_desktop::config_paths()))
+        Ok(crate::claude_desktop::status(
+            &crate::claude_desktop::config_paths(),
+        ))
     }
 }
 
@@ -783,7 +833,13 @@ fn connector_failed(status: &str, stderr: &str) -> String {
         .lines()
         .map(str::trim)
         .find(|line| line.starts_with("Error") || line.contains("Error:"))
-        .or_else(|| stderr.lines().map(str::trim).rev().find(|line| !line.is_empty()));
+        .or_else(|| {
+            stderr
+                .lines()
+                .map(str::trim)
+                .rev()
+                .find(|line| !line.is_empty())
+        });
     match line {
         Some(line) => format!("The connector stopped right away ({status}). {line}"),
         None => format!("The connector stopped right away ({status})."),

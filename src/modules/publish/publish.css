@@ -138,6 +138,24 @@
   padding: 24px;
 }
 
+.publish-desk {
+  display: grid;
+  gap: 14px;
+}
+
+.publish-desk > * {
+  margin: 0;
+}
+
+.publish-desk > h2 {
+  margin-top: 14px;
+}
+
+.publish-desk .field textarea,
+.publish-desk .field select {
+  width: 100%;
+}
+
 @media (max-width: 900px) {
   .publish-columns {
     grid-template-columns: minmax(260px, 1fr) minmax(0, 1fr);

@@ -1,7 +1,9 @@
 #[cfg(feature = "pioneer")]
 pub fn set_secret(account: &str, secret: &str) -> Result<(), String> {
     let entry = keyring::Entry::new("Joy", account).map_err(|error| error.to_string())?;
-    entry.set_password(secret).map_err(|error| error.to_string())
+    entry
+        .set_password(secret)
+        .map_err(|error| error.to_string())
 }
 
 #[cfg(feature = "pioneer")]

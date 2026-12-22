@@ -12,6 +12,9 @@ None open.
 
 Fixed while hardening:
 
+- A conflicted copy from Dropbox or OneDrive made the whole project refuse to open ("Two files share the id"), and stopped saves if it arrived mid-session. The page Joy named is now used, and the copy's words are kept in Versions.
+- Word files and the manuscript PDF printed `*italics*` with the asterisks, and every format printed `&` as `&amp;`. One reader now feeds every export.
+- A chapter synopsis was printed inside the exported book.
 - The desktop window could not be closed while a project was open. Joy listens for the close so it can back up first, and that needs the `core:window:allow-destroy` permission, which neither edition had. Closing now saves the open scene, a pending wiki or Library page, and Blank Slate, then backs up. A failed backup does not hold the window open. A failed save does, once, with the reason on screen.
 - A scene's Markdown changed by another program was ignored and then written over as soon as the scene was opened. The changed file now wins, and Joy's earlier text is kept in Versions. If the file changes while its scene is open, the text on screen is saved and the other text is kept in Versions. Opening a scene no longer writes it.
 - A torn `.yjs` sidecar used to throw while the scene opened, so a crash during that write could hide the manuscript. The editor now ignores a sidecar it cannot read and shows the Markdown. Markdown, the sidecar, and margin notes are written to a temporary file and renamed into place, so a crash mid-write keeps the previous file.

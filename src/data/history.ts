@@ -1,6 +1,8 @@
 export interface BookGoal {
   target: number;
   deadline: string;
+  /** Weekdays the writer does not write on. 0 is Sunday. */
+  off?: number[];
 }
 
 export interface WritingHistory {
@@ -13,7 +15,9 @@ export function emptyHistory(): WritingHistory {
 }
 
 export function todayKey(date = new Date()): string {
-  return date.toISOString().slice(0, 10);
+  // The writer's own day: an evening in Chicago is not yet tomorrow.
+  const two = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
 
 function isDay(value: string): boolean {
@@ -27,9 +31,11 @@ export function normalizeHistory(
   for (const [id, goal] of Object.entries(input?.books ?? {})) {
     if (!id.trim() || !goal) continue;
     const deadline = goal.deadline?.trim() ?? "";
+    const off = [...new Set(goal.off ?? [])].filter((day) => day >= 0 && day <= 6).sort();
     books[id] = {
       target: Math.min(5_000_000, Math.max(0, Math.round(Number(goal.target) || 0))),
       deadline: isDay(deadline) ? deadline : "",
+      ...(off.length ? { off } : {}),
     };
   }
   const days: Record<string, number> = {};

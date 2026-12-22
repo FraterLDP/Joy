@@ -19,6 +19,7 @@ import { useCanonFill } from "@/state/canonFill";
 import { prepareToClose } from "@/state/closeWindow";
 import { useLibrary } from "@/state/library";
 import { usePlotFill } from "@/state/plotFill";
+import { watchOtherComputers } from "@/state/otherComputers";
 import { useProject } from "@/state/project";
 import { useSlate } from "@/state/slate";
 import { applyWritingFont } from "@/data/writingFont";
@@ -37,6 +38,7 @@ export function App() {
   const toggleRail = useUi((state) => state.toggleRail);
   const opened = useProject((state) => state.opened);
   const error = useProject((state) => state.error);
+  const dismissNotice = useProject((state) => state.dismissNotice);
   const loadRecent = useProject((state) => state.loadRecent);
   const features = opened?.manifest.features;
   const projectPath = opened?.path;
@@ -50,6 +52,8 @@ export function App() {
       void usePlotFill.getState().load(projectPath);
     }
   }, [projectPath]);
+
+  useEffect(() => (projectPath ? watchOtherComputers(projectPath) : undefined), [projectPath]);
 
   useEffect(() => {
     if (!projectPath) return;
@@ -130,11 +134,13 @@ export function App() {
   }, [features, section, setSection]);
 
   if (!opened || !features) return <Welcome />;
+  // A sitting at the page has nothing else on the screen.
+  const quiet = focus !== null && focus.mode !== "worldbuilding";
 
   return (
-    <div className={focus ? "app-shell focus-lock" : "app-shell"}>
+    <div className={focus ? `app-shell focus-lock focus-${focus.mode}` : "app-shell"}>
       <AiBackground />
-      {railHidden ? (
+      {quiet ? null : railHidden ? (
         <button
           className="rail-reveal"
           type="button"
@@ -155,13 +161,21 @@ export function App() {
           onToggle={toggleRail}
         />
       )}
-      <div className="main-pane">
+      <main className="main-pane">
         <FocusBar />
         {error ? (
           <p className="banner" role="alert">
             {error}
           </p>
         ) : null}
+        {opened.notices?.map((notice) => (
+          <div className="banner notice" role="status" key={notice}>
+            <p>{notice}</p>
+            <button className="texty" type="button" onClick={() => dismissNotice(notice)}>
+              OK
+            </button>
+          </div>
+        ))}
         {section === "composition" ? <Composition /> : null}
         {section === "slate" ? <SlateView /> : null}
         {section === "plot" ? <PlotView /> : null}
@@ -178,7 +192,7 @@ export function App() {
             <SettingsView />
           </Desk>
         ) : null}
-      </div>
+      </main>
       <OpeningScreen />
       <FocusReport />
     </div>

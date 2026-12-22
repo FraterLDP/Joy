@@ -2,12 +2,15 @@ import { Placeholder } from "@tiptap/extension-placeholder";
 import { Markdown } from "@tiptap/markdown";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { SmartQuotes } from "@/data/smartQuotes";
+import { SafeParagraph } from "@/data/safeParagraph";
 import { useEffect, useRef, useState } from "react";
 import { joinChapter, splitChapter, type ChapterPiece } from "@/data/chapterDraft";
 import type { MarginNote, NodeMeta } from "@/data/types";
 import { countWords } from "@/data/words";
 import { errorMessage } from "@/lib/message";
 import { projectApi } from "@/persistence/api";
+import { Pictured, takePictures } from "@/state/pictures";
 import { useProofreading, type ProofreadingOptions } from "@/modules/proofread/useProofreading";
 import { registerEditor } from "@/state/editorBridge";
 import { useProject } from "@/state/project";
@@ -71,12 +74,22 @@ export function ChapterEditor({
     immediatelyRender: true,
     shouldRerenderOnTransaction: false,
     extensions: [
-      StarterKit.configure({ link: false }),
+      StarterKit.configure({ link: false, paragraph: false }),
+      SafeParagraph,
+      SmartQuotes,
+      Pictured,
       Markdown,
       Placeholder.configure({ placeholder: "This chapter has no scenes yet." }),
       proofreading.extension,
     ],
     editorProps: {
+      handlePaste: (_view, event) => takePictures(event.clipboardData),
+      handleDrop: (view, event, _slice, moved) =>
+        !moved &&
+        takePictures(
+          event.dataTransfer,
+          view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos,
+        ),
       attributes: { class: "manuscript", "aria-label": "Chapter", spellcheck: "false" },
     },
     onUpdate: () => {

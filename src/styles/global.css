@@ -256,6 +256,35 @@ input[type="radio"] {
   padding: 0.5rem 0.8rem;
 }
 
+.notice {
+  border-color: var(--line);
+  background: var(--paper);
+  color: inherit;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.notice p {
+  margin: 0;
+}
+
+.backups {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.backups li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-top: 1px solid var(--line);
+  padding: 0.4rem 0;
+}
+
 /* ---------- Sidebar ---------- */
 
 .sidebar {
@@ -536,8 +565,8 @@ input[type="radio"] {
 .tree-row .twisty,
 .tree-row .dot {
   display: inline-grid;
-  width: 18px;
-  min-width: 18px;
+  width: 24px;
+  min-width: 24px;
   min-height: 32px;
   flex: none;
   place-items: center;
@@ -1058,6 +1087,460 @@ textarea {
   width: 100%;
 }
 
+/* A quiet page: only the words, and a faint line that wakes when it is needed. */
+.focus-drafting .topbar > :not(#writing-chat-trigger),
+.focus-editing .topbar > :not(#writing-chat-trigger),
+.focus-drafting .margin,
+.focus-drafting .gutter > *,
+.focus-editing .gutter > * {
+  display: none;
+}
+
+/* Chat stays in reach for a writer who allowed it in focus. Otherwise nothing is drawn here. */
+.focus-drafting .topbar,
+.focus-editing .topbar {
+  position: absolute;
+  z-index: 5;
+  top: 0;
+  right: 0;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+}
+
+.focus-drafting .main-pane,
+.focus-editing .main-pane {
+  position: relative;
+}
+
+.focus-drafting .work {
+  grid-template-columns: minmax(1.5rem, 1fr) minmax(0, 40rem) minmax(1.5rem, 1fr);
+}
+
+.focus-drafting .focus-bar,
+.focus-editing .focus-bar {
+  border-bottom-color: transparent;
+  background: transparent;
+  opacity: 0.55;
+  transition: opacity 160ms ease-out;
+}
+
+.focus-drafting .focus-bar:hover,
+.focus-drafting .focus-bar:focus-within,
+.focus-editing .focus-bar:hover,
+.focus-editing .focus-bar:focus-within {
+  opacity: 1;
+}
+
+.menu-item.dictate {
+  display: grid;
+  max-width: 17rem;
+  height: auto;
+  gap: 2px;
+  padding-block: 7px;
+  text-align: left;
+  white-space: normal;
+}
+
+.menu-item.dictate .hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+/* ---------- Word goals ---------- */
+
+.goal-popover {
+  display: grid;
+  width: 21rem;
+  gap: 8px;
+}
+
+.goal-popover p {
+  margin: 0;
+}
+
+.goal-title {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 10px;
+}
+
+.days-off {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.days-off legend {
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--ink-soft);
+}
+
+.days-off button {
+  min-width: 0;
+  flex: 1;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--paper);
+  padding: 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.days-off button[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--wash);
+  color: var(--wash-ink);
+  font-weight: 600;
+}
+
+.last-days {
+  margin: 4px 0 0;
+}
+
+.last-days > div {
+  display: flex;
+  height: 40px;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.last-days span {
+  flex: 1;
+  border-radius: 2px 2px 0 0;
+  background: var(--ember);
+}
+
+.last-days figcaption {
+  margin-top: 5px;
+  font-size: 12px;
+}
+
+/* ---------- Manuscript outline ---------- */
+
+.book-outline {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 24px 34px 5rem;
+}
+
+.book-outline > section,
+.book-outline > p {
+  max-width: 44rem;
+  margin: 0 auto 2rem;
+}
+
+.book-outline h1 {
+  margin: 0 0 8px 28px;
+  font-family: var(--font-serif);
+  font-size: 26px;
+  font-weight: 500;
+}
+
+.book-outline h1 .quiet {
+  font-family: var(--font-sans);
+  font-size: 13px;
+}
+
+.outline-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 4px;
+  border-radius: 8px;
+  padding: 4px 8px 4px 0;
+}
+
+.outline-row.is-chapter {
+  margin-top: 18px;
+}
+
+.outline-row:hover,
+.outline-row:focus-within {
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
+}
+
+.outline-row.dragging {
+  z-index: 2;
+  position: relative;
+  background: var(--paper);
+  box-shadow: var(--shadow-pop);
+}
+
+.outline-row .grip {
+  min-width: 24px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+}
+
+.outline-row h2,
+.outline-row h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.outline-row h2 {
+  font-family: var(--font-serif);
+  font-size: 20px;
+}
+
+.outline-row h2 .quiet,
+.outline-row h3 .quiet {
+  flex: none;
+  max-width: 50%;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 400;
+  text-align: right;
+}
+
+.outline-title {
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.outline-title:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.outline-row textarea {
+  width: 100%;
+  min-height: 30px;
+  field-sizing: content;
+  resize: none;
+  border-color: transparent;
+  background: transparent;
+  margin-left: -8px;
+  padding: 4px 8px;
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.outline-row textarea:hover,
+.outline-row textarea:focus {
+  border-color: var(--field-line);
+  background: var(--paper);
+}
+
+/* ---------- Revision desk ---------- */
+
+.revision {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 46rem) minmax(13rem, 18rem);
+  align-content: start;
+  justify-content: center;
+  gap: 40px;
+  overflow: auto;
+  padding: 26px 34px 5rem;
+}
+
+.revision header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.revision h1 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 26px;
+  font-weight: 500;
+}
+
+.revision-start {
+  margin-bottom: 20px;
+}
+
+.revision-passes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.revision-passes button {
+  display: grid;
+  min-width: 84px;
+  gap: 1px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  padding: 6px 11px;
+  color: var(--ink);
+  font-weight: 500;
+  text-align: left;
+}
+
+.revision-passes button span {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+.revision-passes button[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--wash);
+  color: var(--wash-ink);
+}
+
+.revision-passes button[aria-pressed="true"] span {
+  color: inherit;
+}
+
+.revision-passes button.add {
+  border-style: dashed;
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.revision-ask {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr) auto;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.revision-chapters,
+.revision-flags,
+.revision-todos ul {
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.revision-chapters > li {
+  border-top: 1px solid var(--line);
+}
+
+.revision-row {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  gap: 12px;
+}
+
+.revision-row .outline-title {
+  min-height: 32px;
+  flex: 1;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.revision-row > .quiet {
+  font-size: 12.5px;
+}
+
+.revision-row > :last-child {
+  min-width: 78px;
+  text-align: right;
+}
+
+.revision-row .flag-count {
+  min-height: 26px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--wash);
+  padding: 0 10px;
+  color: var(--wash-ink);
+  font-size: 12px;
+  text-align: center;
+}
+
+.revision-flags {
+  margin: 0 0 12px 25px;
+}
+
+.revision-flags li {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.revision-flags .quiet {
+  font-size: 12px;
+}
+
+.revision-flags button {
+  min-height: 24px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+}
+
+.revision-flags button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.revision-todos h2 {
+  margin: 6px 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.revision-todos form input {
+  width: 100%;
+}
+
+.revision-todos li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.revision-todos li label {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.revision-todos li.done span {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.revision-todos li .texty {
+  font-size: 12px;
+}
+
+@media (max-width: 1080px) {
+  .revision {
+    grid-template-columns: minmax(0, 46rem);
+  }
+}
+
 /* ---------- Writing screen ---------- */
 
 .composition {
@@ -1148,6 +1631,44 @@ textarea {
 .manuscript h2 {
   margin: 1.4em 0 0.5em;
   font-size: 25px;
+}
+
+.manuscript .picture {
+  display: inline-block;
+  max-width: 100%;
+  line-height: 1.4;
+  vertical-align: top;
+}
+
+.manuscript .picture img {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  border-radius: 4px;
+}
+
+.manuscript .picture.chosen img {
+  outline: 2px solid var(--ember);
+  outline-offset: 2px;
+}
+
+.manuscript .picture-alt {
+  display: block;
+  width: 24rem;
+  max-width: 100%;
+  border: 0;
+  background: none;
+  padding: 6px 0;
+  color: var(--ink-soft);
+  font: 13px/1.4 var(--font-sans);
+}
+
+.manuscript .picture-missing {
+  border: 1px dashed var(--field-line);
+  border-radius: 6px;
+  padding: 4px 10px;
+  color: var(--ink-soft);
+  font-size: 14px;
 }
 
 .manuscript blockquote {
@@ -1343,6 +1864,69 @@ textarea {
 
 .format-float button:focus-visible {
   outline-color: var(--toolbar-ink);
+}
+
+.word-finder {
+  position: absolute;
+  z-index: 35;
+  width: 320px;
+  max-height: 340px;
+  overflow: auto;
+  border: 1px solid var(--field-line);
+  border-radius: 10px;
+  outline: none;
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-pop);
+  padding: 10px 12px;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.word-finder:focus-visible {
+  outline: none;
+}
+
+.word-finder p {
+  margin: 0;
+}
+
+.word-finder section + section {
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+
+.word-finder .word-meaning {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.word-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 2px;
+  margin-top: 2px;
+}
+
+.word-row .quiet {
+  margin-right: 4px;
+  font-size: 11.5px;
+}
+
+.word-row button {
+  min-height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 0 7px;
+  color: var(--ink);
+}
+
+.word-row button:hover,
+.word-row button:focus-visible {
+  background: var(--wash);
+  color: var(--wash-ink);
 }
 
 /* ---------- Margin ---------- */
@@ -2932,6 +3516,82 @@ textarea {
   white-space: pre-wrap;
   max-height: 28rem;
   overflow: auto;
+}
+
+.version-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* An edit sits in the line of prose, so it wraps as text does. */
+.version-edit {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  text-align: start;
+  white-space: pre-wrap;
+  cursor: pointer;
+}
+
+.version-edit:hover:not(:disabled) {
+  outline: 1px solid var(--line);
+  outline-offset: 2px;
+}
+
+.version-edit.is-left .diff-del {
+  background: none;
+  color: inherit;
+  text-decoration: underline dotted;
+}
+
+.version-edit.is-left .diff-add {
+  background: none;
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.version-gap {
+  display: block;
+  color: var(--muted);
+  text-align: center;
+}
+
+.version-comments,
+.version-lost ul {
+  list-style: none;
+  margin: 0.6rem 0 0 1.7rem;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+  font-size: 14px;
+}
+
+.version-lost ul {
+  margin-left: 0;
+}
+
+.version-comments label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.version-comments q,
+.version-lost q {
+  display: block;
+  color: var(--muted);
+  font-family: var(--font-serif);
 }
 
 .version-actions {

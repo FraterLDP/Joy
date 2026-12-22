@@ -21,6 +21,8 @@ import { useProject } from "@/state/project";
 import { usePublish } from "@/state/publish";
 import { CoverSize } from "./CoverSize";
 import { PagePreview } from "./PagePreview";
+import { PitchPanel } from "./PitchPanel";
+import { ReadersPanel } from "./ReadersPanel";
 import "./publish.css";
 
 type Format = "pdf" | "epub" | "docx" | "md";
@@ -50,7 +52,7 @@ export function PublishView() {
   const picked = usePublish((state) => state.bookId);
   const [compile, setCompile] = useState<CompileFile | null>(null);
   const [format, setFormat] = useState<Format | null>(null);
-  const [panel, setPanel] = useState<"check" | "style" | null>(null);
+  const [panel, setPanel] = useState<"check" | "style" | "readers" | "pitch" | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const writes = useRef<Promise<unknown>>(Promise.resolve());
@@ -151,6 +153,24 @@ export function PublishView() {
           <div className="publish-panel">
             {panel === "check" ? (
               <PreflightPanel bookId={bookId} onClose={() => setPanel(null)} />
+            ) : panel === "pitch" ? (
+              <PitchPanel
+                key={bookId}
+                path={path}
+                bookId={bookId}
+                book={book}
+                problem={note}
+                onChange={change}
+                onClose={() => setPanel(null)}
+              />
+            ) : panel === "readers" ? (
+              <ReadersPanel
+                key={bookId}
+                bookId={bookId}
+                bookTitle={bookTitle}
+                author={book.penName}
+                onClose={() => setPanel(null)}
+              />
             ) : (
               <StyleReportPanel bookId={bookId} onClose={() => setPanel(null)} />
             )}
@@ -174,6 +194,14 @@ export function PublishView() {
                     <span>{item.detail}</span>
                   </button>
                 ))}
+                <button type="button" onClick={() => setPanel("pitch")}>
+                  <strong>Sell the book</strong>
+                  <span>Write the blurb, the synopsis, and the query letter</span>
+                </button>
+                <button type="button" onClick={() => setPanel("readers")}>
+                  <strong>Give to beta readers</strong>
+                  <span>They comment in a browser, and it comes back to your margins</span>
+                </button>
               </div>
             </section>
             <section aria-labelledby="publish-file">
@@ -213,12 +241,16 @@ export function PublishView() {
                   ["chapterHeadings", "Chapter headings"],
                   ["sceneBreaks", "Mark between scenes"],
                   ["frontMatter", "Title page"],
+                  ["synopses", "Print chapter synopses"],
+                  ...(chosen === "docx"
+                    ? ([["noteComments", "Margin notes as Word comments"]] as const)
+                    : []),
                 ] as const
               ).map(([key, label]) => (
                 <label className="publish-check" key={key}>
                   <input
                     type="checkbox"
-                    checked={book[key]}
+                    checked={book[key] === true}
                     onChange={(event) =>
                       change({ ...book, preset: "", [key]: event.target.checked })
                     }

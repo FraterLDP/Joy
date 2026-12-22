@@ -17,9 +17,10 @@ import {
   type LibraryDocUpdate,
 } from "@/data/library";
 import { searchableSceneText } from "@/data/sceneMeta";
+import type { RevisionFile } from "@/data/revision";
 import type { CollectionFile } from "@/data/collections";
 import type { CompileFile } from "@/data/compile";
-import type { AutoBackupSettings } from "@/data/autoBackup";
+import type { AutoBackupSettings, BackupFile } from "@/data/autoBackup";
 import { sqliteUrl } from "@/data/sqliteUrl";
 import type { TrashItem } from "@/data/trash";
 import type {
@@ -50,7 +51,7 @@ import type {
   Timeline,
   WorldBundle,
 } from "@/data/worldTypes";
-import { encodeBase64 } from "@/lib/base64";
+import { decodeBase64, encodeBase64 } from "@/lib/base64";
 import * as Y from "yjs";
 import type { ProjectApi, ProjectUpdate } from "./api";
 
@@ -215,6 +216,37 @@ export const tauriApi: ProjectApi = {
   writeAutoBackup: (path, settings) =>
     invoke<AutoBackupSettings>("write_auto_backup", { path, settings }),
   runAutoBackup: (path, moment) => invoke<string | null>("run_auto_backup", { path, moment }),
+  listBackups: (path) => invoke<BackupFile[]>("list_backups", { path }),
+  async pickScrivener() {
+    // On a Mac a Scrivener project looks like one file. On Windows and Linux it is a folder.
+    const mac = navigator.userAgent.includes("Mac");
+    const root = await open({
+      multiple: false,
+      directory: !mac,
+      title: "Choose a Scrivener project (its name ends in .scriv)",
+      ...(mac ? { filters: [{ name: "Scrivener project", extensions: ["scriv"] }] } : {}),
+    });
+    if (typeof root !== "string") return null;
+    const paths = await invoke<string[]>("scrivener_files", { root });
+    return new Map(
+      paths.map((path) => [
+        path,
+        async () => {
+          const data = await invoke<string>("scrivener_file", { root, path });
+          return decodeBase64(data).slice().buffer;
+        },
+      ]),
+    );
+  },
+  async pickBackup() {
+    const result = await open({
+      multiple: false,
+      title: "Choose a Joy backup",
+      filters: [{ name: "Joy backup", extensions: ["zip"] }],
+    });
+    return typeof result === "string" ? result : null;
+  },
+  restoreBackup: (zipPath, parentDir) => invoke<string>("restore_backup", { zipPath, parentDir }),
   async writeExportFile(dest, bytes) {
     await invoke("write_export_file", { destPath: dest, bytesBase64: encodeBase64(bytes) });
   },
@@ -250,6 +282,11 @@ export const tauriApi: ProjectApi = {
     invoke<WritingHistory>("write_history", { path, history }),
   loadCompile: (path) => invoke<CompileFile>("load_compile", { path }),
   writeCompile: (path, file: CompileFile) => invoke<CompileFile>("write_compile", { path, file }),
+  startDictation: () => invoke<void>("start_dictation"),
+  markProjectOpen: (path, session) => invoke<string[]>("mark_project_open", { path, session }),
+  markProjectClosed: (path, session) => invoke<void>("mark_project_closed", { path, session }),
+  loadRevision: (path) => invoke<RevisionFile>("load_revision", { path }),
+  writeRevision: (path, file) => invoke<RevisionFile>("write_revision", { path, file }),
   loadCollections: (path) => invoke<CollectionFile>("load_collections", { path }),
   writeCollections: (path, file: CollectionFile) =>
     invoke<CollectionFile>("write_collections", { path, file }),
@@ -258,6 +295,7 @@ export const tauriApi: ProjectApi = {
     invoke("write_review", { path, kind, file }),
   loadSuggestions: (path) => invoke<SuggestionFile>("load_suggestions", { path }),
   writeSuggestions: (path, file: SuggestionFile) => invoke("write_suggestions", { path, file }),
+  readAsset: (path, name) => invoke<string | null>("read_asset", { path, name }),
   writeAsset: (path, fileName, bytesBase64) =>
     invoke<string>("write_asset", { path, fileName, bytesBase64 }),
   listLibrary: (path) => invoke<LibraryDoc[]>("list_library", { path }),

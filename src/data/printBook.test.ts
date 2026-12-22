@@ -59,8 +59,8 @@ describe("print pages", () => {
     );
     expect(layout.pageWidth).toBe(432);
     expect(layout.pageHeight).toBe(648);
-    expect(layout.gutterIn).toBe(0.375);
-    expect(layout.outsideIn).toBe(0.25);
+    expect(layout.gutterIn).toBe(0.625);
+    expect(layout.outsideIn).toBe(0.5);
     const openers = layout.sheets
       .map((sheet, index) => ({ page: index + 1, sheet }))
       .filter((item) => item.sheet.kind === "opener");
@@ -93,7 +93,7 @@ describe("print pages", () => {
     );
     expect(bled.pageWidth).toBeCloseTo(5 * 72 + 9, 0);
     expect(bled.pageHeight).toBeCloseTo(8 * 72 + 18, 0);
-    expect(bled.outsideIn).toBe(0.375);
+    expect(bled.outsideIn).toBe(0.625);
     const pdf = await bookToPdf(book, {
       penName: "A. Writer",
       sceneBreaks: true,

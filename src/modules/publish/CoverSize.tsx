@@ -11,6 +11,7 @@ import { bookToPdf, optionsFor } from "@/data/exportBook";
 import { PRINT_TRIMS } from "@/data/printBook";
 import { errorMessage } from "@/lib/message";
 import { projectApi } from "@/persistence/api";
+import { readWholeBook } from "@/state/pictures";
 import { useProject } from "@/state/project";
 
 /** Works out the full cover, spine included, for a printer such as KDP. */
@@ -40,7 +41,7 @@ export function CoverSize({ bookId, book }: { bookId: string; book: BookCompile 
     if (!opened) return;
     setNote("Counting pages…");
     try {
-      const text = await (await projectApi()).readBook(opened.path, bookId);
+      const text = await readWholeBook(opened.path, bookId);
       setPages(String(await pdfPageCount(await bookToPdf(text, optionsFor(book)))));
       setNote("");
     } catch (error) {

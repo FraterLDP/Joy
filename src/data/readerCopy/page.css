@@ -1,0 +1,244 @@
+:root {
+  color-scheme: light dark;
+  --ink: #1d1d1f;
+  --soft: #62626b;
+  --page: #fff;
+  --line: #e2e2e6;
+  --tint: #eef1ff;
+  --accent: #2246e6;
+  --on: #fff;
+  --size: 19px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #e9e9ec;
+    --soft: #a3a3ad;
+    --page: #17171a;
+    --line: #34343a;
+    --tint: #23294a;
+    --accent: #9fb0ff;
+    --on: #12141f;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font:
+    var(--size)/1.65 Georgia,
+    "Iowan Old Style",
+    "Times New Roman",
+    serif;
+  -webkit-text-size-adjust: 100%;
+}
+main {
+  max-width: 38rem;
+  margin: 0 auto;
+  padding: 3rem 1.25rem 9rem;
+}
+h1 {
+  margin: 0;
+  font-size: 1.9em;
+  line-height: 1.2;
+}
+h2 {
+  margin: 4.5rem 0 1.5rem;
+  font-size: 1.45em;
+  line-height: 1.25;
+}
+h3 {
+  margin: 2rem 0 1rem;
+  font-size: 1.1em;
+}
+.ui,
+button,
+input,
+textarea {
+  font:
+    15px/1.5 system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+}
+.by {
+  margin: 0.4rem 0 0;
+  color: var(--soft);
+}
+.intro {
+  margin: 2rem 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 1rem 1.15rem;
+}
+.intro p {
+  margin: 0 0 0.7rem;
+  white-space: pre-line;
+}
+.intro label {
+  display: block;
+  font-weight: 600;
+}
+.intro input {
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+}
+nav ol {
+  padding-left: 1.3rem;
+}
+nav a {
+  color: inherit;
+}
+.p {
+  position: relative;
+  margin: 0 0 1.05em;
+  border-radius: 4px;
+}
+.p.item {
+  padding-left: 1.2em;
+}
+.break {
+  margin: 1.6em 0;
+  text-align: center;
+}
+img {
+  max-width: 100%;
+  height: auto;
+}
+blockquote {
+  margin: 0 0 1em;
+  border-left: 2px solid var(--line);
+  padding-left: 1rem;
+}
+.p.has {
+  background: linear-gradient(var(--tint), var(--tint));
+  box-shadow: 0 0 0 5px var(--tint);
+}
+.js .p {
+  cursor: pointer;
+}
+.p .add {
+  position: absolute;
+  top: 0;
+  right: -44px;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--page);
+  color: var(--soft);
+  opacity: 0;
+}
+.p:hover .add,
+.p .add:focus-visible {
+  opacity: 1;
+}
+@media (max-width: 48rem) {
+  .p .add {
+    right: 0;
+    top: -20px;
+  }
+  .p:hover .add {
+    opacity: 0;
+  }
+}
+.note,
+.box {
+  margin: -0.3em 0 1.3em;
+  border-left: 3px solid var(--accent);
+  padding: 0.2rem 0 0.2rem 0.9rem;
+}
+.note p {
+  margin: 0;
+  white-space: pre-line;
+}
+.box .quote {
+  margin: 0 0 0.4rem;
+  color: var(--soft);
+}
+textarea,
+input {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--page);
+  padding: 0.55rem 0.7rem;
+  color: var(--ink);
+  font-size: 16px;
+}
+textarea {
+  display: block;
+  width: 100%;
+  min-height: 5.5rem;
+  resize: vertical;
+}
+button {
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--page);
+  padding: 0 0.9rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+button.main {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on);
+  font-weight: 600;
+}
+button.plain {
+  min-height: 32px;
+  border: 0;
+  background: none;
+  padding: 0 0.8rem 0 0;
+  color: var(--soft);
+  text-decoration: underline;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.ask {
+  margin: 2.5rem 0 0;
+  border-top: 1px solid var(--line);
+  padding-top: 1.2rem;
+}
+.ask label {
+  display: block;
+  margin-bottom: 1rem;
+}
+.ask textarea {
+  margin-top: 0.3rem;
+  min-height: 4rem;
+}
+.bar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  border-top: 1px solid var(--line);
+  background: var(--page);
+  padding: 0.55rem 1rem calc(0.55rem + env(safe-area-inset-bottom));
+}
+.bar span {
+  flex: 1;
+  min-width: 0;
+}
+.bar .size {
+  padding: 0 0.7rem;
+}
+[hidden] {
+  display: none !important;
+}

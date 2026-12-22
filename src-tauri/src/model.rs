@@ -232,6 +232,9 @@ pub struct OpenedProject {
     pub manifest: Manifest,
     pub nodes: Vec<NodeMeta>,
     pub last_scene_id: Option<String>,
+    /// What Joy had to put right, or could not read, while opening the folder.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notices: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -290,6 +293,8 @@ pub struct ChapterExport {
 pub struct SceneExport {
     pub title: String,
     pub body: String,
+    #[serde(default)]
+    pub notes: Vec<MarginNote>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -1,0 +1,94 @@
+name: Tests
+
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CHROME_PATH: /usr/bin/google-chrome
+
+jobs:
+  web:
+    name: Style and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npx tsc --noEmit -p .
+      - run: npm test
+      - run: npm run build:web:classic
+      - run: npm run check:classic
+
+  browser:
+    name: Browser tests (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: classic 1, args: "--shard=1/3" }
+          - { name: classic 2, args: "--shard=2/3" }
+          - { name: classic 3, args: "--shard=3/3" }
+          - { name: pioneer, args: "--config playwright.pioneer.config.ts" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright test --fully-parallel ${{ matrix.args }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-${{ strategy.job-index }}
+          path: test-results
+          if-no-files-found: ignore
+
+  rust:
+    name: Rust tests (${{ matrix.edition }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # File paths behave differently on each system, and books live in files.
+        include:
+          - { edition: classic, os: ubuntu-latest, args: "" }
+          - { edition: pioneer, os: ubuntu-latest, args: "--features pioneer" }
+          - { edition: pioneer, os: windows-2022, args: "--features pioneer" }
+          - { edition: classic, os: macos-15, args: "" }
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ matrix.edition }}
+      # The app shell will not compile without a folder for the page it shows.
+      - run: mkdir -p dist
+      - run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
+      - run: cargo test --lib --manifest-path src-tauri/Cargo.toml ${{ matrix.args }}

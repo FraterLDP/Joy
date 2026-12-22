@@ -31,13 +31,7 @@ pub struct CollectionFile {
 pub fn load_collections(root: &Path) -> AppResult<CollectionFile> {
     ensure_project(root)?;
     let path = root.join(".joy").join("collections.json");
-    if !path.is_file() {
-        return Ok(CollectionFile::default());
-    }
-    match serde_json::from_str(&fs::read_to_string(path)?) {
-        Ok(file) => Ok(normalize(file)),
-        Err(_) => Ok(CollectionFile::default()),
-    }
+    Ok(normalize(crate::store::read_json_or_default(&path)?))
 }
 
 pub fn write_collections(root: &Path, file: &CollectionFile) -> AppResult<CollectionFile> {
@@ -51,7 +45,7 @@ pub fn write_collections(root: &Path, file: &CollectionFile) -> AppResult<Collec
     if text.len() > 512 * 1024 {
         return Err(AppError::new("The collections are too large to store."));
     }
-    fs::write(path, text)?;
+    crate::store::write_atomic(&path, text.as_bytes())?;
     Ok(file)
 }
 
@@ -102,14 +96,17 @@ mod tests {
         let project = create_project(dir.path(), "Collections").unwrap();
         let root = PathBuf::from(&project.path);
         assert!(load_collections(&root).unwrap().collections.is_empty());
-        write_collections(&root, &CollectionFile {
-            collections: vec![SceneCollection {
-                id: "c1".into(),
-                name: " Night ".into(),
-                scene_ids: vec!["a".into(), "a".into(), "b".into()],
-                search: " lamp ".into(),
-            }],
-        })
+        write_collections(
+            &root,
+            &CollectionFile {
+                collections: vec![SceneCollection {
+                    id: "c1".into(),
+                    name: " Night ".into(),
+                    scene_ids: vec!["a".into(), "a".into(), "b".into()],
+                    search: " lamp ".into(),
+                }],
+            },
+        )
         .unwrap();
         let loaded = load_collections(&root).unwrap();
         assert_eq!(loaded.collections.len(), 1);

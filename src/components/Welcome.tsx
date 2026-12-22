@@ -3,7 +3,14 @@ import { AppUpdates } from "@/components/AppUpdates";
 import { ChapterList } from "@/components/ChapterList";
 import { bookTitleFromFile } from "@/data/importTarget";
 import { MANUSCRIPT_FILES, readManuscriptFile, type ImportedChapter } from "@/data/importText";
+import {
+  filesFromZip,
+  readScrivener,
+  type ProjectFiles,
+  type ScrivenerProject,
+} from "@/data/scrivener";
 import { errorMessage } from "@/lib/message";
+import { projectApi } from "@/persistence/api";
 import { useProject } from "@/state/project";
 
 type Step = "choice" | "blank" | "import";
@@ -11,6 +18,7 @@ type Step = "choice" | "blank" | "import";
 export function Welcome() {
   const recent = useProject((state) => state.recent);
   const openProject = useProject((state) => state.openProject);
+  const restoreBackup = useProject((state) => state.restoreBackup);
   const error = useProject((state) => state.error);
   const busy = useProject((state) => state.busy);
   // Someone who has been here before sees their projects and the name field at once.
@@ -69,6 +77,16 @@ export function Welcome() {
               ))}
             </ul>
           </>
+        ) : null}
+        {step !== "import" ? (
+          <button
+            className="texty"
+            type="button"
+            disabled={busy}
+            onClick={() => void restoreBackup()}
+          >
+            Restore from a backup
+          </button>
         ) : null}
         <AppUpdates />
       </div>
@@ -134,25 +152,47 @@ function ImportManuscript({ onBack }: { onBack: () => void }) {
   const [folder, setFolder] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [note, setNote] = useState("");
+  /** What a Scrivener project brings besides its chapters. */
+  const [extra, setExtra] = useState<ScrivenerProject | null>(null);
   const kept = chapters.filter((chapter) => !chapter.frontMatter || keepFront);
 
-  async function read(file: File) {
+  async function show(load: () => Promise<{ title: string; chapters: ImportedChapter[] } | null>) {
     setReading(true);
     setNote("");
     setChapters([]);
+    setExtra(null);
     try {
-      const found = await readManuscriptFile(file);
-      setChapters(found);
+      const found = await load();
+      if (!found) return;
+      setChapters(found.chapters);
       setKeepFront(true);
-      setTitle(bookTitleFromFile(file.name));
+      setTitle(found.title);
       setFolder(null);
-      if (!found.length) setNote("There is no text in that file.");
+      if (!found.chapters.length) setNote("There are no written pages in that file.");
     } catch (error) {
-      setNote(`Joy could not read that file. ${errorMessage(error)}`);
+      setNote(`Joy could not read that. ${errorMessage(error)}`);
     } finally {
       setReading(false);
     }
   }
+
+  async function scrivener(files: ProjectFiles) {
+    const project = await readScrivener(files);
+    setExtra(project);
+    return project;
+  }
+
+  const read = (file: File) =>
+    show(async () =>
+      /\.zip$/i.test(file.name)
+        ? scrivener(await filesFromZip(await file.arrayBuffer()))
+        : { title: bookTitleFromFile(file.name), chapters: await readManuscriptFile(file) },
+    );
+  const pick = () =>
+    show(async () => {
+      const files = await (await projectApi()).pickScrivener();
+      return files ? scrivener(files) : null;
+    });
 
   return (
     <form
@@ -162,7 +202,12 @@ function ImportManuscript({ onBack }: { onBack: () => void }) {
         if (!kept.length) return;
         localStorage.setItem("joy-wizard", "done");
         const bookTitle = title.trim() || "Imported book";
-        void createProject(folder ?? bookTitle, { title: bookTitle, chapters: kept });
+        void createProject(folder ?? bookTitle, {
+          title: bookTitle,
+          chapters: kept,
+          library: extra?.library,
+          entries: extra?.entries,
+        });
       }}
     >
       <label className="field">
@@ -170,7 +215,7 @@ function ImportManuscript({ onBack }: { onBack: () => void }) {
         <input
           type="file"
           aria-label="Choose a manuscript"
-          accept={MANUSCRIPT_FILES}
+          accept={`${MANUSCRIPT_FILES},.zip`}
           disabled={reading || busy}
           onChange={(event) => {
             const file = event.target.files?.[0];
@@ -179,14 +224,23 @@ function ImportManuscript({ onBack }: { onBack: () => void }) {
         />
       </label>
       <p className="quiet">
-        Word, PDF, Markdown or plain text. Joy copies the words. Your file stays as it is, and
-        nothing leaves this computer.
+        Word, PDF, Markdown, plain text, or a zipped Scrivener project. Joy copies the words. Your
+        file stays as it is, and nothing leaves this computer.
       </p>
+      <button
+        className="ghost"
+        type="button"
+        disabled={reading || busy}
+        onClick={() => void pick()}
+      >
+        Choose a Scrivener project
+      </button>
       {reading ? <p role="status">Reading the manuscript…</p> : null}
       {note ? <p role="status">{note}</p> : null}
       {chapters.length > 0 ? (
         <>
           <ChapterList chapters={chapters} keepFront={keepFront} onKeepFront={setKeepFront} />
+          {extra ? <ScrivenerExtras project={extra} /> : null}
           <label className="field">
             <span>Book title</span>
             <input value={title} onChange={(event) => setTitle(event.target.value)} />
@@ -212,5 +266,35 @@ function ImportManuscript({ onBack }: { onBack: () => void }) {
         </button>
       </div>
     </form>
+  );
+}
+
+/** What comes along from Scrivener, and what does not, before anything is made. */
+function ScrivenerExtras({ project }: { project: ScrivenerProject }) {
+  const count = (type: string) => project.entries.filter((item) => item.entryType === type).length;
+  const say = (n: number, one: string, many: string) =>
+    `${n.toLocaleString()} ${n === 1 ? one : many}`;
+  const also = [
+    project.library.length
+      ? `${say(project.library.length, "research page", "research pages")} for the Library`
+      : "",
+    count("character") ? `${say(count("character"), "character", "characters")} for World` : "",
+    count("place") ? `${say(count("place"), "place", "places")} for World` : "",
+  ].filter(Boolean);
+  return (
+    <>
+      <p className="quiet">
+        Synopses, statuses, labels, comments and notes come with their scenes.
+        {also.length ? ` Also ${also.join(", ")}.` : ""}
+      </p>
+      {project.left.length ? (
+        <p className="quiet">
+          Joy cannot hold {project.left.length === 1 ? "this file" : "these files"}, so keep the
+          Scrivener project for {project.left.length === 1 ? "it" : "them"}:{" "}
+          {project.left.slice(0, 8).join(", ")}
+          {project.left.length > 8 ? `, and ${project.left.length - 8} more` : ""}.
+        </p>
+      ) : null}
+    </>
   );
 }

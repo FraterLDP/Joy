@@ -150,7 +150,9 @@ fn read_optional(path: &Path) -> AppResult<Option<String>> {
 /// keeping a backup of each file as it was.
 pub fn install(paths: &[PathBuf], entry: &Value) -> AppResult<Vec<String>> {
     if paths.is_empty() {
-        return Err(AppError::new("Joy could not find where Claude Desktop keeps its settings."));
+        return Err(AppError::new(
+            "Joy could not find where Claude Desktop keeps its settings.",
+        ));
     }
     let mut written = Vec::new();
     for path in paths {
@@ -188,7 +190,10 @@ pub fn status(paths: &[PathBuf]) -> DesktopStatus {
         let Ok(root) = parse_config(Some(&text)) else {
             continue;
         };
-        if let Some(entry) = root.get("mcpServers").and_then(|servers| servers.get(SERVER_NAME)) {
+        if let Some(entry) = root
+            .get("mcpServers")
+            .and_then(|servers| servers.get(SERVER_NAME))
+        {
             installed = true;
             write = write
                 || entry
@@ -228,14 +233,16 @@ mod tests {
 
     #[test]
     fn keeps_other_servers_and_settings() {
-        let existing = r#"{"globalShortcut":"Ctrl+Space","mcpServers":{"files":{"command":"npx"}}}"#;
+        let existing =
+            r#"{"globalShortcut":"Ctrl+Space","mcpServers":{"files":{"command":"npx"}}}"#;
         let entry = server_entry(
             "C:\\Node\\node.exe",
             Path::new("C:\\Joy\\pioneer\\mcp\\server.mjs"),
             Path::new("C:\\Users\\w\\AppData\\Roaming\\joy\\claude-desktop.json"),
             true,
         );
-        let merged: Value = serde_json::from_str(&merge_config(Some(existing), entry).unwrap()).unwrap();
+        let merged: Value =
+            serde_json::from_str(&merge_config(Some(existing), entry).unwrap()).unwrap();
         assert_eq!(merged["globalShortcut"], "Ctrl+Space");
         assert_eq!(merged["mcpServers"]["files"]["command"], "npx");
         assert_eq!(merged["mcpServers"]["joy"]["args"][1], "--stdio");
@@ -245,7 +252,8 @@ mod tests {
     #[test]
     fn refuses_a_broken_file_and_starts_an_empty_one() {
         assert!(merge_config(Some("{ not json"), json!({})).is_err());
-        let fresh: Value = serde_json::from_str(&merge_config(None, json!({"command": "node"})).unwrap()).unwrap();
+        let fresh: Value =
+            serde_json::from_str(&merge_config(None, json!({"command": "node"})).unwrap()).unwrap();
         assert_eq!(fresh["mcpServers"]["joy"]["command"], "node");
     }
 
@@ -255,7 +263,12 @@ mod tests {
         let config = dir.path().join("Claude").join(CONFIG_FILE);
         let paths = vec![config.clone()];
         assert!(!status(&paths).installed);
-        let entry = server_entry("node", Path::new("server.mjs"), Path::new("current.json"), false);
+        let entry = server_entry(
+            "node",
+            Path::new("server.mjs"),
+            Path::new("current.json"),
+            false,
+        );
         install(&paths, &entry).unwrap();
         let after = status(&paths);
         assert!(after.installed);

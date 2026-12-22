@@ -1,3 +1,4 @@
+import { choosePictures } from "@/state/pictures";
 import { useMemo, useState, type ReactNode } from "react";
 import { AskSelection, WritingChat, WritingChatButton } from "@joy/ai";
 import { AskBox } from "@/components/AskBox";
@@ -5,7 +6,8 @@ import { repeatedNewNames } from "@/data/extract";
 import { pinPlace } from "@/data/mapPins";
 import { fieldsFor } from "@/data/templates";
 import { sessionWords, useProject } from "@/state/project";
-import { bookWordCount } from "@/data/history";
+import { bookWordCount, todayKey } from "@/data/history";
+import { dailyPlan, ringCount } from "@/data/plan";
 import { useUi } from "@/state/ui";
 import { useWorld } from "@/state/world";
 import { ContinuityPanel } from "@/modules/canon/ContinuityPanel";
@@ -18,9 +20,14 @@ import { CompareView } from "./CompareView";
 import { IconClock } from "./Icons";
 import { PopoverPanel } from "./Popover";
 import { usePopover } from "./usePopover";
-import { ReadAloudButton } from "./ReadAloudButton";
+import { GoalRing } from "./GoalRing";
+import { ReadAloudItem, StopReading } from "./ReadAloudButton";
 import { SceneEditor } from "./SceneEditor";
 import { SceneSynopsis } from "./SceneSynopsis";
+import { RevisionDesk } from "./RevisionDesk";
+import { flushEditor } from "@/state/editorBridge";
+import { projectApi } from "@/persistence/api";
+import { errorMessage } from "@/lib/message";
 import { ManuscriptOutline } from "./ManuscriptOutline";
 import { VersionReview } from "./VersionReview";
 import { useAiOn } from "@/state/aiOn";
@@ -62,7 +69,6 @@ export function Composition() {
   const sceneTitle = opened?.nodes.find((node) => node.id === scene?.id)?.title ?? "";
   const words = sessionWords({ baselines, opened, scene, liveWords });
   const goal = opened?.manifest.sessionGoalWords ?? 500;
-  const reached = words >= goal;
   const maps = useWorld((state) => state.bundle.maps);
   const saveEntry = useWorld((state) => state.saveEntry);
   const saveMap = useWorld((state) => state.saveMap);
@@ -73,7 +79,12 @@ export function Composition() {
   const aiOn = useAiOn();
   const setAside = useCanonFill((state) => state.dismissed);
   const [passed, setPassed] = useState<string[]>([]);
-  const [outline, setOutline] = useState(false);
+  const [deskChoice, setDesk] = useState<"" | "outline" | "revise">("");
+  const focusing = useUi((state) => state.focus !== null);
+  // A focus sitting is about the page, so it opens on the page.
+  const desk = focusing ? "" : deskChoice;
+  /** Set when a page was opened from the revision desk, so one click goes back to it. */
+  const [revising, setRevising] = useState(false);
   const editingChapterId = useProject((state) => state.editingChapterId);
   const editChapter = useProject((state) => state.editChapter);
   const [beside, setBeside] = useState("");
@@ -109,11 +120,8 @@ export function Composition() {
   const bookTotal = bookNode
     ? bookWordCount(nodes, bookNode.id, scene ? { id: scene.id, words: liveWords } : undefined)
     : 0;
-  const bookLine = bookGoal?.target
-    ? `Book ${bookTotal.toLocaleString()} of ${bookGoal.target.toLocaleString()}${bookGoal.deadline ? ` · due ${bookGoal.deadline}` : ""} · `
-    : bookGoal?.deadline
-      ? `Due ${bookGoal.deadline} · `
-      : "";
+  const plan = dailyPlan(bookGoal, bookTotal, history.days, todayKey());
+  const count = ringCount(plan, words, goal);
   const siblings = sceneNode ? siblingScenes(nodes, sceneNode) : [];
   const position = sceneNode ? siblings.findIndex((node) => node.id === sceneNode.id) + 1 : 0;
   const saveText = saveState === "saving" ? "Saving" : saveState === "dirty" ? "Unsaved" : "Saved";
@@ -210,6 +218,13 @@ export function Composition() {
         />
       </div>
     ) : null;
+  const besideDocs = () =>
+    besideDocuments(
+      nodes,
+      prose.filter((doc) => doc.kind === "scene").map((doc) => ({ id: doc.id, body: doc.body })),
+      entries.map((entry) => ({ id: entry.id, title: entry.title, body: entry.body })),
+      scene?.id ?? "",
+    );
   const claudeHere = scene ? suggestionsForScene(suggestionFile, scene.id).length : 0;
   const waiting = openSuggestions(suggestionFile);
   const hasMargin =
@@ -236,17 +251,27 @@ export function Composition() {
                 goal={goal}
                 sceneWords={features.wordCount ? liveWords : null}
                 onGoal={(value) => void updateGoal(value)}
+                book={
+                  bookNode
+                    ? {
+                        id: bookNode.id,
+                        title: bookNode.title,
+                        total: bookTotal,
+                        goal: bookGoal ?? { target: 0, deadline: "" },
+                      }
+                    : null
+                }
+                plan={plan}
               />
             ) : null}
             <span>
               {features.sessionGoals
-                ? reached
-                  ? "Session goal reached · "
-                  : `${Math.max(0, words).toLocaleString()} of ${goal.toLocaleString()} · `
+                ? count.words >= count.goal
+                  ? `${count.daily ? "Today's words done" : "Session goal reached"} · `
+                  : `${count.words.toLocaleString()} of ${count.goal.toLocaleString()}${count.daily ? " today" : ""} · `
                 : features.wordCount
                   ? `${liveWords.toLocaleString()} words · `
                   : null}
-              {bookLine}
               {saveText}
             </span>
           </div>
@@ -274,41 +299,108 @@ export function Composition() {
             {waitingLabel(waiting)}
           </button>
         ) : null}
-        {opened ? (
-          <button className="ghost" type="button" onClick={() => setOutline((open) => !open)}>
-            {outline ? "Back to the page" : "Manuscript outline"}
+        <StopReading />
+        {revising && !desk ? (
+          <button
+            className="ghost"
+            type="button"
+            onClick={() => void flushEditor().then(() => setDesk("revise"))}
+          >
+            Back to revision
           </button>
         ) : null}
-        {editingChapterId ? (
-          <button className="ghost" type="button" onClick={() => void editChapter(null)}>
-            Back to the scene
-          </button>
-        ) : null}
-        {scene && !editingChapterId && !compare ? <ReadAloudButton pageText={scene.body} /> : null}
-        {scene && !editingChapterId && !compare ? (
+        {desk || editingChapterId || beside ? (
           <button
             className="ghost"
             type="button"
             onClick={() => {
-              if (beside) {
-                setBeside("");
-                return;
-              }
-              const docs = besideDocuments(
-                nodes,
-                prose
-                  .filter((doc) => doc.kind === "scene")
-                  .map((doc) => ({ id: doc.id, body: doc.body })),
-                entries.map((entry) => ({ id: entry.id, title: entry.title, body: entry.body })),
-                scene.id,
-              );
-              setBeside(docs[0]?.key ?? "open");
+              if (desk) {
+                setDesk("");
+                setRevising(false);
+              } else if (editingChapterId) void editChapter(null);
+              else setBeside("");
             }}
           >
-            {beside ? "One page" : "Split view"}
+            {desk ? "Back to the page" : editingChapterId ? "Back to the scene" : "One page"}
           </button>
         ) : null}
-        {scene && features.snapshots && !compare && !outline ? (
+        {compare ? null : (
+          <ViewMenu>
+            {(close) => (
+              <>
+                {(["outline", "revise"] as const)
+                  .filter((item) => item !== desk)
+                  .map((item) => (
+                    <button
+                      key={item}
+                      className="menu-item"
+                      type="button"
+                      onClick={() => {
+                        close();
+                        void flushEditor().then(() => setDesk(item));
+                      }}
+                    >
+                      {item === "outline" ? "Manuscript outline" : "Revision desk"}
+                    </button>
+                  ))}
+                {chapterNode && !editingChapterId ? (
+                  <button
+                    className="menu-item"
+                    type="button"
+                    onClick={() => {
+                      close();
+                      setDesk("");
+                      void editChapter(chapterNode.id);
+                    }}
+                  >
+                    Whole chapter
+                  </button>
+                ) : null}
+                {scene && !editingChapterId && !desk && !beside ? (
+                  <button
+                    className="menu-item"
+                    type="button"
+                    onClick={() => {
+                      close();
+                      setBeside(besideDocs()[0]?.key ?? "open");
+                    }}
+                  >
+                    Split view
+                  </button>
+                ) : null}
+                {scene && !desk ? (
+                  <button
+                    className="menu-item"
+                    type="button"
+                    onClick={() => {
+                      close();
+                      choosePictures();
+                    }}
+                  >
+                    Add a picture…
+                  </button>
+                ) : null}
+                {scene && !desk && dictationNote() ? (
+                  <button
+                    className="menu-item dictate"
+                    type="button"
+                    onClick={() => {
+                      close();
+                      void dictate();
+                    }}
+                  >
+                    Dictate
+                    <span className="hint">{dictationNote()}</span>
+                  </button>
+                ) : null}
+                {scene && !editingChapterId ? (
+                  <ReadAloudItem pageText={scene.body} onDone={close} />
+                ) : null}
+              </>
+            )}
+          </ViewMenu>
+        )}
+        {scene && features.snapshots && !compare && !desk ? (
           <VersionsMenu
             snapshots={scene.snapshots}
             onScene={() => void takeSnapshot("Snapshot")}
@@ -326,8 +418,18 @@ export function Composition() {
             <VersionReview />
           </div>
         </div>
-      ) : outline && opened ? (
-        <ManuscriptOutline path={opened.path} nodes={opened.nodes} />
+      ) : desk === "revise" ? (
+        <RevisionDesk
+          path={opened.path}
+          nodes={nodes}
+          bookId={bookNode?.id ?? null}
+          onClose={() => {
+            setDesk("");
+            setRevising(true);
+          }}
+        />
+      ) : desk === "outline" ? (
+        <ManuscriptOutline path={opened.path} nodes={opened.nodes} onClose={() => setDesk("")} />
       ) : (
         <div className={hasMargin && scene && !compare && !beside ? "work" : "work no-margin"}>
           <div className="gutter">
@@ -372,18 +474,7 @@ export function Composition() {
             ) : (
               <SplitFrame
                 open={Boolean(beside)}
-                docs={besideDocuments(
-                  nodes,
-                  prose
-                    .filter((doc) => doc.kind === "scene")
-                    .map((doc) => ({ id: doc.id, body: doc.body })),
-                  entries.map((entry) => ({
-                    id: entry.id,
-                    title: entry.title,
-                    body: entry.body,
-                  })),
-                  scene.id,
-                )}
+                docs={besideDocs()}
                 value={beside === "open" ? "" : beside}
                 onChange={setBeside}
                 onClose={() => setBeside("")}
@@ -530,65 +621,45 @@ function siblingScenes(nodes: NodeMeta[], scene: NodeMeta): NodeMeta[] {
     .sort((a, b) => a.order - b.order);
 }
 
-function GoalRing({
-  words,
-  goal,
-  sceneWords,
-  onGoal,
-}: {
-  words: number;
-  goal: number;
-  sceneWords: number | null;
-  onGoal: (words: number) => void;
-}) {
+/** Whose dictation it is, and where the voice goes. Empty where there is none to start. */
+function dictationNote(): string {
+  if (navigator.userAgent.includes("Windows")) {
+    return "Uses Windows voice typing, which sends your voice to Microsoft.";
+  }
+  if (navigator.userAgent.includes("Mac")) {
+    return "Uses your Mac's dictation. System Settings says if it stays on the Mac.";
+  }
+  return "";
+}
+
+/** The words go where the caret is, so the page has to hold it first. */
+async function dictate() {
+  document.querySelector<HTMLElement>(".manuscript")?.focus({ preventScroll: true });
+  try {
+    await (await projectApi()).startDictation();
+  } catch (error) {
+    useProject.setState({ error: errorMessage(error) });
+  }
+}
+
+/** What else the writing desk can show. Kept in one menu so the bar stays quiet. */
+function ViewMenu({ children }: { children: (close: () => void) => ReactNode }) {
   const { open, setOpen, anchor, trigger } = usePopover();
-  const share = Math.min(1, Math.max(0, words / Math.max(1, goal)));
-  const radius = 9.25;
-  const length = 2 * Math.PI * radius;
   return (
     <div className="pop-anchor" ref={anchor}>
       <button
         ref={trigger}
-        className="ring-button"
+        className="ghost"
         type="button"
-        aria-label={`Session goal: ${Math.max(0, words)} of ${goal} words`}
-        title="Session goal"
         aria-expanded={open}
-        aria-controls="goal-popover"
+        aria-controls="view-menu"
         onClick={() => setOpen(!open)}
       >
-        <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
-          <circle className="ring-track" cx="13" cy="13" r={radius} fill="none" strokeWidth="3.5" />
-          <circle
-            className="ring-value"
-            cx="13"
-            cy="13"
-            r={radius}
-            fill="none"
-            strokeWidth="3.5"
-            strokeLinecap="round"
-            strokeDasharray={`${share * length} ${length}`}
-            transform="rotate(-90 13 13)"
-            opacity={share > 0 ? 1 : 0}
-          />
-        </svg>
+        View
       </button>
       {open ? (
-        <PopoverPanel id="goal-popover" label="Session goal" className="padded" autoFocus>
-          <label className="form-row">
-            <span>Goal</span>
-            <input
-              type="number"
-              min={1}
-              aria-label="Session goal in words"
-              value={goal}
-              onChange={(event) => onGoal(Number(event.target.value))}
-            />
-          </label>
-          <p className="quiet" style={{ margin: 0 }}>
-            {Math.max(0, words).toLocaleString()} words this session
-            {sceneWords !== null ? ` · ${sceneWords.toLocaleString()} in this scene` : ""}
-          </p>
+        <PopoverPanel id="view-menu" label="View">
+          {children(() => setOpen(false))}
         </PopoverPanel>
       ) : null}
     </div>
