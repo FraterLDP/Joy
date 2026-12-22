@@ -8,6 +8,8 @@ adb install -r "$apk"
 shot() { adb exec-out screencap -p > "phone-screens/$1.png"; }
 # Prints the middle of the first thing on the screen with this text.
 spot() {
+  # Without this, a failed look would show the screen before it.
+  adb shell rm -f /sdcard/ui.xml
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   adb shell cat /sdcard/ui.xml | python3 -c '
 import re, sys
@@ -30,12 +32,17 @@ past_other_apps() {
   if [ -n "$at" ]; then adb shell input tap $at; fi
 }
 tap() {
+  local at before=""
   for _ in $(seq 20); do
     at=$(spot "$1" || true)
-    if [ -n "$at" ]; then
+    # The page moves a little while its typefaces load, so wait until it stands still.
+    if [ -n "$at" ] && [ "$at" = "$before" ]; then
+      echo "Tapped $1 at $at"
       adb shell input tap $at
       return
     fi
+    before=$at
+    if [ -n "$at" ]; then continue; fi
     past_other_apps
     sleep 2
   done
@@ -46,6 +53,8 @@ tap() {
   exit 1
 }
 
+# Android is still busy for a while after it says it has started.
+timeout 120 adb shell am wait-for-broadcast-idle > /dev/null || true
 adb shell am start -W -n app.joy.writer/.MainActivity
 tap "New project"
 tap "Book"
