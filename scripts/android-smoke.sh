@@ -75,24 +75,15 @@ see() {
   missing "$1"
 }
 
-# Android is still busy for a while after it says it has started.
 timeout 120 adb shell am wait-for-broadcast-idle > /dev/null || true
-adb shell am start -W -n app.joy.writer/.MainActivity
-tap "New project"
-tap "Book"
-shot book
-tap "World"
-shot world
-tap "Write"
-shot write
-adb shell am force-stop app.joy.writer
-adb shell am start -W -n app.joy.writer/.MainActivity
-# The project is on the phone's disk, so it is listed after a restart. The box for a new project's
-# name says "Untitled novel" too, so wait for the list above it.
-see "Your projects"
-tap "Untitled novel"
-echo "Joy's links to Google Play services' typefaces:"
-adb shell dumpsys activity providers com.google.android.gms/.fonts.provider.FontsProvider | grep joy || echo none
-adb logcat -d | grep "Joy asked again" || true
-tap "Book"
-shot reopened
+# TEMPORARY: names the code that opens a content provider.
+adb shell am start -D -n app.joy.writer/.MainActivity
+sleep 6
+pid=$(adb shell pidof app.joy.writer)
+adb forward tcp:8700 "jdwp:$pid"
+( sleep 5
+  echo "stop in android.app.ActivityThread.acquireProvider"; sleep 3
+  for _ in $(seq 40); do echo "where"; sleep 0.7; echo "cont"; sleep 0.8; done
+  echo quit ) | timeout 110 jdb -connect com.sun.jdi.SocketAttach:hostname=localhost,port=8700 2>&1 | cut -c1-220 | tail -900 || true
+adb shell dumpsys activity providers com.google.android.gms/.fonts.provider.FontsProvider | head -60 || true
+adb shell dumpsys package com.google.android.webview | grep -m2 version || true
