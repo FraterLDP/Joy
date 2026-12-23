@@ -132,3 +132,34 @@ test("imports a new version of one chapter across its scenes", async ({ page }) 
   await binder.locator(".tree-row.kind-scene .label").first().click();
   await expect(page.getByLabel("Manuscript")).toContainText("Bravo line, sharpened.");
 });
+
+test("a new version puts the book's chapters in its order", async ({ page }) => {
+  await openDesk(page);
+  const parts = draftOne.split("\n\n# ").map((part) => `# ${part.replace(/^# /, "")}`);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Import and backup", exact: true }).click();
+  await page.getByLabel("Import a file").setInputFiles({
+    name: "Draft 1.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from(draftOne),
+  });
+  await page.getByRole("button", { name: "Add to this book" }).click();
+  await expect(page.getByText("Added the chapters to this book.")).toBeVisible();
+  await page.getByRole("button", { name: "Composition", exact: true }).click();
+
+  await page.getByLabel("Import new version of Book 1").setInputFiles({
+    name: "Draft 2.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from([parts[2], parts[0], parts[1]].join("\n\n")),
+  });
+  const review = page.getByRole("region", { name: "Review the new version" });
+  await expect(review.getByLabel("Put the chapters in the new file's order")).toBeChecked();
+  await review.getByRole("button", { name: "Apply the new order" }).click();
+  await expect(review.getByRole("status")).toContainText("Put the chapters in the file's order.");
+  const titles = await page.locator(".tree-row.kind-chapter .label").allTextContents();
+  expect(titles.filter((title) => / (One|Two|Three): /.test(title))).toEqual([
+    "Chapter Three: The Ridge",
+    "Chapter One: Dust",
+    "Chapter Two: The Fort",
+  ]);
+});

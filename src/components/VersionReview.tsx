@@ -42,6 +42,7 @@ function actionText(plan: ChapterPlan): string {
 
 function applyLabel(chapters: number, notes: number): string {
   const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  if (!notes && !chapters) return "Apply the new order";
   if (!notes) return `Apply ${count(chapters, "change")}`;
   if (!chapters) return `Add ${count(notes, "margin note")}`;
   return `Apply ${count(chapters, "change")} and ${count(notes, "margin note")}`;
@@ -95,7 +96,10 @@ export function VersionReview() {
   const comments = useVersionImport((state) => state.comments);
   const left = useVersionImport((state) => state.left);
   const editors = useVersionImport((state) => state.editors);
-  const { toggle, setAll, apply, close } = useVersionImport.getState();
+  const moved = useVersionImport((state) => state.moved);
+  const reorder = useVersionImport((state) => state.reorder);
+  const progress = useVersionImport((state) => state.progress);
+  const { toggle, setAll, setReorder, apply, close } = useVersionImport.getState();
   if (!target) return null;
   const actionable = plans.filter((plan) => plan.status !== "same");
   const picked = actionable.filter((plan) => chosen[plan.key]).length;
@@ -147,6 +151,17 @@ export function VersionReview() {
               .filter(Boolean)
               .join(" · ")}
           </p>
+          {moved ? (
+            <label className="version-order">
+              <input
+                type="checkbox"
+                checked={reorder}
+                disabled={busy}
+                onChange={(event) => setReorder(event.currentTarget.checked)}
+              />
+              <span>Put the chapters in the new file's order</span>
+            </label>
+          ) : null}
           <ol className="version-list">
             {plans.map((plan) => (
               <li key={plan.key} className={`version-chapter status-${plan.status}`}>
@@ -232,19 +247,21 @@ export function VersionReview() {
             <button className="texty" type="button" onClick={() => setAll(false)} disabled={busy}>
               Untick all
             </button>
-            <span className="spacer" />
+            <span className="spacer" role="status">
+              {busy && progress ? `${progress}. A whole book can take a few minutes.` : ""}
+            </span>
             <button
               className="primary"
               type="button"
               onClick={() => void apply()}
-              disabled={busy || picked + notes === 0}
+              disabled={busy || (picked + notes === 0 && !(moved && reorder))}
             >
               {busy ? "Applying…" : applyLabel(picked, notes)}
             </button>
           </footer>
         </>
       ) : null}
-      {plans.length > 0 && actionable.length === 0 && !comments.length && !done ? (
+      {plans.length > 0 && actionable.length === 0 && !comments.length && !moved && !done ? (
         <p>This file matches the book. There is nothing to change.</p>
       ) : null}
     </section>

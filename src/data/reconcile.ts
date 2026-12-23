@@ -63,8 +63,6 @@ export interface ChapterPlan {
   /** The whole text, for a new chapter or an existing chapter that has no scenes. */
   body: string;
   frontMatter: boolean;
-  /** For a new chapter: the key of the plan it follows (a chapter id or `new-<n>`), or null to go first. */
-  afterId: string | null;
 }
 
 export function paragraphs(text: string): string[] {
@@ -316,7 +314,6 @@ export function planVersion(
 ): ChapterPlan[] {
   const match = matchChapters(existing, imported);
   const plans: ChapterPlan[] = [];
-  let afterId: string | null = null;
   imported.forEach((chapter, i) => {
     const index = match[i];
     if (index === null || index === undefined) {
@@ -329,16 +326,13 @@ export function planVersion(
         scenes: [],
         body: tidy(chapter.body),
         frontMatter: chapter.frontMatter === true,
-        afterId,
       });
-      afterId = `new-${i}`;
       return;
     }
     const current = existing[index]!;
     plans.push(
       updatePlan(current, chapter.body, chapter.title, chapter.frontMatter === true, changes),
     );
-    afterId = current.id;
   });
   existing.forEach((chapter, j) => {
     if (match.includes(j)) return;
@@ -358,7 +352,6 @@ export function planVersion(
       })),
       body: "",
       frontMatter: false,
-      afterId: null,
     });
   });
   return plans;
@@ -399,7 +392,6 @@ export function updatePlan(
     scenes,
     body,
     frontMatter,
-    afterId: null,
   };
 }
 
@@ -482,6 +474,35 @@ const MATTER = /^(dedication|copyright|acknowledge?ments|also by|about the autho
 /** Pages Publish adds around a book. A file that comes back has them, and they are not chapters. */
 export function isMatterPage(plan: ChapterPlan): boolean {
   return plan.status === "new" && (plan.frontMatter || MATTER.test(plan.title.trim()));
+}
+
+/**
+ * The book's chapters in the file's order. `placed` gives the id of each new chapter that was added.
+ * A chapter the file does not have stays after the one it followed in the book, and after any new
+ * chapters added there.
+ */
+export function chapterOrder(
+  current: string[],
+  plans: ChapterPlan[],
+  placed: Record<string, string> = {},
+): string[] {
+  const order = plans
+    .filter((plan) => plan.status !== "missing")
+    .map((plan) => plan.existingId ?? placed[plan.key])
+    .filter((id): id is string => Boolean(id));
+  current.forEach((id, i) => {
+    if (order.includes(id)) return;
+    const before = i ? order.indexOf(current[i - 1]!) : -1;
+    let at = before + 1;
+    while (at < order.length && !current.includes(order[at]!)) at += 1;
+    order.splice(at, 0, id);
+  });
+  return order;
+}
+
+/** Whether chapters the book already has stand in another order in the file. */
+export function orderDiffers(current: string[], plans: ChapterPlan[]): boolean {
+  return chapterOrder(current, plans).some((id, i) => id !== current[i]);
 }
 
 /** The label on the snapshot of each scene's old text. */

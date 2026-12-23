@@ -3892,6 +3892,14 @@ textarea {
 
 .version-actions .spacer {
   flex: 1;
+  color: var(--ink-soft);
+}
+
+.version-order {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
 }
 
 /* The phone app. Only applies when App marks the page as a phone surface. */
