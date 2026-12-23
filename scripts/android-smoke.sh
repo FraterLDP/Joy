@@ -49,7 +49,15 @@ tap() {
   shot "missing"
   echo "Never saw: $1. On the screen:"
   adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc|package)="[^"]+"' | sort | uniq -c || true
-  adb logcat -d | grep -iE "joy|rust|chromium|AndroidRuntime" | tail -60
+  # Whether Joy is running, why it last stopped, and what Android put in front of it.
+  echo "Joy's process: $(adb shell pidof app.joy.writer || echo none)"
+  adb shell dumpsys activity exit-info app.joy.writer | head -40 || true
+  echo "Crashes:"
+  adb logcat -d -b crash | tail -60 || true
+  echo "Windows and processes:"
+  adb logcat -d -b events | grep -E " (am|wm)_" | grep -vE "am_(pss|cpu|broadcast)" | tail -80 || true
+  echo "Joy's own log:"
+  adb logcat -d | grep -iE "joy|rust|chromium|lowmemorykiller" | tail -60 || true
   exit 1
 }
 

@@ -14,6 +14,11 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      tries:
+        description: To look into a check that fails now and then, run the Android one several times, such as [1,2,3,4]
+        type: string
+        default: "[1]"
 
 permissions:
   contents: read
@@ -29,9 +34,13 @@ env:
 
 jobs:
   android:
-    name: Android app
+    name: Android app${{ matrix.try > 1 && format(' ({0})', matrix.try) || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        try: ${{ fromJSON(inputs.tries || '[1]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -50,6 +59,7 @@ jobs:
       # A debug build signs itself, so it can be installed on a phone without a store account.
       - run: npm run build:android -- --target aarch64 --target x86_64 --apk --debug
       - uses: actions/upload-artifact@v4
+        if: matrix.try == 1
         with:
           name: joy-android-test
           path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
@@ -72,7 +82,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: joy-android-screens
+          name: joy-android-screens${{ matrix.try > 1 && format('-{0}', matrix.try) || '' }}
           path: phone-screens
           if-no-files-found: ignore
 
