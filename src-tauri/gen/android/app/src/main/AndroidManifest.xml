@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Google Drive sync, once the writer connects an account. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
@@ -33,6 +34,18 @@
           <meta-data
             android:name="android.support.FILE_PROVIDER_PATHS"
             android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- Joy draws its text in a web page, which has its own emoji. This would fetch an emoji
+             typeface from Google Play services, and Android closes Joy if that stops meanwhile. -->
+        <provider
+          android:name="androidx.startup.InitializationProvider"
+          android:authorities="${applicationId}.androidx-startup"
+          android:exported="false"
+          tools:node="merge">
+          <meta-data
+            android:name="androidx.emoji2.text.EmojiCompatInitializer"
+            tools:node="remove" />
         </provider>
     </application>
 </manifest>
