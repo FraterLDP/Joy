@@ -74,7 +74,10 @@ jobs:
         with:
           api-level: 34
           arch: x86_64
-          target: google_apis
+          # Android without Google Play services. Android's web view fetches typefaces from them as it
+          # starts, and Android closes any app doing that when they restart, as they do while a new
+          # emulator updates itself. Nothing in Joy can turn that off.
+          target: default
           cores: 3
           ram-size: 4096M
           disable-animations: true
