@@ -878,6 +878,7 @@ mod tests {
                 source_file_name: None,
                 use_in_chat: true,
                 body: "The lamp.".into(),
+                drive: None,
             },
         )
         .unwrap();

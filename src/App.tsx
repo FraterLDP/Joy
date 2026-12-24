@@ -22,6 +22,7 @@ import { WorldView } from "@/modules/world/WorldView";
 import { useCanonFill } from "@/state/canonFill";
 import { prepareToClose } from "@/state/closeWindow";
 import { useLibrary } from "@/state/library";
+import { watchLibraryDrive } from "@/state/libraryDrive";
 import { usePlotFill } from "@/state/plotFill";
 import { watchOtherComputers } from "@/state/otherComputers";
 import { useDrive, watchDrive } from "@/state/drive";
@@ -56,10 +57,19 @@ export function App() {
   useEffect(() => {
     if (projectPath) {
       void useWorld.getState().load(projectPath);
-      void useLibrary.getState().load(projectPath);
+      const library = useLibrary.getState().load(projectPath);
       void useSlate.getState().load(projectPath);
       void useCanonFill.getState().load(projectPath);
       void usePlotFill.getState().load(projectPath);
+      let stop: (() => void) | undefined;
+      let left = false;
+      void library.then(() => {
+        if (!left) stop = watchLibraryDrive();
+      });
+      return () => {
+        left = true;
+        stop?.();
+      };
     }
   }, [projectPath]);
 

@@ -5,9 +5,11 @@ mod google;
 mod lock;
 mod sync;
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::Mutex;
@@ -98,6 +100,117 @@ pub async fn drive_connect(
         .await
         .map_err(text)?;
     drive.account().await.map_err(text)
+}
+
+#[derive(Serialize)]
+pub struct Picked {
+    account: String,
+    files: Vec<String>,
+}
+
+/// Opens Google's page for choosing files, and gives back the ones chosen. It also connects the
+/// account when none was. None when the writer closed the page.
+#[tauri::command]
+pub async fn drive_pick(
+    app: AppHandle,
+    access: State<'_, DriveAccess>,
+) -> Result<Option<Picked>, String> {
+    if !account::available() {
+        return Err("This build of Joy was made without Google Drive.".into());
+    }
+    let run = async {
+        let client = google::client()?;
+        let before = if account::connected(&app) {
+            let mut access = access.0.lock().await;
+            match drive(&app, &mut access, String::new()).await {
+                Ok(drive) => Some(drive.account().await?),
+                Err(error) if account::signed_out(&error) => None,
+                Err(error) => return Err(error),
+            }
+        } else {
+            None
+        };
+        // The lock is free while the writer looks through their files, so sync goes on.
+        let Some(choice) = account::choose(&app, &client, before.as_deref()).await? else {
+            return Ok(None);
+        };
+        let account = Drive::new(client, google::API, choice.token(), String::new())
+            .account()
+            .await?;
+        // Taking the other account would stop this one's books from syncing.
+        if let Some(before) = before.filter(|before| *before != account) {
+            return Err(AppError::new(format!(
+                "Those files are in the Google account {account}, and Joy is connected to {before}. Choose files from {before}, or disconnect it in Settings first."
+            )));
+        }
+        let mut access = access.0.lock().await;
+        let (fresh, files) = choice.accept(&app)?;
+        *access = fresh;
+        Ok(Some(Picked { account, files }))
+    };
+    run.await.map_err(text)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Paper {
+    file_name: String,
+    changed: String,
+    base64: String,
+}
+
+/// Reads one chosen file. None when it is not in Drive any more.
+#[tauri::command]
+pub async fn drive_read(
+    app: AppHandle,
+    access: State<'_, DriveAccess>,
+    id: String,
+) -> Result<Option<Paper>, String> {
+    let drive = {
+        let mut access = access.0.lock().await;
+        drive(&app, &mut access, String::new())
+            .await
+            .map_err(text)?
+    };
+    let Some(file) = drive.chosen(&id).await.map_err(text)? else {
+        return Ok(None);
+    };
+    let (file_name, bytes) = drive.read_chosen(&file).await.map_err(text)?;
+    Ok(Some(Paper {
+        file_name,
+        changed: file.changed,
+        base64: STANDARD.encode(bytes),
+    }))
+}
+
+/// When each chosen file last changed. A file that is gone is left out.
+#[tauri::command]
+pub async fn drive_changes(
+    app: AppHandle,
+    access: State<'_, DriveAccess>,
+    ids: Vec<String>,
+) -> Result<BTreeMap<String, String>, String> {
+    let drive = {
+        let mut access = access.0.lock().await;
+        drive(&app, &mut access, String::new())
+            .await
+            .map_err(text)?
+    };
+    let mut changes = BTreeMap::new();
+    for group in ids.chunks(8) {
+        let mut asking = tokio::task::JoinSet::new();
+        for id in group {
+            let (drive, id) = (drive.clone(), id.clone());
+            asking.spawn(async move { drive.chosen(&id).await });
+        }
+        while let Some(answer) = asking.join_next().await {
+            let answer = answer.map_err(|error| error.to_string())?;
+            if let Some(file) = answer.map_err(text)? {
+                changes.insert(file.id, file.changed);
+            }
+        }
+    }
+    Ok(changes)
 }
 
 #[tauri::command]

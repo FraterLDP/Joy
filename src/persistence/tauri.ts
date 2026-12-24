@@ -20,7 +20,7 @@ import { searchableSceneText } from "@/data/sceneMeta";
 import type { RevisionFile } from "@/data/revision";
 import type { CollectionFile } from "@/data/collections";
 import type { CompileFile } from "@/data/compile";
-import type { DriveProject, DriveReport, DriveStatus } from "@/data/drive";
+import type { DrivePaper, DrivePicked, DriveProject, DriveReport, DriveStatus } from "@/data/drive";
 import type { AutoBackupSettings, BackupFile } from "@/data/autoBackup";
 import { sqliteUrl } from "@/data/sqliteUrl";
 import type { TrashItem } from "@/data/trash";
@@ -104,6 +104,9 @@ export const tauriApi: ProjectApi = {
   driveStatus: (path) => invoke<DriveStatus>("drive_status", { path }),
   driveConnect: () => invoke<string>("drive_connect"),
   driveDisconnect: () => invoke<void>("drive_disconnect"),
+  drivePick: () => invoke<DrivePicked | null>("drive_pick"),
+  driveRead: (id) => invoke<DrivePaper | null>("drive_read", { id }),
+  driveChanges: (ids) => invoke<Record<string, string>>("drive_changes", { ids }),
   driveTurnOn: (path) => invoke<boolean>("drive_turn_on", { path }),
   driveUnlock: (path, secret) => invoke<void>("drive_unlock", { path, secret }),
   driveEncrypt: (path, passphrase) => invoke<string>("drive_encrypt", { path, passphrase }),

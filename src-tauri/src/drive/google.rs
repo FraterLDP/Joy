@@ -1,7 +1,8 @@
 //! The writer's own Google Drive. Besides the check for updates, this is the only place where
 //! the classic edition reaches the internet, and only after the writer connects an account.
 //!
-//! Joy asks for `drive.file`, which shows it the files it made and nothing else in the Drive.
+//! Joy asks for `drive.file`, which shows it the files it made, the files the writer chose for
+//! the Library on Google's own page, and nothing else in the Drive.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -20,9 +21,16 @@ pub const REVOKE: &str = "https://oauth2.googleapis.com/revoke";
 pub const API: &str = "https://www.googleapis.com";
 pub const SCOPE: &str = "https://www.googleapis.com/auth/drive.file";
 
+const GOOGLE_DOC: &str = "application/vnd.google-apps.document";
+const WORD: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+/// What Google's page offers to choose. The Library can read these.
+pub const READABLE: &str = "application/vnd.google-apps.document,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf,text/plain,text/markdown,text/x-markdown";
+const LARGEST: u64 = 50 * 1024 * 1024;
+
 const FOLDER: &str = "application/vnd.google-apps.folder";
 const FIELDS: &str = "id,name,parents,mimeType,sha256Checksum,appProperties";
 pub const ALREADY: &str = "This book is already encrypted in Google Drive by another device. Turn sync off and on again here, then type its passphrase.";
+const TOO_LONG: &str = "This Google Doc is too large for Google to convert. In Google Docs, download it as a Word file, then use Add files.";
 /// Above this, Drive wants the file and its name sent apart.
 const SMALL: usize = 4 * 1024 * 1024;
 
@@ -77,6 +85,29 @@ impl From<Item> for Project {
     }
 }
 
+/// A file the writer chose, as it is in Drive now.
+#[derive(Debug, Clone, Deserialize, serde::Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Chosen {
+    pub id: String,
+    pub name: String,
+    pub mime_type: String,
+    #[serde(rename(deserialize = "modifiedTime"))]
+    pub changed: String,
+    #[serde(default, skip_serializing)]
+    size: String,
+    #[serde(default, skip_serializing)]
+    trashed: bool,
+}
+
+/// An id goes into an address, so nothing else may pass for one.
+pub fn is_file_id(id: &str) -> bool {
+    (1..=256).contains(&id.len())
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+}
+
 pub fn client() -> AppResult<Client> {
     Client::builder()
         .connect_timeout(Duration::from_secs(20))
@@ -111,6 +142,7 @@ async fn problem(response: Response) -> AppError {
     AppError::new(match (status.as_u16(), reason) {
         (401, _) => "Google signed Joy out. Connect Google Drive again in Settings.".into(),
         (404, _) => "Joy could not find this book in Google Drive. If you connected another account, turn sync off and on again to send the book there.".into(),
+        (_, "exportSizeLimitExceeded") => TOO_LONG.into(),
         (_, "storageQuotaExceeded") => {
             "Your Google Drive is full. Your work is saved on this device.".into()
         }
@@ -241,6 +273,72 @@ impl Drive {
         .await
         .map_err(offline)?;
         Ok(about["user"]["emailAddress"].as_str().unwrap_or("").into())
+    }
+
+    /// None when it was deleted, or when this account may not read it.
+    pub async fn chosen(&self, id: &str) -> AppResult<Option<Chosen>> {
+        if !is_file_id(id) {
+            return Ok(None);
+        }
+        let query = [
+            ("fields", "id,name,mimeType,modifiedTime,size,trashed"),
+            ("supportsAllDrives", "true"),
+        ];
+        let path = format!("/drive/v3/files/{id}");
+        let response = send(self.ask(Method::GET, &path, &query)?).await?;
+        if response.status() == StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if !response.status().is_success() {
+            return Err(problem(response).await);
+        }
+        let file: Chosen = response.json().await.map_err(offline)?;
+        Ok((!file.trashed).then_some(file))
+    }
+
+    /// The file itself, and a name whose ending says how to read it.
+    pub async fn read_chosen(&self, file: &Chosen) -> AppResult<(String, Vec<u8>)> {
+        let path = format!("/drive/v3/files/{}", file.id);
+        if file.mime_type == GOOGLE_DOC {
+            let export = format!("{path}/export");
+            let word = self.ask(Method::GET, &export, &[("mimeType", WORD)])?;
+            let response = send(word).await?;
+            if response.status().is_success() {
+                let bytes = response.bytes().await.map_err(offline)?.to_vec();
+                return Ok((format!("{}.docx", file.name), bytes));
+            }
+            let error = problem(response).await;
+            if error.to_string() != TOO_LONG {
+                return Err(error);
+            }
+            // Pictures make a document too large for Google to convert. Its words still fit.
+            let plain = self.ask(Method::GET, &export, &[("mimeType", "text/plain")])?;
+            let bytes = good(plain).await?.bytes().await.map_err(offline)?.to_vec();
+            return Ok((format!("{}.txt", file.name), bytes));
+        }
+        let ending = match file.mime_type.as_str() {
+            WORD => "docx",
+            "application/pdf" => "pdf",
+            "text/markdown" | "text/x-markdown" => "md",
+            "text/plain" => "txt",
+            _ => {
+                return Err(AppError::new(
+                    "Joy can add Google Docs, Word, PDF, Markdown, and text files.",
+                ));
+            }
+        };
+        if file.size.parse::<u64>().unwrap_or(0) > LARGEST {
+            return Err(AppError::new("This file is larger than 50 MB."));
+        }
+        let query = [("alt", "media"), ("supportsAllDrives", "true")];
+        let response = good(self.ask(Method::GET, &path, &query)?).await?;
+        let bytes = response.bytes().await.map_err(offline)?.to_vec();
+        let name = if file.name.to_lowercase().ends_with(&format!(".{ending}")) {
+            file.name.clone()
+        } else {
+            format!("{}.{ending}", file.name)
+        };
+        Ok((name, bytes))
     }
 
     /// Every Joy project in this Drive, oldest first. While a book moves it has two folders, and

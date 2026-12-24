@@ -133,7 +133,10 @@ Choices the product brief left open. The shortest option that keeps data on the 
 ## Google Drive
 
 - Joy syncs whole files, compared by SHA-256 against what the last sync saw. Text is never merged, because a wrong merge in prose is hard to notice. When both sides changed a scene, the page here stays and the other text goes to Versions.
-- The scope is `drive.file`, so Joy sees only the files it made. There is no Joy server.
+- The scope is `drive.file`, so Joy sees only the files it made and the ones the writer chose for the Library. There is no Joy server.
+- Library files are chosen on Google's own page in the browser, which gives Joy access to those files alone. A list of the whole Drive inside Joy would need a scope that Google calls restricted, with a security review every year.
+- Joy reads a chosen file and never changes it. When it changes in Drive, the Library copy is brought up to date, unless the writer changed that copy too. Then the writer picks, and their own text is kept as a separate note.
+- The link to Drive is in the document's front matter, so it travels with the project. It holds the file's id, its time, and a hash of the text that tells whether the copy was changed here.
 - What a sync remembers is kept with the app and not in the project. A copied project folder must not think it was synced, or its missing files would be deleted in Drive.
 - If the project file is missing in Drive, the sync stops with a message and deletes nothing here.
 - A deletion moves a file to Drive's trash. A file deleted elsewhere that is not a scene goes to `.joy/copies` here first.
