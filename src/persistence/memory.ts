@@ -19,6 +19,7 @@ import { parseLabels, searchableSceneText } from "@/data/sceneMeta";
 import type { CanonEntry, StoryMap } from "@/data/worldTypes";
 import { sameText } from "@/data/sidecar";
 import { countWords } from "@/data/words";
+import { encodeBase64 } from "@/lib/base64";
 import { memoryWorldMethods } from "./memoryWorld";
 
 /** Matches the Rust side and the binder, which names the next book "Book 2". */
@@ -30,7 +31,12 @@ const driveMemory = {
   on: new Map<string, string>(),
   /** Encrypted projects and their passphrases. They outlast turning sync off, as in Drive. */
   locks: new Map<string, string>(),
+  /** Files to choose from. Filled by tests. */
+  papers: new Map<string, { name: string; changed: string; text: string }>(),
+  picked: [] as string[],
 };
+/** The text each library document had when it came from Drive. */
+const driveTexts = new Map<string, string>();
 const RECOVERY = "7Q2M-9XKD-4TRV-0HBN-C8WE-5JYP-3GZA-6SF1";
 function openLock(path: string, secret: string) {
   if (secret !== driveMemory.locks.get(path) && secret !== RECOVERY)
@@ -276,6 +282,24 @@ export const memoryApi: ProjectApi = {
   },
   async driveDisconnect() {
     driveMemory.connected = false;
+  },
+  async drivePick() {
+    if (driveMemory.picked.length === 0) return null;
+    driveMemory.connected = true;
+    return { account: "you@example.com", files: [...driveMemory.picked] };
+  },
+  async driveRead(paperId) {
+    const paper = driveMemory.papers.get(paperId);
+    if (!paper) return null;
+    const base64 = encodeBase64(new TextEncoder().encode(paper.text));
+    return { fileName: paper.name, changed: paper.changed, base64 };
+  },
+  async driveChanges(ids) {
+    const found = ids.flatMap((key) => {
+      const paper = driveMemory.papers.get(key);
+      return paper ? [[key, paper.changed] as const] : [];
+    });
+    return Object.fromEntries(found);
   },
   async driveTurnOn(path) {
     if (driveMemory.locks.has(path)) return true;
@@ -1030,7 +1054,10 @@ export const memoryApi: ProjectApi = {
       updated: now,
       useInChat: input.useInChat ?? true,
       body: input.body ?? "",
+      drive: input.drive ?? null,
+      edited: false,
     };
+    if (doc.drive) driveTexts.set(doc.id, doc.body);
     project.library.set(doc.id, doc);
     return { ...doc, tags: [...doc.tags] };
   },
@@ -1046,8 +1073,11 @@ export const memoryApi: ProjectApi = {
       tags: update.tags !== undefined ? normalizeLibraryTags(update.tags) : [...existing.tags],
       useInChat: update.useInChat !== undefined ? update.useInChat : existing.useInChat,
       body: update.body !== undefined ? update.body : existing.body,
+      drive: update.drive ?? existing.drive,
       updated: stamp(),
     };
+    if (update.drive && update.body !== undefined) driveTexts.set(docId, next.body);
+    next.edited = Boolean(next.drive) && driveTexts.get(docId) !== next.body;
     project.library.set(docId, next);
     return { ...next, tags: [...next.tags] };
   },
@@ -1116,6 +1146,11 @@ if (import.meta.env.DEV && typeof window !== "undefined") {
       const current = path ? requireProject(path).bodies.get(sceneId) : undefined;
       if (!path || !current) throw new Error("Write in the scene first.");
       requireProject(path).bodies.set(sceneId, { ...current, body });
+    },
+    /** Puts a file in the stand-in Drive. The next look through Drive chooses all of them. */
+    drivePaper(paperId: string, name: string, text: string, changed: string) {
+      driveMemory.papers.set(paperId, { name, text, changed });
+      driveMemory.picked = [...driveMemory.papers.keys()];
     },
     openElsewhere(computer: string) {
       elsewhere.push(computer);

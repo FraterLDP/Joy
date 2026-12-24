@@ -34,7 +34,14 @@ fn remember(app: &AppHandle, opened: &OpenedProject) {
 
 #[tauri::command]
 pub fn recent_projects(app: AppHandle) -> Result<Vec<RecentProject>, String> {
-    project::load_recent(&recent_file(&app)?).map_err(|error| error.to_string())
+    let recent = project::load_recent(&recent_file(&app)?);
+    #[cfg(mobile)]
+    return Ok(project::projects_on_phone(
+        recent.unwrap_or_default(),
+        Path::new(&phone_folder(app)?),
+    ));
+    #[cfg(not(mobile))]
+    recent.map_err(|error| error.to_string())
 }
 
 /// Where the phone app keeps projects. On an iPhone this is the folder the Files app shows.

@@ -33,6 +33,19 @@ export interface DriveReport {
   notices: string[];
 }
 
+/** What a writer chose on Google's own page, and the account it is in. */
+export interface DrivePicked {
+  account: string;
+  files: string[];
+}
+
+export interface DrivePaper {
+  /** Its ending says how to read it. A Google Doc comes as a Word file. */
+  fileName: string;
+  changed: string;
+  base64: string;
+}
+
 export interface DriveProject {
   folder: string;
   name: string;

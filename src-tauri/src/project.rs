@@ -1038,6 +1038,46 @@ pub fn load_recent(file: &Path) -> AppResult<Vec<RecentProject>> {
     Ok(parsed)
 }
 
+/// Every project a phone holds, the ones opened lately first. A phone cannot browse to a folder,
+/// so a project missing from its list could not be opened again.
+#[cfg_attr(not(mobile), allow(dead_code))]
+pub fn projects_on_phone(recent: Vec<RecentProject>, folder: &Path) -> Vec<RecentProject> {
+    // An iPhone can move the app's files when it updates Joy, so an old path may lead nowhere.
+    let mut projects: Vec<RecentProject> = recent
+        .into_iter()
+        .filter(|item| Path::new(&item.path).join("joy.project.json").is_file())
+        .collect();
+    let mut others: Vec<RecentProject> = fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let root = entry.path();
+            if projects.iter().any(|item| Path::new(&item.path) == root)
+                || !root.join("joy.project.json").is_file()
+            {
+                return None;
+            }
+            // One that cannot be read is still listed, so opening it can say what is wrong.
+            let (name, opened) = match read_manifest(&root) {
+                Ok(manifest) => (manifest.name, manifest.updated),
+                Err(_) => (
+                    entry.file_name().to_string_lossy().into_owned(),
+                    String::new(),
+                ),
+            };
+            Some(RecentProject {
+                path: root.to_string_lossy().into_owned(),
+                name,
+                opened,
+            })
+        })
+        .collect();
+    others.sort_by(|a, b| b.opened.cmp(&a.opened).then_with(|| a.path.cmp(&b.path)));
+    projects.extend(others);
+    projects
+}
+
 pub fn remember_recent(file: &Path, path: &str, name: &str) -> AppResult<Vec<RecentProject>> {
     let mut projects = load_recent(file)?;
     projects.retain(|item| item.path != path);
@@ -1556,6 +1596,31 @@ mod tests {
         assert_eq!(scene.snapshots[0].label, "Before Claude's revision");
         let (_, before) = read_snapshot(&root, &scene.snapshots[0].id).unwrap();
         assert_eq!(before, "Maeve came down the hill.");
+    }
+
+    #[test]
+    fn a_phone_lists_every_project_it_holds() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("recent-projects.json");
+        let folder = dir.path().join("projects");
+        fs::create_dir(&folder).unwrap();
+        for number in 1..=10 {
+            let made = create_project(&folder, &format!("Book {number}")).unwrap();
+            remember_recent(&file, &made.path, &made.manifest.name).unwrap();
+        }
+        fs::create_dir(folder.join("Not a project")).unwrap();
+        fs::write(folder.join("Book 1/joy.project.json"), "{").unwrap();
+        remember_recent(&file, "/an/older/place/Book 3", "Book 3").unwrap();
+
+        let listed = projects_on_phone(load_recent(&file).unwrap(), &folder);
+        assert_eq!(listed[0].name, "Book 10");
+        let mut names: Vec<_> = listed.iter().map(|item| item.name.clone()).collect();
+        names.sort();
+        let mut all: Vec<_> = (1..=10).map(|number| format!("Book {number}")).collect();
+        all.sort();
+        assert_eq!(names, all);
+        // The list itself can be lost without losing sight of a book.
+        assert_eq!(projects_on_phone(Vec::new(), &folder).len(), 10);
     }
 
     #[test]

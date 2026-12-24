@@ -12,7 +12,8 @@ export function DriveSync() {
       <h2>Google Drive</h2>
       <p className="quiet">
         Keep this project in your own Google Drive, and write in it on your phone and your other
-        computers. Joy sees only the files it puts there, and your book goes to no one but Google.
+        computers. Joy sees only the files it puts there and the ones you choose for the Library,
+        and your book goes to no one but Google.
       </p>
       {error ? (
         <p className="banner" role="alert">

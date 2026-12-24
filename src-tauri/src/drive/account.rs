@@ -79,13 +79,26 @@ async fn ask_for_token(client: &Client, form: &[(&str, &str)]) -> AppResult<Gran
     response.json().await.map_err(google::offline)
 }
 
-pub async fn sign_in(app: &AppHandle, client: &Client) -> AppResult<Access> {
+/// What the browser brought back.
+#[derive(Debug, PartialEq)]
+struct Answer {
+    /// None when the writer said no, or closed Google's page of files.
+    code: Option<String>,
+    picked: Vec<String>,
+}
+
+/// Sends the writer to Google and waits. None when they said no.
+async fn ask_in_browser(
+    app: &AppHandle,
+    client: &Client,
+    extra: &[(&str, &str)],
+) -> AppResult<Option<(Grant, Vec<String>)>> {
     let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
     let back = format!("http://127.0.0.1:{}", listener.local_addr()?.port());
     let state = unguessable();
     let verifier = unguessable();
     let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
-    let url = Url::parse_with_params(
+    let mut url = Url::parse_with_params(
         google::SIGN_IN,
         [
             ("client_id", CLIENT_ID.unwrap_or_default()),
@@ -101,10 +114,14 @@ pub async fn sign_in(app: &AppHandle, client: &Client) -> AppResult<Access> {
         ],
     )
     .map_err(|_| AppError::new("Joy could not start the sign-in."))?;
+    url.query_pairs_mut().extend_pairs(extra);
     app.opener()
         .open_url(url.as_str(), None::<&str>)
         .map_err(|_| AppError::new("Joy could not open the browser to sign in."))?;
-    let code = wait_for_code(listener, &state).await?;
+    let answer = wait_for_answer(listener, &state).await?;
+    let Some(code) = answer.code else {
+        return Ok(None);
+    };
     let grant = ask_for_token(
         client,
         &[
@@ -120,15 +137,70 @@ pub async fn sign_in(app: &AppHandle, client: &Client) -> AppResult<Access> {
             "Google did not give Joy a place for your book. Connect again, and tick the box for Google Drive.",
         ));
     }
-    let refresh = grant
-        .refresh_token
-        .as_deref()
-        .ok_or_else(|| AppError::new("Google did not finish the sign-in. Try again."))?;
-    keep(app, ACCOUNT, refresh)?;
+    Ok(Some((grant, answer.picked)))
+}
+
+pub async fn sign_in(app: &AppHandle, client: &Client) -> AppResult<Access> {
+    let (grant, _) = ask_in_browser(app, client, &[])
+        .await?
+        .ok_or_else(|| AppError::new("Google Drive was not connected."))?;
+    keep_account(app, &grant)?;
     Ok(grant.access())
 }
 
-async fn wait_for_code(listener: TcpListener, state: &str) -> AppResult<String> {
+fn keep_account(app: &AppHandle, grant: &Grant) -> AppResult<()> {
+    match grant.refresh_token.as_deref() {
+        Some(refresh) => keep(app, ACCOUNT, refresh),
+        None if connected(app) => Ok(()),
+        None => Err(AppError::new(
+            "Google did not finish the sign-in. Try again.",
+        )),
+    }
+}
+
+/// The files a writer chose on Google's own page, and the account they chose them from. Nothing
+/// is kept until `accept`, because it can be another account than the one Joy is connected to.
+pub struct Choice {
+    grant: Grant,
+    pub files: Vec<String>,
+}
+
+impl Choice {
+    pub fn token(&self) -> String {
+        self.grant.access_token.clone()
+    }
+
+    pub fn accept(self, app: &AppHandle) -> AppResult<(Access, Vec<String>)> {
+        keep_account(app, &self.grant)?;
+        Ok((self.grant.access(), self.files))
+    }
+}
+
+/// Opens Google's page for choosing files. It gives Joy those files and no others, so Joy never
+/// has to ask to read a whole Drive. None when the writer closed it.
+pub async fn choose(
+    app: &AppHandle,
+    client: &Client,
+    account: Option<&str>,
+) -> AppResult<Option<Choice>> {
+    let mut extra = vec![
+        ("trigger_onepick", "true"),
+        ("allow_multiple", "true"),
+        ("mimetypes", google::READABLE),
+    ];
+    if let Some(account) = account {
+        extra.push(("login_hint", account));
+    }
+    let chosen = ask_in_browser(app, client, &extra).await?;
+    Ok(chosen.map(|(grant, files)| Choice { grant, files }))
+}
+
+/// True when Google no longer accepts the account, and the writer has to sign in again.
+pub fn signed_out(error: &AppError) -> bool {
+    error.to_string() == SIGNED_OUT
+}
+
+async fn wait_for_answer(listener: TcpListener, state: &str) -> AppResult<Answer> {
     let waiting = async {
         loop {
             let (mut socket, _) = listener.accept().await?;
@@ -137,13 +209,13 @@ async fn wait_for_code(listener: TcpListener, state: &str) -> AppResult<String> 
             let _ = timeout(Duration::from_secs(5), reader.read_line(&mut line)).await;
             let answer = read_answer(&line, state);
             let (status, text) = match &answer {
-                Some(Ok(_)) => (
+                Some(Answer { code: Some(_), .. }) => (
                     "200 OK",
                     "Joy is connected. You can close this page and go back to Joy.",
                 ),
-                Some(Err(_)) => (
+                Some(Answer { code: None, .. }) => (
                     "200 OK",
-                    "Joy was not connected. You can close this page and go back to Joy.",
+                    "Nothing was connected or chosen. You can close this page and go back to Joy.",
                 ),
                 None => ("404 Not Found", "This is not a Joy sign-in."),
             };
@@ -153,7 +225,7 @@ async fn wait_for_code(listener: TcpListener, state: &str) -> AppResult<String> 
             );
             let _ = timeout(Duration::from_secs(5), socket.write_all(page.as_bytes())).await;
             if let Some(answer) = answer {
-                return answer;
+                return Ok(answer);
             }
         }
     };
@@ -163,7 +235,7 @@ async fn wait_for_code(listener: TcpListener, state: &str) -> AppResult<String> 
 }
 
 /// None when the request is something else, such as a browser asking for an icon.
-fn read_answer(line: &str, state: &str) -> Option<AppResult<String>> {
+fn read_answer(line: &str, state: &str) -> Option<Answer> {
     let target = line.strip_prefix("GET ")?.split_whitespace().next()?;
     let url = Url::parse("http://127.0.0.1").ok()?.join(target).ok()?;
     let get = |name: &str| {
@@ -174,7 +246,15 @@ fn read_answer(line: &str, state: &str) -> Option<AppResult<String>> {
     if get("state")? != state {
         return None;
     }
-    Some(get("code").ok_or_else(|| AppError::new("Google Drive was not connected.")))
+    Some(Answer {
+        code: get("code"),
+        picked: get("picked_file_ids")
+            .unwrap_or_default()
+            .split(',')
+            .filter(|id| google::is_file_id(id))
+            .map(String::from)
+            .collect(),
+    })
 }
 
 /// A token that works now, from the account that was connected before.
@@ -291,19 +371,17 @@ mod tests {
     #[test]
     fn only_the_answer_to_this_sign_in_is_taken() {
         let read = |line: &str| read_answer(line, "mine");
-        assert_eq!(
-            read("GET /?state=mine&code=4%2Fabc HTTP/1.1")
-                .unwrap()
-                .unwrap(),
-            "4/abc"
-        );
+        let signed_in = read("GET /?state=mine&code=4%2Fabc HTTP/1.1").unwrap();
+        assert_eq!(signed_in.code.as_deref(), Some("4/abc"));
+        assert!(signed_in.picked.is_empty());
+        let chosen =
+            read("GET /?state=mine&code=x&picked_file_ids=1aB-_c%2C..%2Fabout%2C2dE,, HTTP/1.1")
+                .unwrap();
+        assert_eq!(chosen.picked, ["1aB-_c", "2dE"]);
         assert!(read("GET /?state=other&code=x HTTP/1.1").is_none());
         assert!(read("GET /favicon.ico HTTP/1.1").is_none());
-        assert!(
-            read("GET /?state=mine&error=access_denied HTTP/1.1")
-                .unwrap()
-                .is_err()
-        );
+        let refused = read("GET /?state=mine&error=access_denied HTTP/1.1").unwrap();
+        assert_eq!(refused.code, None);
     }
 
     #[test]

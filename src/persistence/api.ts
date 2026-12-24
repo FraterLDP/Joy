@@ -1,4 +1,4 @@
-import type { DriveProject, DriveReport, DriveStatus } from "@/data/drive";
+import type { DrivePaper, DrivePicked, DriveProject, DriveReport, DriveStatus } from "@/data/drive";
 import type { TrashItem } from "@/data/trash";
 import type {
   BookExport,
@@ -41,6 +41,12 @@ export interface DriveApi {
   /** Opens the browser to sign in, and gives back the account's address. */
   driveConnect(): Promise<string>;
   driveDisconnect(): Promise<void>;
+  /** Opens Google's page for choosing files. Null when the writer closed it. */
+  drivePick(): Promise<DrivePicked | null>;
+  /** Reads a chosen file. Null when it is not in Drive any more. */
+  driveRead(id: string): Promise<DrivePaper | null>;
+  /** When each chosen file last changed. One that is gone is left out. */
+  driveChanges(ids: string[]): Promise<Record<string, string>>;
   /** True when the copy in Drive is encrypted, and `driveUnlock` must open it first. */
   driveTurnOn(path: string): Promise<boolean>;
   /** Opens an encrypted project here with its passphrase or recovery code. */

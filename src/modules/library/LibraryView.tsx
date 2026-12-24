@@ -9,7 +9,9 @@ import {
 } from "@/data/library";
 import { errorMessage } from "@/lib/message";
 import { registerPending } from "@/state/editorBridge";
+import { useDrive } from "@/state/drive";
 import { useLibrary } from "@/state/library";
+import { useLibraryDrive } from "@/state/libraryDrive";
 import "./library.css";
 
 function formatDate(iso: string): string {
@@ -31,6 +33,17 @@ export function LibraryView() {
   const update = useLibrary((state) => state.update);
   const remove = useLibrary((state) => state.remove);
   const clearError = useLibrary((state) => state.clearError);
+
+  const drive = useDrive((state) => state.status.available);
+  const fromDrive = useLibraryDrive();
+  const linked = docs.some((doc) => doc.drive);
+
+  function addFromDrive() {
+    setCreating(false);
+    setNotice("");
+    clearError();
+    void fromDrive.add();
+  }
 
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
@@ -143,6 +156,16 @@ export function LibraryView() {
         >
           {importing ? "Importing…" : "Add files"}
         </button>
+        {drive ? (
+          <button
+            className="ghost"
+            type="button"
+            disabled={fromDrive.busy !== ""}
+            onClick={addFromDrive}
+          >
+            Add from Google Drive
+          </button>
+        ) : null}
         <button
           className="primary"
           type="button"
@@ -160,6 +183,12 @@ export function LibraryView() {
       {error ? (
         <p className="banner" role="alert">
           {error}
+        </p>
+      ) : null}
+
+      {fromDrive.error ? (
+        <p className="banner" role="alert">
+          {fromDrive.error}
         </p>
       ) : null}
 
@@ -203,6 +232,36 @@ export function LibraryView() {
             </button>
           </div>
 
+          {fromDrive.busy === "choosing" ? (
+            <div className="library-drive-wait" role="status">
+              <span>
+                Choose files on the Google page in your browser, then come back. Joy can open only
+                the ones you choose.
+              </span>
+              <button className="texty" type="button" onClick={fromDrive.stopWaiting}>
+                Stop waiting
+              </button>
+            </div>
+          ) : fromDrive.busy === "adding" ? (
+            <p className="quiet" role="status">
+              Reading from Google Drive…
+            </p>
+          ) : fromDrive.notice ? (
+            <p className="quiet" role="status">
+              {fromDrive.notice}
+            </p>
+          ) : null}
+          {drive && linked ? (
+            <button
+              className="texty library-drive-check"
+              type="button"
+              disabled={fromDrive.busy !== ""}
+              onClick={() => void fromDrive.check()}
+            >
+              {fromDrive.busy === "checking" ? "Checking Google Drive…" : "Check Google Drive now"}
+            </button>
+          ) : null}
+
           {notice ? (
             <p className="quiet" role="status">
               {notice}
@@ -238,7 +297,13 @@ export function LibraryView() {
                     </span>
                   </div>
                   <div className="library-row-meta">
-                    {doc.sourceFileName ? <span>{doc.sourceFileName}</span> : null}
+                    {doc.drive ? (
+                      <span>
+                        {fromDrive.changed[doc.id] ? "Changed in Google Drive" : "Google Drive"}
+                      </span>
+                    ) : doc.sourceFileName ? (
+                      <span>{doc.sourceFileName}</span>
+                    ) : null}
                     {doc.tags.slice(0, 3).map((tag) => (
                       <span key={tag} className="chip">
                         {tag}
@@ -310,7 +375,8 @@ export function LibraryView() {
             </form>
           ) : selected ? (
             <LibraryDocumentEditor
-              key={selected.id}
+              // The page keeps its own copy of the text, so new text from Drive starts it again.
+              key={`${selected.id} ${selected.drive?.changed ?? ""}`}
               doc={selected}
               onSave={(patch) => update(selected.id, patch)}
               onDelete={async () => {
@@ -323,8 +389,8 @@ export function LibraryView() {
               <h2>Keep your reference shelf close</h2>
               <p>
                 Drop in worldbuilding guides, style sheets, and research notes (.md, .txt, .docx,
-                .pdf), or paste a new note. Library documents stay outside your manuscript binder,
-                word counts, and exports.
+                .pdf), {drive ? "add files from Google Drive, " : ""}or paste a new note. Library
+                documents stay outside your manuscript binder, word counts, and exports.
               </p>
               <div className="library-actions">
                 <button
@@ -334,6 +400,16 @@ export function LibraryView() {
                 >
                   Choose files
                 </button>
+                {drive ? (
+                  <button
+                    className="ghost"
+                    type="button"
+                    disabled={fromDrive.busy !== ""}
+                    onClick={addFromDrive}
+                  >
+                    Choose from Google Drive
+                  </button>
+                ) : null}
                 <button className="ghost" type="button" onClick={() => setCreating(true)}>
                   New note
                 </button>
@@ -365,6 +441,10 @@ function LibraryDocumentEditor({
   const [tagDraft, setTagDraft] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [status, setStatus] = useState("");
+  const changedInDrive = useLibraryDrive((state) => Boolean(state.changed[doc.id]));
+  const gone = useLibraryDrive((state) => state.gone.includes(doc.id));
+  const driveBusy = useLibraryDrive((state) => state.busy !== "");
+  const { takeDrive, keepMine } = useLibraryDrive.getState();
 
   async function saveTitle() {
     const trimmed = title.trim();
@@ -422,7 +502,17 @@ function LibraryDocumentEditor({
       />
 
       <div className="library-meta-bar">
-        {doc.sourceFileName ? <span>Source: {doc.sourceFileName}</span> : null}
+        {doc.drive ? (
+          <span>
+            {gone
+              ? "Not in Google Drive any more. This copy stays."
+              : doc.edited
+                ? "From Google Drive, changed here"
+                : "From Google Drive"}
+          </span>
+        ) : doc.sourceFileName ? (
+          <span>Source: {doc.sourceFileName}</span>
+        ) : null}
         <span>Added {formatDate(doc.added)}</span>
         <span>library/{doc.slug}.md</span>
         <label className="toggle">
@@ -444,6 +534,31 @@ function LibraryDocumentEditor({
           </span>
         ) : null}
       </div>
+
+      {changedInDrive ? (
+        <div className="library-drive-choice" role="group" aria-label="Changed in Google Drive">
+          <span>This document changed in Google Drive, and you changed it here too.</span>
+          <button
+            className="primary"
+            type="button"
+            disabled={driveBusy}
+            onClick={() => void takeDrive(doc)}
+          >
+            Use the Drive version
+          </button>
+          <button
+            className="ghost"
+            type="button"
+            disabled={driveBusy}
+            onClick={() => void keepMine(doc)}
+          >
+            Keep mine
+          </button>
+          <span className="quiet">
+            If you use the Drive version, yours is kept as a separate note.
+          </span>
+        </div>
+      ) : null}
 
       <div className="library-tags-row">
         {doc.tags.map((tag) => (

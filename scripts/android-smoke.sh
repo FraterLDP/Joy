@@ -31,6 +31,24 @@ past_other_apps() {
   at=$(spot "Wait" || true)
   if [ -n "$at" ]; then adb shell input tap $at; fi
 }
+missing() {
+  shot "missing"
+  echo "Never saw: $1. On the screen:"
+  adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc|package)="[^"]+"' | sort | uniq -c || true
+  # Whether Joy is running, why it last stopped, and what Android put in front of it.
+  echo "Joy's process: $(adb shell pidof app.joy.writer || echo none)"
+  adb shell dumpsys activity exit-info app.joy.writer | head -40 || true
+  echo "Projects on the phone, and Joy's list of them:"
+  adb shell run-as app.joy.writer find . -name joy.project.json -o -name "recent-projects.json*" || true
+  adb shell run-as app.joy.writer cat recent-projects.json || true
+  echo "Crashes:"
+  adb logcat -d -b crash | tail -60 || true
+  echo "Windows and processes:"
+  adb logcat -d -b events | grep -E " (am|wm)_" | grep -vE "am_(pss|cpu|broadcast)" | tail -80 || true
+  echo "Joy's own log:"
+  adb logcat -d | grep -iE "joy|rust|chromium|lowmemorykiller" | tail -60 || true
+  exit 1
+}
 tap() {
   local at before=""
   for _ in $(seq 20); do
@@ -46,11 +64,15 @@ tap() {
     past_other_apps
     sleep 2
   done
-  shot "missing"
-  echo "Never saw: $1. On the screen:"
-  adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc|package)="[^"]+"' | sort | uniq -c || true
-  adb logcat -d | grep -iE "joy|rust|chromium|AndroidRuntime" | tail -60
-  exit 1
+  missing "$1"
+}
+see() {
+  for _ in $(seq 20); do
+    if [ -n "$(spot "$1" || true)" ]; then return; fi
+    past_other_apps
+    sleep 2
+  done
+  missing "$1"
 }
 
 # Android is still busy for a while after it says it has started.
@@ -65,7 +87,10 @@ tap "Write"
 shot write
 adb shell am force-stop app.joy.writer
 adb shell am start -W -n app.joy.writer/.MainActivity
-# The project is on the phone's disk, so it is listed after a restart.
+# The project is on the phone's disk, so it is listed after a restart. The box for a new project's
+# name says "Untitled novel" too, so wait for the list above it.
+see "Your projects"
 tap "Untitled novel"
+adb logcat -d | grep "Joy asked again" || true
 tap "Book"
 shot reopened

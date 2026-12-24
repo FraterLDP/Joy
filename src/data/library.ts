@@ -1,6 +1,13 @@
 import { docxToMarkdown, pdfToText, withoutEscapes } from "./importText";
 import type { IndexDocument } from "./types";
 
+/** The file in Google Drive that a document came from. */
+export interface DriveLink {
+  id: string;
+  /** When the file in Drive had last changed, as far as this document knows. */
+  changed: string;
+}
+
 export interface LibraryDoc {
   id: string;
   slug: string;
@@ -11,6 +18,9 @@ export interface LibraryDoc {
   updated: string;
   useInChat: boolean;
   body: string;
+  drive?: DriveLink | null;
+  /** The text was changed here since it came from Drive. */
+  edited?: boolean;
 }
 
 export interface LibraryDocInput {
@@ -19,6 +29,7 @@ export interface LibraryDocInput {
   sourceFileName?: string | null;
   useInChat?: boolean;
   body: string;
+  drive?: DriveLink;
 }
 
 export interface LibraryDocUpdate {
@@ -26,6 +37,11 @@ export interface LibraryDocUpdate {
   tags?: string[];
   useInChat?: boolean;
   body?: string;
+  /**
+   * With a body, the text now comes from Drive. Without one, this version of the file in Drive
+   * was seen and not taken.
+   */
+  drive?: DriveLink;
 }
 
 export const SUPPORTED_LIBRARY_EXTENSIONS = ["md", "txt", "docx", "pdf"] as const;

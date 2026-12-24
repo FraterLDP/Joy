@@ -28,6 +28,7 @@ import type {
   SpellingVariety,
 } from "@/data/types";
 import type { TrashItem } from "@/data/trash";
+import { answered } from "@/lib/answered";
 import { errorMessage } from "@/lib/message";
 import { flushEditor, holdEditor, readSceneSplit, releaseEditor } from "@/state/editorBridge";
 import { projectApi, type ProjectApi } from "@/persistence/api";
@@ -199,7 +200,8 @@ export const useProject = create<ProjectState>((set, get) => ({
   },
   async loadRecent() {
     try {
-      set({ recent: await (await api()).recent() });
+      const client = await api();
+      set({ recent: await answered(() => client.recent()) });
     } catch (error) {
       set({ error: errorMessage(error) });
     }

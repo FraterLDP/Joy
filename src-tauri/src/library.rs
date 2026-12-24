@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
@@ -16,6 +17,26 @@ fn default_true() -> bool {
 
 fn stamp() -> String {
     Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+/// The file in Google Drive that a document came from.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveLink {
+    pub id: String,
+    /// When the file in Drive had last changed, as far as this document knows.
+    pub changed: String,
+    /// Tells whether the text was changed here since it came from Drive.
+    #[serde(default)]
+    sum: String,
+}
+
+fn sum(body: &str) -> String {
+    let hash = Sha256::digest(body.trim().replace("\r\n", "\n").as_bytes());
+    hash[..16]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -34,6 +55,11 @@ pub struct LibraryDoc {
     pub use_in_chat: bool,
     #[serde(default)]
     pub body: String,
+    #[serde(default)]
+    pub drive: Option<DriveLink>,
+    /// The text was changed here since it came from Drive.
+    #[serde(default)]
+    pub edited: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -48,6 +74,8 @@ pub struct LibraryDocInput {
     pub use_in_chat: bool,
     #[serde(default)]
     pub body: String,
+    #[serde(default)]
+    pub drive: Option<DriveLink>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -61,6 +89,10 @@ pub struct LibraryDocUpdate {
     pub use_in_chat: Option<bool>,
     #[serde(default)]
     pub body: Option<String>,
+    /// With a body, the text now comes from Drive. Without one, this version of the file in Drive
+    /// was seen and not taken.
+    #[serde(default)]
+    pub drive: Option<DriveLink>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -76,6 +108,8 @@ struct LibraryFrontMatter {
     updated: String,
     #[serde(default = "default_true")]
     use_in_chat: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    drive: Option<DriveLink>,
 }
 
 pub fn index_body(doc: &LibraryDoc) -> String {
@@ -153,6 +187,11 @@ pub fn create_library_doc(root: &Path, input: &LibraryDocInput) -> AppResult<Lib
         updated: now,
         use_in_chat: input.use_in_chat,
         body: input.body.clone(),
+        drive: input.drive.clone().map(|link| DriveLink {
+            sum: sum(&input.body),
+            ..link
+        }),
+        edited: false,
     };
     let path = inside(root, &format!("library/{slug}.md"))?;
     write_library_file(&path, &doc)?;
@@ -181,9 +220,26 @@ pub fn update_library_doc(
     if let Some(body) = &update.body {
         doc.body = body.clone();
     }
+    if let Some(link) = &update.drive {
+        let known = match (&update.body, &doc.drive) {
+            (None, Some(old)) => old.sum.clone(),
+            _ => sum(&doc.body),
+        };
+        doc.drive = Some(DriveLink {
+            sum: known,
+            ..link.clone()
+        });
+    }
+    doc.edited = was_edited(&doc);
     doc.updated = stamp();
     write_library_file(&path, &doc)?;
     Ok(doc)
+}
+
+fn was_edited(doc: &LibraryDoc) -> bool {
+    doc.drive
+        .as_ref()
+        .is_some_and(|link| link.sum != sum(&doc.body))
 }
 
 pub fn delete_library_doc(root: &Path, id: &str) -> AppResult<()> {
@@ -327,6 +383,7 @@ fn write_library_file(path: &Path, doc: &LibraryDoc) -> AppResult<()> {
         added: doc.added.clone(),
         updated: doc.updated.clone(),
         use_in_chat: doc.use_in_chat,
+        drive: doc.drive.clone(),
     };
     let yaml = serde_yaml::to_string(&front)?;
     let body = doc.body.trim_end();
@@ -345,7 +402,7 @@ fn read_file_doc(path: &Path) -> Option<LibraryDoc> {
         if let Ok(front) = serde_yaml::from_str::<LibraryFrontMatter>(yaml) {
             let body = raw_body.strip_suffix('\n').unwrap_or(raw_body);
             let body = body.strip_suffix('\r').unwrap_or(body).to_string();
-            return Some(LibraryDoc {
+            let mut doc = LibraryDoc {
                 id: if front.id.is_empty() {
                     slug.clone()
                 } else {
@@ -363,7 +420,11 @@ fn read_file_doc(path: &Path) -> Option<LibraryDoc> {
                 updated: front.updated,
                 use_in_chat: front.use_in_chat,
                 body,
-            });
+                drive: front.drive,
+                edited: false,
+            };
+            doc.edited = was_edited(&doc);
+            return Some(doc);
         }
     }
     let now = stamp();
@@ -377,6 +438,8 @@ fn read_file_doc(path: &Path) -> Option<LibraryDoc> {
         updated: now,
         use_in_chat: true,
         body: text.trim_end().to_string(),
+        drive: None,
+        edited: false,
     })
 }
 
@@ -414,6 +477,7 @@ mod tests {
                 source_file_name: Some("magic-guide.md".into()),
                 use_in_chat: true,
                 body: "# Tide Magic\n\nLanterns bind the tide.".into(),
+                drive: None,
             },
         )
         .unwrap();
@@ -430,6 +494,7 @@ mod tests {
                 source_file_name: None,
                 use_in_chat: false,
                 body: "Second copy.".into(),
+                drive: None,
             },
         )
         .unwrap();
@@ -447,6 +512,7 @@ mod tests {
                 tags: Some(vec!["harbor".into(), "tide".into()]),
                 use_in_chat: Some(false),
                 body: Some("Updated notes.".into()),
+                drive: None,
             },
         )
         .unwrap();
@@ -478,5 +544,49 @@ mod tests {
         delete_library_doc(&root, &created.id).unwrap();
         assert!(read_library_doc(&root, &created.id).is_err());
         assert_eq!(list_library(&root).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_document_from_drive_knows_when_it_was_changed_here() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = create_project(dir.path(), "Harbor").unwrap();
+        let root = PathBuf::from(&project.path);
+        let link = |changed: &str| {
+            Some(DriveLink {
+                id: "1aB".into(),
+                changed: changed.into(),
+                ..DriveLink::default()
+            })
+        };
+        let made = create_library_doc(
+            &root,
+            &LibraryDocInput {
+                title: "Tides".into(),
+                tags: vec![],
+                source_file_name: Some("Tides.docx".into()),
+                use_in_chat: true,
+                body: "High at noon.\n".into(),
+                drive: link("monday"),
+            },
+        )
+        .unwrap();
+        let change = |update: serde_json::Value| {
+            let update = serde_json::from_value(update).unwrap();
+            update_library_doc(&root, &made.id, &update).unwrap();
+            read_library_doc(&root, &made.id).unwrap()
+        };
+        assert!(!read_library_doc(&root, &made.id).unwrap().edited);
+        assert!(!change(serde_json::json!({ "title": "The tides" })).edited);
+        assert!(change(serde_json::json!({ "body": "High at one." })).edited);
+        // Drive's newer version was seen and left there, so the text here is still the writer's.
+        let kept = change(serde_json::json!({ "drive": { "id": "1aB", "changed": "tuesday" } }));
+        assert!(kept.edited);
+        assert_eq!(kept.drive.unwrap().changed, "tuesday");
+        let taken = change(serde_json::json!({
+            "body": "High at two.",
+            "drive": { "id": "1aB", "changed": "wednesday" }
+        }));
+        assert!(!taken.edited);
+        assert_eq!(taken.body, "High at two.");
     }
 }

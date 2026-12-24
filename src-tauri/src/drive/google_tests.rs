@@ -174,6 +174,16 @@ fn answer(shelf: &mut Shelf, base: &str, head: &str, body: Vec<u8>) -> (u16, Str
             }
             ok(out)
         }
+        ("GET", _, "export") => {
+            let id = url.path().rsplit('/').nth(1).unwrap();
+            let (about, bytes) = &shelf.items[id];
+            if about["huge"] == json!(true) && query["mimeType"] != "text/plain" {
+                let error =
+                    json!({ "error": { "errors": [{ "reason": "exportSizeLimitExceeded" }] } });
+                return (403, String::new(), error.to_string().into_bytes());
+            }
+            (200, String::new(), bytes.clone())
+        }
         ("GET", ..) => match shelf.items.get(&id) {
             None => (404, String::new(), b"{}".to_vec()),
             Some(item) if query.get("alt").is_some() => (200, String::new(), item.1.clone()),
@@ -374,4 +384,58 @@ fn no_connection_is_said_in_plain_words() {
         error.contains("Your work is saved on this device"),
         "{error}"
     );
+}
+
+#[test]
+fn a_chosen_file_is_read_in_a_form_the_library_knows() {
+    run(async {
+        let shelf = Arc::new(Mutex::new(Shelf::default()));
+        let put = |id: &str, name: &str, kind: &str, more: Value| {
+            let mut about = json!({ "id": id, "name": name, "mimeType": kind, "modifiedTime": "2026-12-01T10:00:00.000Z" });
+            for (key, value) in more.as_object().unwrap() {
+                about[key] = value.clone();
+            }
+            shelf
+                .lock()
+                .unwrap()
+                .items
+                .insert(id.into(), (about, id.as_bytes().to_vec()));
+        };
+        put("doc", "Harbor notes", GOOGLE_DOC, json!({}));
+        put("big", "Atlas", GOOGLE_DOC, json!({ "huge": true }));
+        put(
+            "pdf",
+            "Tides.PDF",
+            "application/pdf",
+            json!({ "size": "3" }),
+        );
+        put(
+            "huge",
+            "Scans",
+            "application/pdf",
+            json!({ "size": "99999999999" }),
+        );
+        put("cat", "Cat", "image/png", json!({}));
+        put("old", "Old", "text/plain", json!({ "trashed": true }));
+        let api = serve(shelf.clone()).await;
+        let drive = Drive::new(client().unwrap(), &api, "secret".into(), String::new());
+        let read = |id: &'static str| {
+            let drive = drive.clone();
+            async move {
+                let file = drive.chosen(id).await.unwrap().unwrap();
+                drive.read_chosen(&file).await
+            }
+        };
+        assert_eq!(
+            read("doc").await.unwrap(),
+            ("Harbor notes.docx".into(), b"doc".to_vec())
+        );
+        assert_eq!(read("big").await.unwrap().0, "Atlas.txt");
+        assert_eq!(read("pdf").await.unwrap().0, "Tides.PDF");
+        assert!(read("huge").await.is_err());
+        assert!(read("cat").await.is_err());
+        for gone in ["old", "never", "../about"] {
+            assert_eq!(drive.chosen(gone).await.unwrap(), None);
+        }
+    });
 }
